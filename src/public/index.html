@@ -76,7 +76,8 @@
 						<option value="round-robin">Round robin</option>
 						<option value="first-available">Sempre il primo disponibile</option>
 					</select></label>
-				<label class="field"><span>Cache audio massima (MB)</span><input name="cacheMaxMb" type="number" min="100"></label>
+				<label class="field"><span>Tetto della cache audio (MB)</span><input name="cacheMaxMb" type="number" min="50"></label>
+				<label class="field"><span>Scadenza della cache (minuti, 0 = nessuna)</span><input name="cacheTtlMinutes" type="number" min="0"></label>
 				<label class="field"><span>Risultati di ricerca per tipo</span><input name="searchLimit" type="number" min="5" max="100"></label>
 			</div>
 			<div class="row"><button>Salva</button></div>
@@ -157,7 +158,11 @@ function render(state) {
 			</td>
 		</tr>`).join('')
 
-	$('#cache').textContent = `${state.cache.files} tracce in cache, ${mb(state.cache.bytes)} occupati (tetto ${state.settings.cacheMaxMb} MB).`
+	const ttl = Number(state.settings.cacheTtlMinutes)
+	$('#cache').textContent = `${state.cache.files} tracce in cache, ${mb(state.cache.bytes)} occupati su ${state.settings.cacheMaxMb} MB. `
+		+ (ttl === 0
+			? 'Sopra il tetto viene buttata la traccia usata meno di recente.'
+			: `Le tracce vengono cancellate dopo ${ttl} minuti dall'ultimo ascolto, e comunque sopra il tetto.`)
 }
 
 const escapeHtml = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c])

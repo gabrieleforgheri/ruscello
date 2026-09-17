@@ -2,38 +2,67 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSy
 import { join } from 'node:path'
 import { getSetting } from './db.ts'
 
-/** Cache audio su disco. Serve a due cose: dare il seek ai client (lucida
- *  restituisce solo uno stream dal byte 0, senza Range) e non riscaricare la
- *  stessa traccia a ogni play. Tenuta sotto controllo con una LRU sul mtime. */
+/** Cache audio su disco, non una libreria: nessun brano viene importato o
+ *  indicizzato, i file sono usa e getta e nessuno li ritrova per nome.
+ *  Esiste per due motivi tecnici:
+ *   - il seek: lucida restituisce solo uno stream dal byte 0, senza un file
+ *     locale una richiesta con Range non e' servibile;
+ *   - non bruciare una richiesta all'account Deezer a ogni replay.
+ *  Il limite vero e' lo spazio (`cacheMaxMb`): sopra il tetto si butta la
+ *  traccia usata meno di recente. `cacheTtlMinutes` aggiunge una scadenza a
+ *  tempo per chi non vuole tracce ferme sul disco (0 = nessuna scadenza). */
 
 let dir = ''
 
 export function initCache(dataDir: string) {
 	dir = join(dataDir, 'cache')
 	mkdirSync(dir, { recursive: true })
+	sweep() // avanzi di un'uscita sporca
 }
 
 const EXT: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/flac': 'flac', 'audio/x-flac': 'flac' }
 export const extFor = (mimeType: string) => EXT[mimeType] ?? 'mp3'
 export const mimeFor = (ext: string) => (ext === 'flac' ? 'audio/flac' : 'audio/mpeg')
 
+const ttlMs = () => Number(getSetting('cacheTtlMinutes') || 0) * 60_000
+
 export type Cached = { path: string; size: number; ext: string }
 
-export function find(deezerId: string): Cached | undefined {
+/** `touch` solo quando il file viene davvero riprodotto: le richieste di
+ *  metadati non devono tenere in vita una traccia che nessuno ascolta. */
+export function find(deezerId: string, touch = false): Cached | undefined {
+	if (!dir) return undefined
 	for (const ext of ['flac', 'mp3']) {
 		const path = join(dir, `${deezerId}.${ext}`)
 		if (!existsSync(path)) continue
-		const now = new Date()
-		try {
-			utimesSync(path, now, now) // tocca il file: e' l'orologio della LRU
-		} catch {}
+		if (touch) {
+			const now = new Date()
+			try {
+				utimesSync(path, now, now)
+			} catch {}
+		}
 		return { path, size: statSync(path).size, ext }
 	}
 	return undefined
 }
 
-/** Scrive lo stream nella cache. Il file compare con il nome definitivo solo a
- *  download completato, cosi' un'interruzione non lascia mezza traccia in cache. */
+/* ---------- riproduzioni in corso ----------
+ * Un file in uso non si cancella mai, nemmeno se e' scaduto. */
+
+const active = new Map<string, number>()
+
+export function acquire(deezerId: string) {
+	active.set(deezerId, (active.get(deezerId) ?? 0) + 1)
+}
+
+export function release(deezerId: string) {
+	const left = (active.get(deezerId) ?? 1) - 1
+	if (left > 0) active.set(deezerId, left)
+	else active.delete(deezerId)
+}
+
+/** Scrive lo stream nella cache. Il file compare col nome definitivo solo a
+ *  download completato, cosi' un'interruzione non lascia mezza traccia. */
 export function writeThrough(deezerId: string, ext: string, source: NodeJS.ReadableStream): Promise<Cached> {
 	const finalPath = join(dir, `${deezerId}.${ext}`)
 	const tmpPath = join(dir, `.${deezerId}.${process.pid}.part`)
@@ -45,7 +74,7 @@ export function writeThrough(deezerId: string, ext: string, source: NodeJS.Reada
 			try {
 				renameSync(tmpPath, finalPath)
 				resolve({ path: finalPath, size: statSync(finalPath).size, ext })
-				evict()
+				sweep()
 			} catch (err) {
 				reject(err)
 			}
@@ -73,21 +102,40 @@ function entries() {
 		.filter((f) => f.endsWith('.mp3') || f.endsWith('.flac'))
 		.map((f) => {
 			const st = statSync(join(dir, f))
-			return { path: join(dir, f), size: st.size, mtime: st.mtimeMs }
+			return { id: f.replace(/\.(mp3|flac)$/, ''), path: join(dir, f), size: st.size, mtime: st.mtimeMs }
 		})
 }
 
-export function evict() {
+/** Prima la scadenza a tempo (se attiva), poi il tetto di spazio. Una traccia
+ *  in ascolto non si tocca mai: e' il file da cui il client sta leggendo. */
+export function sweep() {
+	const ttl = ttlMs()
 	const maxBytes = Number(getSetting('cacheMaxMb') || 2048) * 1024 * 1024
-	const files = entries().sort((a, b) => a.mtime - b.mtime)
+	const now = Date.now()
+	let files = entries().sort((a, b) => a.mtime - b.mtime)
+
+	if (ttl > 0)
+		files = files.filter((f) => {
+			if (active.has(f.id) || now - f.mtime < ttl) return true
+			rmSync(f.path, { force: true })
+			return false
+		})
+
 	let total = files.reduce((n, f) => n + f.size, 0)
-	while (total > maxBytes && files.length) {
-		const victim = files.shift()!
-		rmSync(victim.path, { force: true })
-		total -= victim.size
+	for (const f of files) {
+		if (total <= maxBytes) break
+		if (active.has(f.id)) continue
+		rmSync(f.path, { force: true })
+		total -= f.size
 	}
 }
 
+export function startSweeper(intervalMs = 60_000) {
+	const timer = setInterval(sweep, intervalMs)
+	timer.unref()
+	return timer
+}
+
 export function clear() {
-	for (const f of entries()) rmSync(f.path, { force: true })
+	for (const f of entries()) if (!active.has(f.id)) rmSync(f.path, { force: true })
 }

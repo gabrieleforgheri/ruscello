@@ -3,15 +3,15 @@
 Server compatibile **Subsonic / OpenSubsonic** — quindi con tutti i client che
 parlano con Navidrome — che però non tiene nessuna libreria musicale su disco.
 La ricerca copre **tutto il catalogo Deezer** e la riproduzione passa da
-[`lucida`](https://www.npmjs.com/package/lucida): l'unica cosa che tocca il
-disco è una cache dei brani in riproduzione.
+[`lucida`](https://www.npmjs.com/package/lucida): nessun brano viene importato
+in libreria, sul disco restano solo i metadati e una cache a dimensione fissa.
 
 ## Come funziona
 
 ```
 client Subsonic ──/rest/*──> Ruscello ──api.deezer.com──> metadati e ranking
                                  └──────lucida (ARL)────> stream + testi LRC
-                                 └──────cache su disco──> seek e replay
+                                 └──────cache a tetto────> seek e replay
 ```
 
 - **Ricerca**: `search2`/`search3` interrogano Deezer in diretta. I risultati
@@ -27,6 +27,30 @@ client Subsonic ──/rest/*──> Ruscello ──api.deezer.com──> metada
 - **Testi**: i testi sincronizzati arrivano dai metadati Deezer ed escono sia
   come `getLyrics` (testo piatto) sia come `getLyricsBySongId` (OpenSubsonic,
   con i tempi riga per riga).
+
+## Cosa finisce sul disco
+
+Nessuna libreria musicale. In modo permanente si salvano solo **metadati**
+(titoli, id Deezer, durate) nel database SQLite: testo, non audio.
+
+L'audio passa da una **cache** in `DATA_DIR/cache`, che esiste per due motivi
+tecnici e non per costruire una collezione:
+
+- **il seek**: `lucida` restituisce solo uno stream dal byte 0, quindi senza un
+  file locale una richiesta HTTP con `Range` non è servibile;
+- **il replay**: riascoltare un brano non ribrucia una richiesta all'account
+  Deezer.
+
+I file non sono una libreria: si chiamano come l'id Deezer, non sono indicizzati
+e nessuna funzione li cerca per artista o titolo. Si regola da `/admin/`:
+
+| impostazione | default | effetto |
+|---|---|---|
+| tetto della cache | `2048` MB | superato il tetto si butta la traccia usata meno di recente |
+| scadenza | `0` = nessuna | se impostata, una traccia sparisce dopo N minuti dall'ultimo ascolto |
+
+Una traccia in ascolto non viene mai cancellata, nemmeno per fare spazio: è il
+file da cui il client sta leggendo.
 
 ## Avvio
 
@@ -51,10 +75,9 @@ stampata nei log. La pagina di amministrazione è su `/admin/`.
 | `PORT` | `4533` | porta HTTP |
 | `DATA_DIR` | `./data` | database, cache audio e chiave |
 | `RUSCELLO_SECRET` | generata | cifra ARL e password a riposo |
-| `CACHE_MAX_MB` | `2048` | tetto della cache audio (modificabile da `/admin/`) |
 
-Tutto il resto (account Deezer, utenti, dimensione della cache, strategia di
-uso degli account) si configura dalla pagina di amministrazione.
+Tutto il resto (account Deezer, utenti, durata e dimensione della cache,
+strategia di uso degli account) si configura dalla pagina di amministrazione.
 
 ### Account Deezer
 
@@ -78,7 +101,7 @@ client basta indirizzo del server, utente e password creati in `/admin/`.
   brano esce nel formato originale. Servirebbe ffmpeg.
 - **Il primo seek scarica tutta la traccia**: `lucida` sa restituire solo uno
   stream dal byte 0, quindi una richiesta con `Range` attende il file completo.
-  Dal secondo ascolto il brano è in cache e il seek è immediato.
+  Finché il brano suona il seek successivo è immediato.
 - **Le password degli utenti sono cifrate, non hashate**: l'autenticazione
   Subsonic con `t=md5(password+salt)` richiede che il server possa risalire
   alla password. Vale anche per Navidrome.
@@ -88,7 +111,7 @@ client basta indirizzo del server, utente e password creati in `/admin/`.
 
 ```bash
 npm run dev        # ricarica a ogni salvataggio
-npm test           # ranking, envelope XML/JSON, autenticazione
+npm test           # ranking, envelope XML/JSON, autenticazione, ciclo di vita della cache
 npm run typecheck
 ```
 

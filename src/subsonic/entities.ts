@@ -18,7 +18,7 @@ const starredAt = (ctx: Ctx, id: string) => (ctx.starred.has(id) ? iso(ctx.starr
  *  riprodurre. Se il file e' gia' in cache diciamo la verita', altrimenti
  *  stimiamo su MP3 320 (il formato piu' probabile con account premium). */
 function audioInfo(track: CTrack) {
-	const hit = findCached(track.deezerId)
+	const hit = findCached(track.deezerId) // senza touch: e' solo una lettura di metadati
 	if (hit) {
 		const bitRate = track.duration ? Math.round((hit.size * 8) / track.duration / 1000) : undefined
 		return { size: hit.size, suffix: hit.ext, contentType: mimeFor(hit.ext), bitRate }

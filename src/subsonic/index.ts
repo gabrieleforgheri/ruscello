@@ -590,7 +590,11 @@ async function streamTrack(req: Request, res: Response) {
 	if (parsed?.kind !== 'track') throw notFound('Brano non trovato')
 	await catalog.getTrack(id).catch(() => undefined) // tiene i metadati in cache per la libreria
 
-	const hit = cache.find(parsed.deezerId)
+	// finche' la risposta e' aperta la traccia non puo' essere spazzata via
+	cache.acquire(parsed.deezerId)
+	res.on('close', () => cache.release(parsed.deezerId))
+
+	const hit = cache.find(parsed.deezerId, true)
 	if (hit) {
 		serveFile(req, res, hit)
 		return

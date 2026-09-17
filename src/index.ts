@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initSecrets } from './secrets.ts'
 import { createUser, getSetting, initDb, listUsers } from './db.ts'
-import { initCache } from './cache.ts'
+import { initCache, startSweeper } from './cache.ts'
 import { reloadPool } from './deezer.ts'
 import { subsonicRouter } from './subsonic/index.ts'
 import { adminRouter } from './admin.ts'
@@ -19,6 +19,7 @@ const port = Number(process.env.PORT ?? 4533)
 initSecrets(dataDir)
 initDb(dataDir)
 initCache(dataDir)
+startSweeper()
 
 if (listUsers().length === 0) {
 	const password = randomBytes(9).toString('base64url')

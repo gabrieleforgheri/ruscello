@@ -122,6 +122,7 @@ export const DEFAULT_SETTINGS = {
 	serverName: 'Ruscello',
 	accountStrategy: 'round-robin', // round-robin | first-available
 	cacheMaxMb: '2048',
+	cacheTtlMinutes: '0', // 0 = nessuna scadenza a tempo, conta solo il tetto in MB
 	searchLimit: '40'
 }
 
