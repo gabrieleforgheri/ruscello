@@ -1,10 +1,13 @@
 services:
   ruscello:
     build: .
-    image: ruscello
+    image: ruscello:latest
+    container_name: ruscello
     restart: unless-stopped
     ports:
-      - '4533:4533'
+      # La porta esterna cambia da host a host: su un host che ha gia' un
+      # server Subsonic la 4533 e' occupata.
+      - '${HOST_PORT:-4533}:4533'
     environment:
       # Senza questa chiave ne viene generata una in /data/secret.key.
       # Cambiandola si rendono illeggibili ARL e password gia' salvati.
