@@ -1,0 +1,701 @@
+import { Router, type Request, type RequestHandler, type Response } from 'express'
+import { createReadStream } from 'node:fs'
+import { requireAuth } from './auth.ts'
+import { ERR, SubsonicError, missing, notFound, send, sendError } from './response.ts'
+import * as E from './entities.ts'
+import * as catalog from '../catalog.ts'
+import * as library from '../library.ts'
+import * as cache from '../cache.ts'
+import { fetchStream, fetchTrack } from '../deezer.ts'
+import { getSetting } from '../db.ts'
+import * as playlists from '../playlists.ts'
+
+const IGNORED_ARTICLES = 'The El La Los Las Le Les Il Lo I Gli'
+
+const str = (req: Request, name: string) => {
+	const v = (req.query as Record<string, unknown>)[name]
+	return typeof v === 'string' ? v : Array.isArray(v) ? String(v[0]) : undefined
+}
+const num = (req: Request, name: string, fallback?: number) => {
+	const v = str(req, name)
+	const n = v === undefined ? NaN : Number(v)
+	return Number.isFinite(n) ? n : fallback
+}
+const bool = (req: Request, name: string) => str(req, name) === 'true'
+const many = (req: Request, name: string): string[] => {
+	const v = (req.query as Record<string, unknown>)[name]
+	if (v === undefined) return []
+	return (Array.isArray(v) ? v : [v]).map(String)
+}
+const required = (req: Request, name: string) => {
+	const v = str(req, name)
+	if (v === undefined || v === '') throw missing(name)
+	return v
+}
+
+const wrap =
+	(fn: (req: Request, res: Response) => unknown): RequestHandler =>
+	(req, res) => {
+		Promise.resolve(fn(req, res)).catch((err) => sendError(req, res, err))
+	}
+
+export function subsonicRouter(): Router {
+	const router = Router()
+	// L'estensione formPost permette ai client di mandare i parametri in POST:
+	// li uniamo alla query cosi' gli handler leggono da un posto solo.
+	router.use((req, _res, next) => {
+		if (req.body && typeof req.body === 'object')
+			Object.defineProperty(req, 'query', { value: { ...req.query, ...req.body }, configurable: true })
+		next()
+	})
+	const routes = new Map<string, RequestHandler>()
+	const on = (name: string, fn: (req: Request, res: Response) => unknown) => routes.set(name, wrap(fn))
+
+	/* ---------- sistema ---------- */
+
+	on('ping', (req, res) => send(req, res))
+	on('getLicense', (req, res) => send(req, res, { license: { valid: true } }))
+	on('getOpenSubsonicExtensions', (req, res) =>
+		send(req, res, {
+			openSubsonicExtensions: [
+				{ name: 'songLyrics', versions: [1] },
+				{ name: 'formPost', versions: [1] }
+			]
+		})
+	)
+	// Niente scansione: la libreria non e' su disco.
+	on('getScanStatus', (req, res) =>
+		send(req, res, { scanStatus: { scanning: false, count: catalog.entityCount() } })
+	)
+	on('startScan', (req, res) =>
+		send(req, res, { scanStatus: { scanning: false, count: catalog.entityCount() } })
+	)
+	on('getUser', (req, res) => send(req, res, { user: userInfo(req) }))
+	on('getUsers', (req, res) => send(req, res, { users: { user: [userInfo(req)] } }))
+	on('getAvatar', (_req, res) => res.status(404).end())
+
+	/* ---------- navigazione ---------- */
+
+	on('getMusicFolders', (req, res) =>
+		send(req, res, { musicFolders: { musicFolder: [{ id: 1, name: getSetting('serverName') }] } })
+	)
+
+	on('getIndexes', (req, res) => {
+		const ctx = E.makeCtx(req.user!.id)
+		const artists = library.load<catalog.CArtist>(library.libraryArtistIds(req.user!.id))
+		send(req, res, {
+			indexes: {
+				lastModified: Date.now(),
+				ignoredArticles: IGNORED_ARTICLES,
+				index: groupByInitial(artists, (a) => E.artist(a, ctx))
+			}
+		})
+	})
+
+	on('getArtists', (req, res) => {
+		const ctx = E.makeCtx(req.user!.id)
+		const artists = library.load<catalog.CArtist>(library.libraryArtistIds(req.user!.id))
+		send(req, res, {
+			artists: {
+				ignoredArticles: IGNORED_ARTICLES,
+				index: groupByInitial(artists, (a) => E.artist(a, ctx))
+			}
+		})
+	})
+
+	on('getArtist', async (req, res) => {
+		const id = required(req, 'id')
+		const found = await catalog.getArtist(id)
+		if (!found) throw notFound('Artista non trovato')
+		const ctx = E.makeCtx(req.user!.id)
+		send(req, res, {
+			artist: {
+				...E.artist(found.artist, ctx, found.albums.length),
+				album: found.albums.map((a) => E.album(a, ctx))
+			}
+		})
+	})
+
+	on('getAlbum', async (req, res) => {
+		const found = await catalog.getAlbum(required(req, 'id'))
+		if (!found) throw notFound('Album non trovato')
+		const ctx = E.makeCtx(req.user!.id)
+		send(req, res, {
+			album: {
+				...E.album(found.album, ctx, found.tracks),
+				song: found.tracks.map((t) => E.song(t, ctx))
+			}
+		})
+	})
+
+	on('getSong', async (req, res) => {
+		const track = await catalog.getTrack(required(req, 'id'))
+		if (!track) throw notFound('Brano non trovato')
+		send(req, res, { song: E.song(track, E.makeCtx(req.user!.id)) })
+	})
+
+	/* Navigazione a cartelle dei client piu' vecchi: artista -> album -> brani. */
+	on('getMusicDirectory', async (req, res) => {
+		const id = required(req, 'id')
+		const parsed = catalog.parseId(id)
+		const ctx = E.makeCtx(req.user!.id)
+		if (parsed?.kind === 'artist') {
+			const found = await catalog.getArtist(id)
+			if (!found) throw notFound('Artista non trovato')
+			send(req, res, {
+				directory: {
+					id,
+					name: found.artist.name,
+					child: found.albums.map((a) => E.albumAsChild(a, ctx))
+				}
+			})
+			return
+		}
+		if (parsed?.kind === 'album') {
+			const found = await catalog.getAlbum(id)
+			if (!found) throw notFound('Album non trovato')
+			send(req, res, {
+				directory: {
+					id,
+					parent: found.album.artistId || undefined,
+					name: found.album.name,
+					child: found.tracks.map((t) => E.song(t, ctx))
+				}
+			})
+			return
+		}
+		throw notFound('Cartella non trovata')
+	})
+
+	on('getGenres', (req, res) => send(req, res, { genres: { genre: catalog.genreCounts() } }))
+
+	const artistInfo = async (req: Request, res: Response, key: 'artistInfo' | 'artistInfo2') => {
+		const id = required(req, 'id')
+		const found = await catalog.getArtist(id)
+		if (!found) throw notFound('Artista non trovato')
+		const ctx = E.makeCtx(req.user!.id)
+		const similar = await catalog.getSimilarArtists(id, num(req, 'count', 20))
+		send(req, res, {
+			[key]: {
+				biography: '',
+				smallImageUrl: found.artist.cover,
+				mediumImageUrl: found.artist.cover,
+				largeImageUrl: found.artist.cover,
+				similarArtist: similar.map((a) => E.artist(a, ctx))
+			}
+		})
+	}
+	on('getArtistInfo', (req, res) => artistInfo(req, res, 'artistInfo'))
+	on('getArtistInfo2', (req, res) => artistInfo(req, res, 'artistInfo2'))
+
+	const albumInfo = async (req: Request, res: Response, key: 'albumInfo' | 'albumInfo2') => {
+		const found = await catalog.getAlbum(required(req, 'id'))
+		if (!found) throw notFound('Album non trovato')
+		send(req, res, {
+			[key]: {
+				smallImageUrl: found.album.cover,
+				mediumImageUrl: found.album.cover,
+				largeImageUrl: found.album.cover
+			}
+		})
+	}
+	on('getAlbumInfo', (req, res) => albumInfo(req, res, 'albumInfo'))
+	on('getAlbumInfo2', (req, res) => albumInfo(req, res, 'albumInfo2'))
+
+	const similarSongs = async (req: Request, res: Response, key: 'similarSongs' | 'similarSongs2') => {
+		const id = required(req, 'id')
+		const count = num(req, 'count', 50)!
+		const ctx = E.makeCtx(req.user!.id)
+		const seed = catalog.parseId(id)
+		let artistIds: string[] = []
+		if (seed?.kind === 'artist') artistIds = [id]
+		else {
+			const track = seed?.kind === 'track' ? await catalog.getTrack(id) : undefined
+			const album = seed?.kind === 'album' ? (await catalog.getAlbum(id))?.album : undefined
+			const base = track?.artistId ?? album?.artistId
+			if (base) artistIds = [base]
+		}
+		const related = artistIds.length ? await catalog.getSimilarArtists(artistIds[0]!, 6) : []
+		const pools = await Promise.all([...artistIds, ...related.map((a) => a.id)].map((a) => catalog.getArtistTop(a, 10)))
+		send(req, res, { [key]: { song: pools.flat().slice(0, count).map((t) => E.song(t, ctx)) } })
+	}
+	on('getSimilarSongs', (req, res) => similarSongs(req, res, 'similarSongs'))
+	on('getSimilarSongs2', (req, res) => similarSongs(req, res, 'similarSongs2'))
+
+	on('getTopSongs', async (req, res) => {
+		const name = required(req, 'artist')
+		const ctx = E.makeCtx(req.user!.id)
+		const hit = (await catalog.search(name, { artists: 1, albums: 0, tracks: 0 })).artists[0]
+		const tracks = hit ? await catalog.getArtistTop(hit.id, num(req, 'count', 50)) : []
+		send(req, res, { topSongs: { song: tracks.map((t) => E.song(t, ctx)) } })
+	})
+
+	on('getVideos', (req, res) => send(req, res, { videos: {} }))
+	on('getPodcasts', (req, res) => send(req, res, { podcasts: {} }))
+	on('getInternetRadioStations', (req, res) => send(req, res, { internetRadioStations: {} }))
+	on('getBookmarks', (req, res) => send(req, res, { bookmarks: {} }))
+	on('getNowPlaying', (req, res) => send(req, res, { nowPlaying: {} }))
+
+	/* ---------- liste ---------- */
+
+	const albumList = async (req: Request, res: Response, key: 'albumList' | 'albumList2') => {
+		const type = str(req, 'type') ?? 'alphabeticalByName'
+		const size = Math.min(500, num(req, 'size', 10)!)
+		const offset = num(req, 'offset', 0)!
+		const ctx = E.makeCtx(req.user!.id)
+		const albums = await listAlbums(req.user!.id, type, size, offset, req)
+		const shape = key === 'albumList' ? (a: catalog.CAlbum) => E.albumAsChild(a, ctx) : (a: catalog.CAlbum) => E.album(a, ctx)
+		send(req, res, { [key]: { album: albums.map(shape) } })
+	}
+	on('getAlbumList', (req, res) => albumList(req, res, 'albumList'))
+	on('getAlbumList2', (req, res) => albumList(req, res, 'albumList2'))
+
+	on('getRandomSongs', async (req, res) => {
+		const size = Math.min(500, num(req, 'size', 10)!)
+		const ctx = E.makeCtx(req.user!.id)
+		const mine = library.load<catalog.CTrack>(library.libraryTrackIds(req.user!.id))
+		const pool = mine.length >= size ? mine : [...mine, ...(await catalog.charts()).tracks]
+		send(req, res, { randomSongs: { song: shuffle(pool).slice(0, size).map((t) => E.song(t, ctx)) } })
+	})
+
+	on('getSongsByGenre', (req, res) => {
+		const genre = required(req, 'genre')
+		const ctx = E.makeCtx(req.user!.id)
+		const songs = catalog.tracksByGenre(genre, Math.min(500, num(req, 'count', 10)!), num(req, 'offset', 0)!)
+		send(req, res, { songsByGenre: { song: songs.map((t) => E.song(t, ctx)) } })
+	})
+
+	const starred = (req: Request, res: Response, key: 'starred' | 'starred2') => {
+		const ctx = E.makeCtx(req.user!.id)
+		const ids = [...ctx.starred.keys()]
+		send(req, res, {
+			[key]: {
+				artist: library.load<catalog.CArtist>(ids.filter((i) => i.startsWith('ar-'))).map((a) => E.artist(a, ctx)),
+				album: library
+					.load<catalog.CAlbum>(ids.filter((i) => i.startsWith('al-')))
+					.map((a) => (key === 'starred' ? E.albumAsChild(a, ctx) : E.album(a, ctx))),
+				song: library.load<catalog.CTrack>(ids.filter((i) => i.startsWith('tr-'))).map((t) => E.song(t, ctx))
+			}
+		})
+	}
+	on('getStarred', (req, res) => starred(req, res, 'starred'))
+	on('getStarred2', (req, res) => starred(req, res, 'starred2'))
+
+	/* ---------- ricerca (tutto Deezer) ---------- */
+
+	const search = async (req: Request, res: Response, key: 'searchResult2' | 'searchResult3') => {
+		const query = (str(req, 'query') ?? '').replace(/^"|"$/g, '')
+		const ctx = E.makeCtx(req.user!.id)
+		const result = await catalog.search(query, {
+			artists: num(req, 'artistCount', 20)!,
+			albums: num(req, 'albumCount', 20)!,
+			tracks: num(req, 'songCount', Number(getSetting('searchLimit')) || 40)!
+		})
+		send(req, res, {
+			[key]: {
+				artist: result.artists.map((a) => (key === 'searchResult2' ? { id: a.id, name: a.name } : E.artist(a, ctx))),
+				album: result.albums.map((a) => (key === 'searchResult2' ? E.albumAsChild(a, ctx) : E.album(a, ctx))),
+				song: result.tracks.map((t) => E.song(t, ctx))
+			}
+		})
+	}
+	on('search2', (req, res) => search(req, res, 'searchResult2'))
+	on('search3', (req, res) => search(req, res, 'searchResult3'))
+
+	/* ---------- playlist ---------- */
+
+	on('getPlaylists', (req, res) => {
+		const ctx = E.makeCtx(req.user!.id)
+		send(req, res, {
+			playlists: { playlist: playlists.listFor(req.user!).map((p) => playlists.toSubsonic(p, ctx)) }
+		})
+	})
+
+	on('getPlaylist', (req, res) => {
+		const found = playlists.get(required(req, 'id'), req.user!)
+		if (!found) throw notFound('Playlist non trovata')
+		const ctx = E.makeCtx(req.user!.id)
+		send(req, res, {
+			playlist: {
+				...playlists.toSubsonic(found.playlist, ctx),
+				entry: found.tracks.map((t) => E.song(t, ctx))
+			}
+		})
+	})
+
+	on('createPlaylist', async (req, res) => {
+		const id = str(req, 'playlistId')
+		const name = str(req, 'name')
+		const songIds = many(req, 'songId')
+		await catalog.ensureTracks(songIds)
+		const playlistId = id
+			? (playlists.replace(id, req.user!, name, songIds), id)
+			: playlists.create(req.user!, name ?? 'Nuova playlist', songIds)
+		const found = playlists.get(playlistId, req.user!)!
+		const ctx = E.makeCtx(req.user!.id)
+		send(req, res, {
+			playlist: {
+				...playlists.toSubsonic(found.playlist, ctx),
+				entry: found.tracks.map((t) => E.song(t, ctx))
+			}
+		})
+	})
+
+	on('updatePlaylist', async (req, res) => {
+		const id = required(req, 'playlistId')
+		const toAdd = many(req, 'songIdToAdd')
+		await catalog.ensureTracks(toAdd)
+		playlists.update(id, req.user!, {
+			name: str(req, 'name'),
+			comment: str(req, 'comment'),
+			public: str(req, 'public') === undefined ? undefined : bool(req, 'public'),
+			add: toAdd,
+			removeIndexes: many(req, 'songIndexToRemove').map(Number)
+		})
+		send(req, res)
+	})
+
+	on('deletePlaylist', (req, res) => {
+		playlists.remove(required(req, 'id'), req.user!)
+		send(req, res)
+	})
+
+	/* ---------- annotazioni ---------- */
+
+	const starIds = (req: Request) => [...many(req, 'id'), ...many(req, 'albumId'), ...many(req, 'artistId')]
+	on('star', async (req, res) => {
+		const ids = starIds(req)
+		await catalog.ensureTracks(ids.filter((i) => i.startsWith('tr-')))
+		for (const id of ids) library.star(req.user!.id, id)
+		send(req, res)
+	})
+	on('unstar', (req, res) => {
+		for (const id of starIds(req)) library.unstar(req.user!.id, id)
+		send(req, res)
+	})
+	on('setRating', (req, res) => send(req, res))
+
+	on('scrobble', async (req, res) => {
+		for (const id of many(req, 'id')) {
+			if (str(req, 'submission') === 'false') continue
+			await catalog.getTrack(id).catch(() => undefined)
+			library.recordPlay(req.user!.id, id)
+		}
+		send(req, res)
+	})
+
+	on('savePlayQueue', (req, res) => {
+		playlists.savePlayQueue(req.user!.id, {
+			current: str(req, 'current'),
+			position: num(req, 'position', 0)!,
+			ids: many(req, 'id'),
+			changedBy: str(req, 'c') ?? 'unknown'
+		})
+		send(req, res)
+	})
+
+	on('getPlayQueue', (req, res) => {
+		const queue = playlists.loadPlayQueue(req.user!.id)
+		if (!queue) {
+			send(req, res)
+			return
+		}
+		const ctx = E.makeCtx(req.user!.id)
+		send(req, res, {
+			playQueue: {
+				current: queue.current,
+				position: queue.position,
+				username: req.user!.username,
+				changed: new Date(queue.changed).toISOString(),
+				changedBy: queue.changedBy,
+				entry: library.load<catalog.CTrack>(queue.ids).map((t) => E.song(t, ctx))
+			}
+		})
+	})
+
+	/* ---------- media ---------- */
+
+	on('stream', (req, res) => streamTrack(req, res))
+	on('download', (req, res) => streamTrack(req, res))
+	on('getCoverArt', (req, res) => coverArt(req, res))
+	on('getLyrics', (req, res) => lyricsByName(req, res))
+	on('getLyricsBySongId', (req, res) => lyricsById(req, res))
+
+	for (const [name, handler] of routes) {
+		router.get(`/${name}`, requireAuth, handler)
+		router.get(`/${name}.view`, requireAuth, handler)
+		router.post(`/${name}`, requireAuth, handler)
+		router.post(`/${name}.view`, requireAuth, handler)
+	}
+
+	router.use((req, res) => {
+		sendError(req, res, new SubsonicError(ERR.NOT_FOUND, `Metodo non supportato: ${req.path}`))
+	})
+
+	return router
+}
+
+/* ---------- helper ---------- */
+
+function userInfo(req: Request) {
+	const u = req.user!
+	return {
+		username: u.username,
+		email: '',
+		scrobblingEnabled: true,
+		adminRole: !!u.is_admin,
+		settingsRole: !!u.is_admin,
+		downloadRole: true,
+		uploadRole: false,
+		playlistRole: true,
+		coverArtRole: true,
+		commentRole: false,
+		podcastRole: false,
+		streamRole: true,
+		jukeboxRole: false,
+		shareRole: false,
+		videoConversionRole: false,
+		folder: [1]
+	}
+}
+
+function groupByInitial<T extends { name: string }>(items: T[], shape: (item: T) => object) {
+	const buckets = new Map<string, object[]>()
+	const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name))
+	for (const item of sorted) {
+		const first = item.name.trim().charAt(0).toUpperCase()
+		const key = /[A-Z]/.test(first) ? first : '#'
+		if (!buckets.has(key)) buckets.set(key, [])
+		buckets.get(key)!.push(shape(item))
+	}
+	return [...buckets].map(([name, artist]) => ({ name, artist }))
+}
+
+function shuffle<T>(items: T[]): T[] {
+	const out = [...items]
+	for (let i = out.length - 1; i > 0; i--) {
+		const j = Math.floor(Math.random() * (i + 1))
+		;[out[i], out[j]] = [out[j]!, out[i]!]
+	}
+	return out
+}
+
+async function listAlbums(
+	userId: number,
+	type: string,
+	size: number,
+	offset: number,
+	req: Request
+): Promise<catalog.CAlbum[]> {
+	const stats = library.playStats(userId)
+	const stars = library.starredIds(userId)
+	let albums = library.load<catalog.CAlbum>(library.libraryAlbumIds(userId))
+
+	switch (type) {
+		case 'starred':
+			albums = albums.filter((a) => stars.has(a.id))
+			break
+		case 'frequent':
+			albums.sort((a, b) => (stats.get(b.id)?.count ?? 0) - (stats.get(a.id)?.count ?? 0))
+			break
+		case 'recent':
+			albums.sort((a, b) => (stats.get(b.id)?.last ?? 0) - (stats.get(a.id)?.last ?? 0))
+			break
+		case 'newest':
+			albums.sort((a, b) => (b.year ?? 0) - (a.year ?? 0))
+			break
+		case 'highest':
+			albums.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
+			break
+		case 'alphabeticalByArtist':
+			albums.sort((a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name))
+			break
+		case 'byYear': {
+			const from = num(req, 'fromYear', 0)!
+			const to = num(req, 'toYear', 9999)!
+			const lo = Math.min(from, to)
+			const hi = Math.max(from, to)
+			albums = albums.filter((a) => a.year !== undefined && a.year >= lo && a.year <= hi)
+			albums.sort((a, b) => (from <= to ? (a.year ?? 0) - (b.year ?? 0) : (b.year ?? 0) - (a.year ?? 0)))
+			break
+		}
+		case 'byGenre': {
+			const genre = (str(req, 'genre') ?? '').toLowerCase()
+			albums = albums.filter((a) => (a.genre ?? '').toLowerCase() === genre)
+			break
+		}
+		case 'random':
+			albums = shuffle(albums)
+			break
+		default:
+			albums.sort((a, b) => a.name.localeCompare(b.name))
+	}
+
+	// La libreria si popola con l'uso: finche' e' vuota mostriamo le chart
+	// Deezer, cosi' il client non apre su una schermata vuota.
+	if (albums.length === 0 && ['random', 'newest', 'frequent', 'recent', 'highest'].includes(type)) {
+		albums = (await catalog.charts()).albums
+		if (type === 'random') albums = shuffle(albums)
+	}
+	return albums.slice(offset, offset + size)
+}
+
+/* ---------- streaming ---------- */
+
+// ponytail: una sola richiesta in volo per traccia. Basta a non far scaricare
+// due volte lo stesso brano; una coda per account servirebbe solo sotto carico.
+const downloading = new Map<string, Promise<cache.Cached>>()
+
+async function ensureCached(deezerId: string): Promise<cache.Cached> {
+	const hit = cache.find(deezerId)
+	if (hit) return hit
+	const existing = downloading.get(deezerId)
+	if (existing) return existing
+	const job = (async () => {
+		const source = await fetchStream(deezerId)
+		const ext = cache.extFor(source.mimeType)
+		await new Promise<void>((resolve, reject) => {
+			const path = cache.writeThrough(deezerId, ext, source.stream)
+			source.stream.on('end', () => setTimeout(resolve, 50))
+			source.stream.on('error', reject)
+			void path
+		})
+		const done = cache.find(deezerId)
+		if (!done) throw new Error('Scrittura in cache fallita')
+		return done
+	})()
+	downloading.set(deezerId, job)
+	try {
+		return await job
+	} finally {
+		downloading.delete(deezerId)
+	}
+}
+
+function serveFile(req: Request, res: Response, file: cache.Cached) {
+	const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
+	res.setHeader('Accept-Ranges', 'bytes')
+	res.setHeader('Content-Type', cache.mimeFor(file.ext))
+	if (range) {
+		const start = range[1] ? Number(range[1]) : 0
+		const end = range[2] ? Math.min(Number(range[2]), file.size - 1) : file.size - 1
+		if (start >= file.size) {
+			res.status(416).setHeader('Content-Range', `bytes */${file.size}`).end()
+			return
+		}
+		res.status(206)
+		res.setHeader('Content-Range', `bytes ${start}-${end}/${file.size}`)
+		res.setHeader('Content-Length', end - start + 1)
+		createReadStream(file.path, { start, end }).pipe(res)
+		return
+	}
+	res.setHeader('Content-Length', file.size)
+	createReadStream(file.path).pipe(res)
+}
+
+async function streamTrack(req: Request, res: Response) {
+	const id = required(req, 'id')
+	const parsed = catalog.parseId(id)
+	if (parsed?.kind !== 'track') throw notFound('Brano non trovato')
+	await catalog.getTrack(id).catch(() => undefined) // tiene i metadati in cache per la libreria
+
+	const hit = cache.find(parsed.deezerId)
+	if (hit) {
+		serveFile(req, res, hit)
+		return
+	}
+
+	// Il seek richiede il file intero: lucida sa dare solo uno stream dal byte 0.
+	const rangeStart = Number(/^bytes=(\d+)-/.exec(req.headers.range ?? '')?.[1] ?? 0)
+	if (rangeStart > 0 || downloading.has(parsed.deezerId)) {
+		serveFile(req, res, await ensureCached(parsed.deezerId))
+		return
+	}
+
+	const source = await fetchStream(parsed.deezerId)
+	const ext = cache.extFor(source.mimeType)
+	res.setHeader('Content-Type', source.mimeType)
+	res.setHeader('Accept-Ranges', 'bytes')
+	if (source.sizeBytes) res.setHeader('Content-Length', source.sizeBytes)
+	cache.writeThrough(parsed.deezerId, ext, source.stream) // continua anche se il client stacca
+	source.stream.pipe(res)
+}
+
+async function coverArt(req: Request, res: Response) {
+	const id = required(req, 'id').replace(/^(co|al|ar|tr)-/, (m) => m)
+	const size = num(req, 'size')
+	const entity =
+		catalog.cached<catalog.CTrack | catalog.CAlbum | catalog.CArtist>(id, true) ??
+		(catalog.parseId(id)?.kind === 'track' ? await catalog.getTrack(id) : undefined)
+	let url = entity && 'cover' in entity ? entity.cover : undefined
+	if (!url && entity && 'albumId' in entity && entity.albumId)
+		url = catalog.cached<catalog.CAlbum>(entity.albumId, true)?.cover
+	if (!url) throw notFound('Copertina non disponibile')
+	if (size) url = url.replace(/\/\d+x\d+-/, `/${size}x${size}-`)
+
+	const upstream = await fetch(url)
+	if (!upstream.ok || !upstream.body) throw notFound('Copertina non disponibile')
+	res.setHeader('Content-Type', upstream.headers.get('content-type') ?? 'image/jpeg')
+	res.setHeader('Cache-Control', 'public, max-age=86400')
+	const length = upstream.headers.get('content-length')
+	if (length) res.setHeader('Content-Length', length)
+	const reader = upstream.body.getReader()
+	for (;;) {
+		const { done, value } = await reader.read()
+		if (done) break
+		res.write(value)
+	}
+	res.end()
+}
+
+type Lrc = { lines: { text: string; startTimeMs?: number }[]; synced: boolean }
+
+async function lyricsFor(deezerId: string): Promise<Lrc> {
+	const track = await fetchTrack(deezerId)
+	const lines = track.lyrics?.lines ?? []
+	return { lines, synced: lines.some((l) => l.startTimeMs !== undefined) }
+}
+
+async function lyricsById(req: Request, res: Response) {
+	const id = required(req, 'id')
+	const parsed = catalog.parseId(id)
+	if (parsed?.kind !== 'track') throw notFound('Brano non trovato')
+	const track = await catalog.getTrack(id)
+	const lrc = await lyricsFor(parsed.deezerId).catch(() => ({ lines: [], synced: false }) as Lrc)
+	if (!lrc.lines.length) {
+		send(req, res, { lyricsList: {} })
+		return
+	}
+	send(req, res, {
+		lyricsList: {
+			structuredLyrics: [
+				{
+					displayArtist: track?.artist,
+					displayTitle: track?.title,
+					lang: 'xxx',
+					offset: 0,
+					synced: lrc.synced,
+					line: lrc.lines.map((l) => ({ start: l.startTimeMs, value: l.text }))
+				}
+			]
+		}
+	})
+}
+
+async function lyricsByName(req: Request, res: Response) {
+	const artist = str(req, 'artist') ?? ''
+	const title = str(req, 'title') ?? ''
+	const hit = (await catalog.search(`${artist} ${title}`.trim(), { artists: 0, albums: 0, tracks: 1 })).tracks[0]
+	if (!hit) {
+		send(req, res, { lyrics: {} })
+		return
+	}
+	const lrc = await lyricsFor(hit.deezerId).catch(() => ({ lines: [], synced: false }) as Lrc)
+	send(req, res, {
+		lyrics: {
+			artist: hit.artist,
+			title: hit.title,
+			_text: lrc.lines.map((l) => l.text).join('\n')
+		}
+	})
+}

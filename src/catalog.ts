@@ -365,3 +365,41 @@ export async function charts(): Promise<{ albums: CAlbum[]; tracks: CTrack[] }> 
 	rememberAll([...albums, ...tracks])
 	return { albums, tracks }
 }
+
+/* ---------- interrogazioni sulla cache locale ---------- */
+
+export function entityCount(): number {
+	return (getDb().prepare('SELECT COUNT(*) AS n FROM entities').get() as { n: number }).n
+}
+
+export function genreCounts() {
+	return getDb()
+		.prepare(
+			`SELECT json_extract(json, '$.genre') AS value,
+			        SUM(kind = 'track') AS songCount,
+			        SUM(kind = 'album') AS albumCount
+			 FROM entities WHERE value IS NOT NULL AND value != ''
+			 GROUP BY value ORDER BY value`
+		)
+		.all() as { value: string; songCount: number; albumCount: number }[]
+}
+
+export function tracksByGenre(genre: string, limit: number, offset: number): CTrack[] {
+	const rows = getDb()
+		.prepare(
+			`SELECT json FROM entities WHERE kind = 'track'
+			 AND lower(json_extract(json, '$.genre')) = lower(?)
+			 ORDER BY name LIMIT ? OFFSET ?`
+		)
+		.all(genre, limit, offset) as { json: string }[]
+	return rows.map((r) => JSON.parse(r.json) as CTrack)
+}
+
+/** Un id arrivato da una ricerca puo' non essere ancora in cache: prima di
+ *  metterlo in playlist o tra i preferiti ci assicuriamo di avere i metadati,
+ *  altrimenti la playlist mostrerebbe righe vuote. */
+export async function ensureTracks(ids: string[]) {
+	await Promise.all(
+		ids.filter((id) => id.startsWith('tr-') && !cached(id, true)).map((id) => getTrack(id).catch(() => undefined))
+	)
+}
