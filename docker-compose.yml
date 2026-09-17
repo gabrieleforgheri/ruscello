@@ -1,0 +1,13 @@
+services:
+  ruscello:
+    build: .
+    image: ruscello
+    restart: unless-stopped
+    ports:
+      - '4533:4533'
+    environment:
+      # Senza questa chiave ne viene generata una in /data/secret.key.
+      # Cambiandola si rendono illeggibili ARL e password gia' salvati.
+      RUSCELLO_SECRET: ${RUSCELLO_SECRET:-}
+    volumes:
+      - ./data:/data

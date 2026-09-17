@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Subsonic/Navidrome-compatible server that streams Deezer through lucida, without a local music library",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node src/index.ts",
     "dev": "node --watch src/index.ts",
@@ -19,5 +21,9 @@
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
     "typescript": "^5.7.0"
+  },
+  "allowScripts": {
+    "blowfish-cbc@1.0.1": true,
+    "protobufjs": false
   }
 }
