@@ -1,0 +1,23 @@
+{
+  "name": "ruscello",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Subsonic/Navidrome-compatible server that streams Deezer through lucida, without a local music library",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/index.ts",
+    "dev": "node --watch src/index.ts",
+    "test": "node --test src/",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "lucida": "^2.0.0-54"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.7.0"
+  }
+}
