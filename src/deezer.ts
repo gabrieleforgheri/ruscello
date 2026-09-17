@@ -1,0 +1,125 @@
+import Deezer from 'lucida/streamers/deezer'
+import type { Track, TrackGetByUrlResponse } from 'lucida/types'
+import { accountArl, listAccounts, updateAccountStatus, getSetting, type Account } from './db.ts'
+
+type Pooled = {
+	id: number
+	name: string
+	client: Deezer
+	loggedIn: boolean
+	failures: number
+}
+
+const pool = new Map<number, Pooled>()
+let cursor = 0
+
+/** Ricostruisce il pool dagli account abilitati. Idempotente: i client gia'
+ *  loggati vengono riusati, cosi' l'admin puo' salvare senza buttare le sessioni. */
+export async function reloadPool() {
+	const wanted = listAccounts().filter((a) => a.enabled)
+	for (const id of pool.keys()) if (!wanted.some((a) => a.id === id)) pool.delete(id)
+	for (const account of wanted) {
+		if (pool.has(account.id)) {
+			pool.get(account.id)!.name = account.name
+			continue
+		}
+		pool.set(account.id, {
+			id: account.id,
+			name: account.name,
+			client: new Deezer({ arl: accountArl(account) }),
+			loggedIn: false,
+			failures: 0
+		})
+	}
+	await Promise.all([...pool.values()].map((p) => ensureLogin(p).catch(() => {})))
+}
+
+async function ensureLogin(p: Pooled) {
+	if (p.loggedIn) return p
+	await p.client.login('', '') // con arl impostato lucida fa login via cookie
+	const info = await p.client.getAccountInfo()
+	if (!info.valid) throw new Error('ARL non valido')
+	p.loggedIn = true
+	p.failures = 0
+	updateAccountStatus(p.id, info.premium ? 'ok (premium)' : 'ok (free)', info.country ?? null, !!info.premium)
+	return p
+}
+
+/** Ordine di tentativo: round robin sugli account abilitati (impostazione di
+ *  default), oppure sempre dal primo. In entrambi i casi si prosegue col
+ *  successivo se uno fallisce. */
+function candidates(): Pooled[] {
+	const all = [...pool.values()]
+	if (all.length === 0) return []
+	if (getSetting('accountStrategy') === 'first-available') return all
+	cursor = (cursor + 1) % all.length
+	return [...all.slice(cursor), ...all.slice(0, cursor)]
+}
+
+export class NoAccountError extends Error {
+	constructor() {
+		super('Nessun account Deezer configurato o funzionante')
+	}
+}
+
+async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T>): Promise<T> {
+	const tried = candidates()
+	if (tried.length === 0) throw new NoAccountError()
+	let last: unknown
+	for (const p of tried) {
+		try {
+			await ensureLogin(p)
+			return await fn(p.client, p)
+		} catch (err) {
+			last = err
+			p.failures++
+			p.loggedIn = false
+			updateAccountStatus(p.id, `errore: ${(err as Error).message}`.slice(0, 200), null, false)
+		}
+	}
+	throw last instanceof Error ? last : new NoAccountError()
+}
+
+export type DeezerStream = {
+	stream: NodeJS.ReadableStream
+	mimeType: string
+	sizeBytes?: number
+	account: string
+}
+
+/** Metadati completi + testo (anche sincronizzato) di una traccia. */
+export async function fetchTrack(deezerId: string | number): Promise<Track> {
+	return withAccount(async (client) => {
+		const res = (await client.getByUrl(
+			`https://www.deezer.com/track/${deezerId}`
+		)) as TrackGetByUrlResponse
+		return res.metadata
+	})
+}
+
+/** Stream decriptato dal primo account che risponde. */
+export async function fetchStream(deezerId: string | number): Promise<DeezerStream> {
+	return withAccount(async (client, account) => {
+		const res = (await client.getByUrl(
+			`https://www.deezer.com/track/${deezerId}`
+		)) as TrackGetByUrlResponse
+		const stream = await res.getStream()
+		return { ...stream, account: account.name }
+	})
+}
+
+/** Verifica un ARL senza aggiungerlo al pool (usata dalla pagina admin). */
+export async function checkArl(arl: string) {
+	const client = new Deezer({ arl })
+	await client.login('', '')
+	return client.getAccountInfo()
+}
+
+export function poolStatus(accounts: Account[]) {
+	return accounts.map((a) => ({
+		...a,
+		arl_enc: undefined,
+		live: pool.get(a.id)?.loggedIn ?? false,
+		failures: pool.get(a.id)?.failures ?? 0
+	}))
+}
