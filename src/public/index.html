@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ruscello — Amministrazione</title>
+<style>
+	:root {
+		color-scheme: light dark;
+		--bg: #f6f7f9; --card: #fff; --fg: #15181d; --muted: #6b7280;
+		--line: #e3e6ea; --accent: #2563eb; --ok: #15803d; --bad: #b91c1c;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root { --bg: #0f1115; --card: #171a21; --fg: #e8eaed; --muted: #9aa1ad;
+			--line: #262b35; --accent: #60a5fa; --ok: #4ade80; --bad: #f87171; }
+	}
+	* { box-sizing: border-box }
+	body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, sans-serif }
+	header { padding: 24px 16px; border-bottom: 1px solid var(--line); background: var(--card) }
+	header div { max-width: 880px; margin: 0 auto }
+	h1 { margin: 0; font-size: 20px }
+	header p { margin: 4px 0 0; color: var(--muted); font-size: 13px }
+	main { max-width: 880px; margin: 0 auto; padding: 16px }
+	section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px }
+	h2 { margin: 0 0 12px; font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted) }
+	table { width: 100%; border-collapse: collapse; font-size: 14px }
+	th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line) }
+	th { color: var(--muted); font-weight: 500; font-size: 12px }
+	tr:last-child td { border-bottom: 0 }
+	input, select, button { font: inherit; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line);
+		background: var(--bg); color: var(--fg) }
+	button { background: var(--accent); color: #fff; border-color: transparent; cursor: pointer }
+	button.ghost { background: transparent; color: var(--muted); border-color: var(--line) }
+	button:disabled { opacity: .5; cursor: default }
+	form.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px }
+	form.row input { flex: 1; min-width: 140px }
+	label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted) }
+	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px }
+	.field { display: flex; flex-direction: column; gap: 4px }
+	.field span { font-size: 12px; color: var(--muted) }
+	.ok { color: var(--ok) } .bad { color: var(--bad) }
+	.muted { color: var(--muted) }
+	#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; background: var(--fg);
+		color: var(--bg); padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none }
+	#toast.show { opacity: 1 }
+	code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 13px }
+</style>
+</head>
+<body>
+<header><div>
+	<h1>Ruscello</h1>
+	<p>Server compatibile Subsonic/Navidrome che riproduce in streaming da Deezer, senza libreria locale.</p>
+</div></header>
+
+<main>
+	<section>
+		<h2>Account Deezer</h2>
+		<table><thead><tr><th>Nome</th><th>Stato</th><th>Paese</th><th>Sessione</th><th></th></tr></thead>
+		<tbody id="accounts"></tbody></table>
+		<form class="row" id="account-form">
+			<input name="name" placeholder="Nome (facoltativo)">
+			<input name="arl" placeholder="Cookie ARL" required style="flex:2">
+			<button>Aggiungi</button>
+			<button type="button" class="ghost" id="recheck">Riverifica</button>
+		</form>
+		<p class="muted" style="font-size:13px">L'ARL si trova nei cookie di deezer.com dopo il login (<code>arl</code>). Viene verificato subito e salvato cifrato.</p>
+	</section>
+
+	<section>
+		<h2>Impostazioni</h2>
+		<form id="settings-form">
+			<div class="grid">
+				<label class="field"><span>Nome del server</span><input name="serverName"></label>
+				<label class="field"><span>Uso degli account</span>
+					<select name="accountStrategy">
+						<option value="round-robin">Round robin</option>
+						<option value="first-available">Sempre il primo disponibile</option>
+					</select></label>
+				<label class="field"><span>Cache audio massima (MB)</span><input name="cacheMaxMb" type="number" min="100"></label>
+				<label class="field"><span>Risultati di ricerca per tipo</span><input name="searchLimit" type="number" min="5" max="100"></label>
+			</div>
+			<div class="row"><button>Salva</button></div>
+		</form>
+	</section>
+
+	<section>
+		<h2>Utenti</h2>
+		<table><thead><tr><th>Utente</th><th>Ruolo</th><th></th></tr></thead><tbody id="users"></tbody></table>
+		<form class="row" id="user-form">
+			<input name="username" placeholder="Nome utente" required>
+			<input name="password" placeholder="Password" required>
+			<label class="check"><input type="checkbox" name="isAdmin"> amministratore</label>
+			<button>Crea</button>
+		</form>
+	</section>
+
+	<section>
+		<h2>Cache</h2>
+		<p id="cache" class="muted"></p>
+		<button class="ghost" id="clear-cache">Svuota la cache</button>
+	</section>
+</main>
+
+<div id="toast"></div>
+
+<script type="module">
+const $ = (sel) => document.querySelector(sel)
+const toast = (msg, bad) => {
+	const el = $('#toast')
+	el.textContent = msg
+	el.style.background = bad ? 'var(--bad)' : 'var(--fg)'
+	el.style.color = bad ? '#fff' : 'var(--bg)'
+	el.classList.add('show')
+	setTimeout(() => el.classList.remove('show'), 2600)
+}
+
+async function api(path, options = {}) {
+	const res = await fetch('/admin/api' + path, {
+		headers: { 'content-type': 'application/json' },
+		...options,
+		body: options.body ? JSON.stringify(options.body) : undefined
+	})
+	const data = await res.json().catch(() => ({}))
+	if (!res.ok) throw new Error(data.error ?? res.statusText)
+	return data
+}
+
+const mb = (bytes) => (bytes / 1024 / 1024).toFixed(1) + ' MB'
+
+function render(state) {
+	$('#accounts').innerHTML = state.accounts.length
+		? state.accounts.map((a) => `
+			<tr>
+				<td>${escapeHtml(a.name)}</td>
+				<td class="${a.status.startsWith('ok') ? 'ok' : 'bad'}">${escapeHtml(a.status)}</td>
+				<td>${a.country ?? '—'}</td>
+				<td>${a.live ? 'attiva' : a.enabled ? 'non connesso' : 'disabilitato'}</td>
+				<td style="text-align:right;white-space:nowrap">
+					<button class="ghost" data-toggle="${a.id}" data-enabled="${a.enabled ? '' : '1'}">${a.enabled ? 'Disabilita' : 'Abilita'}</button>
+					<button class="ghost" data-del-account="${a.id}">Elimina</button>
+				</td>
+			</tr>`).join('')
+		: '<tr><td colspan="5" class="muted">Nessun account: senza almeno un ARL valido non si riproduce nulla.</td></tr>'
+
+	for (const [key, value] of Object.entries(state.settings)) {
+		const field = $(`#settings-form [name="${key}"]`)
+		if (field) field.value = value
+	}
+
+	$('#users').innerHTML = state.users.map((u) => `
+		<tr>
+			<td>${escapeHtml(u.username)}</td>
+			<td class="muted">${u.is_admin ? 'amministratore' : 'utente'}</td>
+			<td style="text-align:right;white-space:nowrap">
+				<button class="ghost" data-pw="${u.id}">Cambia password</button>
+				<button class="ghost" data-del-user="${u.id}">Elimina</button>
+			</td>
+		</tr>`).join('')
+
+	$('#cache').textContent = `${state.cache.files} tracce in cache, ${mb(state.cache.bytes)} occupati (tetto ${state.settings.cacheMaxMb} MB).`
+}
+
+const escapeHtml = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c])
+
+const refresh = () => api('/state').then(render).catch((e) => toast(e.message, true))
+
+const guard = (fn) => async (event) => {
+	event.preventDefault()
+	const button = event.submitter ?? event.target
+	button.disabled = true
+	try {
+		await fn(event)
+		await refresh()
+	} catch (err) {
+		toast(err.message, true)
+	} finally {
+		button.disabled = false
+	}
+}
+
+$('#account-form').addEventListener('submit', guard(async (e) => {
+	const form = new FormData(e.target)
+	await api('/accounts', { method: 'POST', body: { name: form.get('name'), arl: form.get('arl') } })
+	e.target.reset()
+	toast('Account aggiunto')
+}))
+
+$('#recheck').addEventListener('click', guard(async () => {
+	await api('/accounts/check', { method: 'POST' })
+	toast('Account riverificati')
+}))
+
+$('#settings-form').addEventListener('submit', guard(async (e) => {
+	await api('/settings', { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) })
+	toast('Impostazioni salvate')
+}))
+
+$('#user-form').addEventListener('submit', guard(async (e) => {
+	const form = new FormData(e.target)
+	await api('/users', { method: 'POST', body: {
+		username: form.get('username'), password: form.get('password'), isAdmin: form.get('isAdmin') === 'on'
+	} })
+	e.target.reset()
+	toast('Utente creato')
+}))
+
+$('#clear-cache').addEventListener('click', guard(async () => {
+	await api('/cache', { method: 'DELETE' })
+	toast('Cache svuotata')
+}))
+
+document.addEventListener('click', async (event) => {
+	const el = event.target.closest('button[data-toggle], button[data-del-account], button[data-del-user], button[data-pw]')
+	if (!el) return
+	try {
+		if (el.dataset.toggle)
+			await api(`/accounts/${el.dataset.toggle}/enabled`, { method: 'POST', body: { enabled: !!el.dataset.enabled } })
+		if (el.dataset.delAccount && confirm('Eliminare questo account Deezer?'))
+			await api(`/accounts/${el.dataset.delAccount}`, { method: 'DELETE' })
+		if (el.dataset.delUser && confirm('Eliminare questo utente?'))
+			await api(`/users/${el.dataset.delUser}`, { method: 'DELETE' })
+		if (el.dataset.pw) {
+			const password = prompt('Nuova password')
+			if (password) await api(`/users/${el.dataset.pw}/password`, { method: 'PUT', body: { password } })
+		}
+		await refresh()
+	} catch (err) {
+		toast(err.message, true)
+	}
+})
+
+refresh()
+</script>
+</body>
+</html>

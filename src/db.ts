@@ -121,7 +121,6 @@ export function getDb(): DatabaseSync {
 export const DEFAULT_SETTINGS = {
 	serverName: 'Ruscello',
 	accountStrategy: 'round-robin', // round-robin | first-available
-	preferredQuality: 'best', // best | mp3_320 | mp3_128
 	cacheMaxMb: '2048',
 	searchLimit: '40'
 }
