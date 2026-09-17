@@ -1,0 +1,216 @@
+import { DatabaseSync } from 'node:sqlite'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { decrypt, encrypt } from './secrets.ts'
+
+export type User = {
+	id: number
+	username: string
+	password_enc: string
+	is_admin: number
+	created_at: number
+}
+
+export type Account = {
+	id: number
+	name: string
+	arl_enc: string
+	enabled: number
+	status: string
+	country: string | null
+	premium: number
+	last_check: number | null
+}
+
+export type Playlist = {
+	id: number
+	user_id: number
+	name: string
+	comment: string | null
+	public: number
+	created_at: number
+	changed_at: number
+}
+
+let db: DatabaseSync
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_enc TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  arl_enc TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'unknown',
+  country TEXT,
+  premium INTEGER NOT NULL DEFAULT 0,
+  last_check INTEGER
+);
+
+-- Metadati Deezer in cache. id = 'tr-123' | 'al-123' | 'ar-123'
+CREATE TABLE IF NOT EXISTS entities (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS entities_kind ON entities(kind, name COLLATE NOCASE);
+
+CREATE TABLE IF NOT EXISTS stars (
+  user_id INTEGER NOT NULL,
+  entity_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, entity_id)
+);
+
+CREATE TABLE IF NOT EXISTS plays (
+  user_id INTEGER NOT NULL,
+  entity_id TEXT NOT NULL,
+  play_count INTEGER NOT NULL DEFAULT 0,
+  last_played INTEGER NOT NULL,
+  PRIMARY KEY (user_id, entity_id)
+);
+
+CREATE TABLE IF NOT EXISTS playlists (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  comment TEXT,
+  public INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  changed_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playlist_tracks (
+  playlist_id INTEGER NOT NULL,
+  pos INTEGER NOT NULL,
+  entity_id TEXT NOT NULL,
+  PRIMARY KEY (playlist_id, pos)
+);
+`
+
+export function initDb(dataDir: string): DatabaseSync {
+	mkdirSync(dataDir, { recursive: true })
+	db = new DatabaseSync(join(dataDir, 'ruscello.db'))
+	db.exec('PRAGMA journal_mode = WAL')
+	db.exec('PRAGMA foreign_keys = ON')
+	db.exec(SCHEMA)
+	return db
+}
+
+export function getDb(): DatabaseSync {
+	if (!db) throw new Error('db not initialised')
+	return db
+}
+
+/* ---------- settings ---------- */
+
+export const DEFAULT_SETTINGS = {
+	serverName: 'Ruscello',
+	accountStrategy: 'round-robin', // round-robin | first-available
+	preferredQuality: 'best', // best | mp3_320 | mp3_128
+	cacheMaxMb: '2048',
+	searchLimit: '40'
+}
+
+export function getSetting(key: string): string {
+	const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(key) as
+		| { value: string }
+		| undefined
+	return row?.value ?? (DEFAULT_SETTINGS as Record<string, string>)[key] ?? ''
+}
+
+export function setSetting(key: string, value: string) {
+	getDb()
+		.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+		.run(key, value)
+}
+
+export function allSettings(): Record<string, string> {
+	const rows = getDb().prepare('SELECT key, value FROM settings').all() as {
+		key: string
+		value: string
+	}[]
+	return { ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.map((r) => [r.key, r.value])) }
+}
+
+/* ---------- users ---------- */
+
+export function createUser(username: string, password: string, isAdmin: boolean): User {
+	getDb()
+		.prepare('INSERT INTO users (username, password_enc, is_admin, created_at) VALUES (?, ?, ?, ?)')
+		.run(username, encrypt(password), isAdmin ? 1 : 0, Date.now())
+	return getUser(username)!
+}
+
+export function getUser(username: string): User | undefined {
+	return getDb().prepare('SELECT * FROM users WHERE username = ?').get(username) as User | undefined
+}
+
+export function listUsers(): User[] {
+	return getDb().prepare('SELECT * FROM users ORDER BY username').all() as User[]
+}
+
+export function userPassword(user: User): string {
+	return decrypt(user.password_enc)
+}
+
+export function setUserPassword(id: number, password: string) {
+	getDb().prepare('UPDATE users SET password_enc = ? WHERE id = ?').run(encrypt(password), id)
+}
+
+export function deleteUser(id: number) {
+	const d = getDb()
+	d.prepare('DELETE FROM users WHERE id = ?').run(id)
+	d.prepare('DELETE FROM stars WHERE user_id = ?').run(id)
+	d.prepare('DELETE FROM plays WHERE user_id = ?').run(id)
+}
+
+/* ---------- accounts ---------- */
+
+export function listAccounts(): Account[] {
+	return getDb().prepare('SELECT * FROM accounts ORDER BY id').all() as Account[]
+}
+
+export function addAccount(name: string, arl: string): number {
+	const info = getDb()
+		.prepare('INSERT INTO accounts (name, arl_enc) VALUES (?, ?)')
+		.run(name, encrypt(arl))
+	return Number(info.lastInsertRowid)
+}
+
+export function accountArl(account: Account): string {
+	return decrypt(account.arl_enc)
+}
+
+export function updateAccountStatus(
+	id: number,
+	status: string,
+	country: string | null,
+	premium: boolean
+) {
+	getDb()
+		.prepare('UPDATE accounts SET status = ?, country = ?, premium = ?, last_check = ? WHERE id = ?')
+		.run(status, country, premium ? 1 : 0, Date.now(), id)
+}
+
+export function setAccountEnabled(id: number, enabled: boolean) {
+	getDb().prepare('UPDATE accounts SET enabled = ? WHERE id = ?').run(enabled ? 1 : 0, id)
+}
+
+export function deleteAccount(id: number) {
+	getDb().prepare('DELETE FROM accounts WHERE id = ?').run(id)
+}
