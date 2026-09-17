@@ -34,24 +34,32 @@ export function find(deezerId: string): Cached | undefined {
 
 /** Scrive lo stream nella cache. Il file compare con il nome definitivo solo a
  *  download completato, cosi' un'interruzione non lascia mezza traccia in cache. */
-export function writeThrough(deezerId: string, ext: string, source: NodeJS.ReadableStream) {
+export function writeThrough(deezerId: string, ext: string, source: NodeJS.ReadableStream): Promise<Cached> {
 	const finalPath = join(dir, `${deezerId}.${ext}`)
 	const tmpPath = join(dir, `.${deezerId}.${process.pid}.part`)
 	const file = createWriteStream(tmpPath)
-	source.pipe(file)
-	file.on('finish', () => {
-		try {
-			renameSync(tmpPath, finalPath)
-			evict()
-		} catch {}
-	})
 	const scrap = () => rmSync(tmpPath, { force: true })
-	file.on('error', scrap)
-	source.on('error', () => {
-		file.destroy()
-		scrap()
+	source.pipe(file)
+	return new Promise((resolve, reject) => {
+		file.on('finish', () => {
+			try {
+				renameSync(tmpPath, finalPath)
+				resolve({ path: finalPath, size: statSync(finalPath).size, ext })
+				evict()
+			} catch (err) {
+				reject(err)
+			}
+		})
+		file.on('error', (err) => {
+			scrap()
+			reject(err)
+		})
+		source.on('error', (err) => {
+			file.destroy()
+			scrap()
+			reject(err)
+		})
 	})
-	return finalPath
 }
 
 export function stats() {

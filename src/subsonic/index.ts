@@ -553,16 +553,7 @@ async function ensureCached(deezerId: string): Promise<cache.Cached> {
 	if (existing) return existing
 	const job = (async () => {
 		const source = await fetchStream(deezerId)
-		const ext = cache.extFor(source.mimeType)
-		await new Promise<void>((resolve, reject) => {
-			const path = cache.writeThrough(deezerId, ext, source.stream)
-			source.stream.on('end', () => setTimeout(resolve, 50))
-			source.stream.on('error', reject)
-			void path
-		})
-		const done = cache.find(deezerId)
-		if (!done) throw new Error('Scrittura in cache fallita')
-		return done
+		return cache.writeThrough(deezerId, cache.extFor(source.mimeType), source.stream)
 	})()
 	downloading.set(deezerId, job)
 	try {
@@ -617,12 +608,13 @@ async function streamTrack(req: Request, res: Response) {
 	res.setHeader('Content-Type', source.mimeType)
 	res.setHeader('Accept-Ranges', 'bytes')
 	if (source.sizeBytes) res.setHeader('Content-Length', source.sizeBytes)
-	cache.writeThrough(parsed.deezerId, ext, source.stream) // continua anche se il client stacca
+	// la scrittura in cache prosegue anche se il client stacca a meta' brano
+	cache.writeThrough(parsed.deezerId, ext, source.stream).catch(() => {})
 	source.stream.pipe(res)
 }
 
 async function coverArt(req: Request, res: Response) {
-	const id = required(req, 'id').replace(/^(co|al|ar|tr)-/, (m) => m)
+	const id = required(req, 'id')
 	const size = num(req, 'size')
 	const entity =
 		catalog.cached<catalog.CTrack | catalog.CAlbum | catalog.CArtist>(id, true) ??
