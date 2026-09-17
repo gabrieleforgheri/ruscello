@@ -5,9 +5,10 @@ services:
     container_name: ruscello
     restart: unless-stopped
     ports:
-      # La porta esterna cambia da host a host: su un host che ha gia' un
-      # server Subsonic la 4533 e' occupata.
-      - '${HOST_PORT:-4533}:4533'
+      # Porta e indirizzo cambiano da host a host: su un host che ha gia' un
+      # server Subsonic la 4533 e' occupata, e su un VPS pubblico conviene
+      # legarsi a un indirizzo privato (mesh) invece che a 0.0.0.0.
+      - '${BIND_ADDR:-0.0.0.0}:${HOST_PORT:-4533}:4533'
     environment:
       # Senza questa chiave ne viene generata una in /data/secret.key.
       # Cambiandola si rendono illeggibili ARL e password gia' salvati.
