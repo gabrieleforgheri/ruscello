@@ -182,12 +182,52 @@ const TTL = 7 * 24 * 3600 * 1000
 
 export function remember(entity: CEntity) {
 	const name = entity.kind === 'track' ? entity.title : entity.name
+	if (entity.kind === 'track') rememberSkeletons(entity)
 	getDb()
 		.prepare(
 			`INSERT INTO entities (id, kind, name, json, updated_at) VALUES (?, ?, ?, ?, ?)
 			 ON CONFLICT(id) DO UPDATE SET name = excluded.name, json = excluded.json, updated_at = excluded.updated_at`
 		)
 		.run(entity.id, entity.kind, name, JSON.stringify(entity), Date.now())
+}
+
+/** Salvando una traccia teniamo anche uno stub del suo album e del suo artista:
+ *  la libreria dell'utente si costruisce da li', e senza stub un brano messo
+ *  tra i preferiti non comparirebbe in nessun album navigabile. */
+function rememberSkeletons(track: CTrack) {
+	const stub = getDb().prepare(
+		'INSERT INTO entities (id, kind, name, json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING'
+	)
+	if (track.albumId)
+		stub.run(
+			track.albumId,
+			'album',
+			track.album,
+			JSON.stringify({
+				id: track.albumId,
+				kind: 'album',
+				deezerId: track.albumId.slice(3),
+				name: track.album,
+				artist: track.artist,
+				artistId: track.artistId,
+				cover: track.cover,
+				year: track.year
+			} satisfies CAlbum),
+			0 // updated_at=0: e' solo uno stub, la prossima lettura lo rinfresca
+		)
+	if (track.artistId)
+		stub.run(
+			track.artistId,
+			'artist',
+			track.artist,
+			JSON.stringify({
+				id: track.artistId,
+				kind: 'artist',
+				deezerId: track.artistId.slice(3),
+				name: track.artist
+			} satisfies CArtist),
+			0
+		)
 }
 
 export function rememberAll(entities: CEntity[]) {

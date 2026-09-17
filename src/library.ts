@@ -1,0 +1,84 @@
+import { getDb } from './db.ts'
+import { cached, type CAlbum, type CArtist, type CTrack } from './catalog.ts'
+
+/** "Libreria" qui non sono file su disco: e' quello che l'utente ha toccato.
+ *  Preferiti, brani in playlist e ascolti fanno comparire album e artisti nelle
+ *  schermate di navigazione, come la libreria di un servizio di streaming. */
+
+const TOUCHED = `
+	SELECT entity_id FROM stars WHERE user_id = :uid
+	UNION SELECT entity_id FROM plays WHERE user_id = :uid
+	UNION SELECT pt.entity_id FROM playlist_tracks pt
+	  JOIN playlists p ON p.id = pt.playlist_id WHERE p.user_id = :uid`
+
+export function libraryAlbumIds(userId: number): string[] {
+	const rows = getDb()
+		.prepare(
+			`SELECT DISTINCT json_extract(json, '$.albumId') AS id FROM entities
+			 WHERE kind = 'track' AND id IN (${TOUCHED}) AND id IS NOT NULL
+			 UNION
+			 SELECT entity_id FROM stars WHERE user_id = :uid AND entity_id LIKE 'al-%'`
+		)
+		.all({ uid: userId }) as { id: string | null }[]
+	return rows.map((r) => r.id).filter((id): id is string => !!id)
+}
+
+export function libraryArtistIds(userId: number): string[] {
+	const rows = getDb()
+		.prepare(
+			`SELECT DISTINCT json_extract(json, '$.artistId') AS id FROM entities
+			 WHERE kind = 'track' AND id IN (${TOUCHED}) AND id IS NOT NULL
+			 UNION
+			 SELECT entity_id FROM stars WHERE user_id = :uid AND entity_id LIKE 'ar-%'`
+		)
+		.all({ uid: userId }) as { id: string | null }[]
+	return rows.map((r) => r.id).filter((id): id is string => !!id)
+}
+
+export function libraryTrackIds(userId: number): string[] {
+	const rows = getDb().prepare(`SELECT DISTINCT entity_id AS id FROM (${TOUCHED})`).all({ uid: userId }) as {
+		id: string
+	}[]
+	return rows.map((r) => r.id).filter((id) => id.startsWith('tr-'))
+}
+
+export function load<T extends CAlbum | CArtist | CTrack>(ids: string[]): T[] {
+	return ids.map((id) => cached<T>(id, true)).filter((e): e is T => !!e)
+}
+
+/* ---------- preferiti ---------- */
+
+export function starredIds(userId: number): Map<string, number> {
+	const rows = getDb()
+		.prepare('SELECT entity_id, created_at FROM stars WHERE user_id = ?')
+		.all(userId) as { entity_id: string; created_at: number }[]
+	return new Map(rows.map((r) => [r.entity_id, r.created_at]))
+}
+
+export function star(userId: number, entityId: string) {
+	getDb()
+		.prepare('INSERT INTO stars (user_id, entity_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+		.run(userId, entityId, Date.now())
+}
+
+export function unstar(userId: number, entityId: string) {
+	getDb().prepare('DELETE FROM stars WHERE user_id = ? AND entity_id = ?').run(userId, entityId)
+}
+
+/* ---------- ascolti ---------- */
+
+export function recordPlay(userId: number, entityId: string) {
+	getDb()
+		.prepare(
+			`INSERT INTO plays (user_id, entity_id, play_count, last_played) VALUES (?, ?, 1, ?)
+			 ON CONFLICT(user_id, entity_id) DO UPDATE SET play_count = play_count + 1, last_played = excluded.last_played`
+		)
+		.run(userId, entityId, Date.now())
+}
+
+export function playStats(userId: number): Map<string, { count: number; last: number }> {
+	const rows = getDb()
+		.prepare('SELECT entity_id, play_count, last_played FROM plays WHERE user_id = ?')
+		.all(userId) as { entity_id: string; play_count: number; last_played: number }[]
+	return new Map(rows.map((r) => [r.entity_id, { count: r.play_count, last: r.last_played }]))
+}
