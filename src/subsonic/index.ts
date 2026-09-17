@@ -167,7 +167,7 @@ export function subsonicRouter(): Router {
 		throw notFound('Cartella non trovata')
 	})
 
-	on('getGenres', (req, res) => send(req, res, { genres: { genre: catalog.genreCounts() } }))
+	on('getGenres', async (req, res) => send(req, res, { genres: { genre: await catalog.genreCounts() } }))
 
 	const artistInfo = async (req: Request, res: Response, key: 'artistInfo' | 'artistInfo2') => {
 		const id = required(req, 'id')
@@ -258,10 +258,10 @@ export function subsonicRouter(): Router {
 		send(req, res, { randomSongs: { song: shuffle(pool).slice(0, size).map((t) => E.song(t, ctx)) } })
 	})
 
-	on('getSongsByGenre', (req, res) => {
+	on('getSongsByGenre', async (req, res) => {
 		const genre = required(req, 'genre')
 		const ctx = E.makeCtx(req.user!.id)
-		const songs = catalog.tracksByGenre(genre, Math.min(500, num(req, 'count', 10)!), num(req, 'offset', 0)!)
+		const songs = await catalog.tracksByGenre(genre, Math.min(500, num(req, 'count', 10)!), num(req, 'offset', 0)!)
 		send(req, res, { songsByGenre: { song: songs.map((t) => E.song(t, ctx)) } })
 	})
 
@@ -519,11 +519,10 @@ async function listAlbums(
 			albums.sort((a, b) => (from <= to ? (a.year ?? 0) - (b.year ?? 0) : (b.year ?? 0) - (a.year ?? 0)))
 			break
 		}
-		case 'byGenre': {
-			const genre = (str(req, 'genre') ?? '').toLowerCase()
-			albums = albums.filter((a) => (a.genre ?? '').toLowerCase() === genre)
-			break
-		}
+		case 'byGenre':
+			// Il genere non e' un filtro sulla libreria: e' una sezione da
+			// sfogliare, quindi arriva dalle classifiche Deezer di quel genere.
+			return catalog.albumsByGenre(str(req, 'genre') ?? '', size, offset)
 		case 'random':
 			albums = shuffle(albums)
 			break

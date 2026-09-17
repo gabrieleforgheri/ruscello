@@ -1,5 +1,5 @@
-import { getDb } from './db.ts'
-import { rank } from './rank.ts'
+import { getDb, getSetting } from './db.ts'
+import { norm, rank, score } from './rank.ts'
 
 /* ---------- id Subsonic <-> id Deezer ----------
  * Gli id Subsonic sono stringhe opache: ci mettiamo dentro il tipo e l'id
@@ -94,7 +94,11 @@ async function gate<T>(fn: () => Promise<T>): Promise<T> {
 async function dz<T>(path: string): Promise<T> {
 	return gate(async () => {
 		for (let attempt = 0; attempt < 2; attempt++) {
-			const res = await fetch(`${API}${path}`, { headers: { 'User-Agent': 'ruscello' } })
+			// Deezer localizza i nomi dei generi sull'IP del chiamante: senza
+			// questa intestazione un server in Svezia risponde "Alternativmusik".
+			const res = await fetch(`${API}${path}`, {
+				headers: { 'User-Agent': 'ruscello', 'Accept-Language': getSetting('language') || 'it' }
+			})
 			const body = (await res.json()) as { error?: { type: string; message: string } }
 			if (!body?.error) return body as T
 			if (body.error.type === 'Exception' && /quota/i.test(body.error.message ?? '')) {
@@ -267,6 +271,7 @@ export async function getAlbum(id: string): Promise<{ album: CAlbum; tracks: CTr
 		track.track ??= i + 1
 		track.disc ??= 1
 		track.year ??= album.year
+		track.genre ??= album.genre
 		return track
 	})
 	rememberAll([album, ...tracks])
@@ -304,6 +309,53 @@ export async function getSimilarArtists(id: string, limit = 20): Promise<CArtist
 
 export type SearchResult = { artists: CArtist[]; albums: CAlbum[]; tracks: CTrack[] }
 
+const ARTIST_POP_CEILING = 2e7 // nb_fan arriva a decine di milioni
+
+/** Quanto vale, per un artista o un album, l'essere dietro a una traccia che
+ *  risponde bene alla query. Il valore segue la *posizione* della traccia, non
+ *  la sua popolarita' assoluta: chi sta in cima alle tracce sta in cima anche
+ *  agli artisti. Contarlo sulla popolarita' faceva vincere un featuring piu'
+ *  famoso ("sfera ebbasta" restituiva SCH). Il primo posto batte anche un
+ *  omonimo esatto e molto seguito (~0,97), ed e' il caso da ribaltare: cercando
+ *  "bohemian rhapsody" si vuole Queen, non il gruppo che si chiama cosi'. */
+const EVIDENCE_FLOOR = 0.65
+const EVIDENCE_DEPTH = 20
+export const evidence = (position: number) =>
+	1 - (1 - EVIDENCE_FLOOR) * Math.min(1, position / EVIDENCE_DEPTH)
+
+/** Tiene un solo elemento per chiave, quello col punteggio piu' alto. */
+export function dedupe<T>(items: T[], key: (item: T) => string, weight: (item: T) => number): T[] {
+	const best = new Map<string, T>()
+	for (const item of items) {
+		const k = key(item)
+		const prev = best.get(k)
+		if (!prev || weight(item) > weight(prev)) best.set(k, item)
+	}
+	return [...best.values()]
+}
+
+type Candidate<T> = { item: T; relevance: number }
+
+/** Raccoglie candidati dalle due fonti (ricerca per nome e deduzione dalle
+ *  tracce) tenendo per ogni id il punteggio migliore e i metadati piu' ricchi. */
+function collector<T extends { id: string }>(richness: (item: T) => number) {
+	const byId = new Map<string, Candidate<T>>()
+	return {
+		offer(item: T, relevance: number) {
+			const prev = byId.get(item.id)
+			if (!prev) {
+				byId.set(item.id, { item, relevance })
+				return
+			}
+			prev.relevance = Math.max(prev.relevance, relevance)
+			if (richness(item) > richness(prev.item)) prev.item = item
+		},
+		ranked(): Candidate<T>[] {
+			return [...byId.values()].sort((a, b) => b.relevance - a.relevance)
+		}
+	}
+}
+
 /** Ricerca su tutto Deezer, riordinata con il nostro ranking. */
 export async function search(
 	query: string,
@@ -312,46 +364,78 @@ export async function search(
 	const q = query.trim()
 	if (!q) return { artists: [], albums: [], tracks: [] }
 	const want = { artists: limits.artists ?? 10, albums: limits.albums ?? 20, tracks: limits.tracks ?? 40 }
-	const ask = (n: number) => Math.min(100, Math.max(n * 2, 20)) // sovracampiona, poi riordina
+	const ask = (n: number) => Math.min(100, Math.max(n * 3, 30)) // sovracampiona, poi riordina
 
-	const [tracks, albums, artists] = await Promise.all([
-		want.tracks ? dz<{ data: Raw[] }>(`/search?q=${encodeURIComponent(q)}&limit=${ask(want.tracks)}`) : { data: [] },
+	const [rawTracks, rawAlbums, rawArtists] = await Promise.all([
+		dz<{ data: Raw[] }>(`/search?q=${encodeURIComponent(q)}&limit=${ask(want.tracks || 20)}`),
 		want.albums ? dz<{ data: Raw[] }>(`/search/album?q=${encodeURIComponent(q)}&limit=${ask(want.albums)}`) : { data: [] },
 		want.artists ? dz<{ data: Raw[] }>(`/search/artist?q=${encodeURIComponent(q)}&limit=${ask(want.artists)}`) : { data: [] }
 	])
 
-	const result: SearchResult = {
-		tracks: rank(
-			q,
-			(tracks.data ?? []).map((t) => {
-				const track = toTrack(t)
-				return Object.assign(track, { title: track.title, artist: track.artist })
-			})
-		).slice(0, want.tracks),
-		albums: rank(
-			q,
-			(albums.data ?? []).map((a) => {
-				const album = toAlbum(a)
-				return Object.assign(album, { title: album.name, artist: album.artist })
-			})
-		).slice(0, want.albums),
-		artists: rank(
-			q,
-			(artists.data ?? []).map((a) => {
-				const artist = toArtist(a)
-				// nb_fan arriva a decine di milioni: alza il tetto o vincerebbe sempre
-				return Object.assign(artist, { title: artist.name, popularityCeiling: 2e7 })
-			})
-		).slice(0, want.artists)
+	// --- tracce: la stessa canzone torna su piu' pubblicazioni, ne resta una ---
+	const tracks = rank(
+		q,
+		dedupe(
+			(rawTracks.data ?? []).map((t) => toTrack(t)),
+			(t) => `${norm(t.artist)}|${norm(t.title)}`,
+			(t) => t.popularity ?? 0
+		).map((t) => Object.assign(t, { title: t.title, artist: t.artist }))
+	)
+	const topTracks = tracks.slice(0, want.tracks)
+
+	// --- artisti ---
+	const artists = collector<CArtist>((a) => (a.cover ? 2 : 0) + (a.albumCount ? 1 : 0))
+	for (const raw of rawArtists.data ?? []) {
+		const artist = toArtist(raw)
+		artists.offer(
+			artist,
+			score(q, { title: artist.name, popularity: artist.popularity, popularityCeiling: ARTIST_POP_CEILING })
+		)
 	}
-	// Query tipo "artista + titolo" non producono risultati in /search/artist:
-	// in quel caso gli artisti li ricaviamo dalle tracce trovate.
-	if (result.artists.length === 0 && result.tracks.length) {
-		const seen = new Set<string>()
-		result.artists = result.tracks
-			.filter((t) => t.artistId && !seen.has(t.artistId) && seen.add(t.artistId))
+	tracks.slice(0, EVIDENCE_DEPTH).forEach((track, position) => {
+		if (!track.artistId) return
+		artists.offer(
+			{ id: track.artistId, kind: 'artist', deezerId: track.artistId.slice(3), name: track.artist },
+			evidence(position)
+		)
+	})
+
+	// --- album ---
+	const albums = collector<CAlbum>((a) => (a.trackCount ? 2 : 0) + (a.year ? 1 : 0))
+	for (const raw of rawAlbums.data ?? []) {
+		const album = toAlbum(raw)
+		// /search/album non restituisce nessun campo di popolarita\u0027: qui conta
+		// solo il testo, ed e\u0027 il motivo per cui da solo fa vincere le cover.
+		albums.offer(album, score(q, { title: album.name, artist: album.artist }))
+	}
+	tracks.slice(0, EVIDENCE_DEPTH).forEach((track, position) => {
+		if (!track.albumId) return
+		albums.offer(
+			{
+				id: track.albumId,
+				kind: 'album',
+				deezerId: track.albumId.slice(3),
+				name: track.album,
+				artist: track.artist,
+				artistId: track.artistId,
+				cover: track.cover,
+				year: track.year
+			},
+			evidence(position)
+		)
+	})
+
+	// Edizioni diverse dello stesso album (remaster, deluxe, ristampe) collassano.
+	const result: SearchResult = {
+		tracks: topTracks,
+		artists: dedupe(artists.ranked(), (c) => norm(c.item.name), (c) => c.relevance)
+			.sort((a, b) => b.relevance - a.relevance)
 			.slice(0, want.artists)
-			.map((t) => ({ id: t.artistId, kind: 'artist', deezerId: t.artistId.slice(3), name: t.artist }))
+			.map((c) => c.item),
+		albums: dedupe(albums.ranked(), (c) => `${norm(c.item.name)}|${norm(c.item.artist)}`, (c) => c.relevance)
+			.sort((a, b) => b.relevance - a.relevance)
+			.slice(0, want.albums)
+			.map((c) => c.item)
 	}
 	rememberAll([...result.tracks, ...result.albums, ...result.artists])
 	return result
@@ -372,27 +456,71 @@ export function entityCount(): number {
 	return (getDb().prepare('SELECT COUNT(*) AS n FROM entities').get() as { n: number }).n
 }
 
-export function genreCounts() {
-	return getDb()
+/* ---------- generi ----------
+ * Non abbiamo tag sui file: i generi sono quelli di Deezer, e la navigazione
+ * per genere usa le sue classifiche. Senza questo, la sezione Generi di un
+ * client resta vuota, perche' ne' /search ne' /track restituiscono un genere. */
+
+let genreCache: { list: { id: string; name: string }[]; at: number } | undefined
+
+export async function genres(): Promise<{ id: string; name: string }[]> {
+	if (genreCache && Date.now() - genreCache.at < TTL) return genreCache.list
+	const raw = await dz<{ data: Raw[] }>('/genre')
+	const list = (raw.data ?? [])
+		.filter((g) => String(g.id) !== '0') // "Tutti" non e' un genere
+		.map((g) => ({ id: String(g.id), name: String(g.name) }))
+	genreCache = { list, at: Date.now() }
+	return list
+}
+
+async function genreId(name: string): Promise<string | undefined> {
+	const wanted = norm(name)
+	return (await genres()).find((g) => norm(g.name) === wanted)?.id
+}
+
+/** Conteggi di cio' che abbiamo gia' visto: un client li mostra accanto al
+ *  nome, e crescono con l'uso. Zero non toglie il genere dall'elenco. */
+export async function genreCounts() {
+	const rows = getDb()
 		.prepare(
 			`SELECT json_extract(json, '$.genre') AS value,
 			        SUM(kind = 'track') AS songCount,
 			        SUM(kind = 'album') AS albumCount
-			 FROM entities WHERE value IS NOT NULL AND value != ''
-			 GROUP BY value ORDER BY value`
+			 FROM entities WHERE value IS NOT NULL AND value != '' GROUP BY value`
 		)
 		.all() as { value: string; songCount: number; albumCount: number }[]
+	const seen = new Map(rows.map((r) => [norm(r.value), r]))
+	return (await genres()).map((g) => ({
+		value: g.name,
+		songCount: seen.get(norm(g.name))?.songCount ?? 0,
+		albumCount: seen.get(norm(g.name))?.albumCount ?? 0
+	}))
 }
 
-export function tracksByGenre(genre: string, limit: number, offset: number): CTrack[] {
-	const rows = getDb()
-		.prepare(
-			`SELECT json FROM entities WHERE kind = 'track'
-			 AND lower(json_extract(json, '$.genre')) = lower(?)
-			 ORDER BY name LIMIT ? OFFSET ?`
-		)
-		.all(genre, limit, offset) as { json: string }[]
-	return rows.map((r) => JSON.parse(r.json) as CTrack)
+export async function tracksByGenre(genre: string, limit: number, offset: number): Promise<CTrack[]> {
+	const id = await genreId(genre)
+	if (!id) return []
+	const raw = await dz<{ data: Raw[] }>(`/chart/${id}/tracks?limit=${Math.min(100, limit + offset)}`)
+	const tracks = (raw.data ?? []).map((t) => {
+		const track = toTrack(t)
+		track.genre ??= genre
+		return track
+	})
+	rememberAll(tracks)
+	return tracks.slice(offset, offset + limit)
+}
+
+export async function albumsByGenre(genre: string, limit: number, offset: number): Promise<CAlbum[]> {
+	const id = await genreId(genre)
+	if (!id) return []
+	const raw = await dz<{ data: Raw[] }>(`/chart/${id}/albums?limit=${Math.min(100, limit + offset)}`)
+	const albums = (raw.data ?? []).map((a) => {
+		const album = toAlbum(a)
+		album.genre ??= genre
+		return album
+	})
+	rememberAll(albums)
+	return albums.slice(offset, offset + limit)
 }
 
 /** Un id arrivato da una ricerca puo' non essere ancora in cache: prima di

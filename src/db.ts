@@ -123,7 +123,8 @@ export const DEFAULT_SETTINGS = {
 	accountStrategy: 'round-robin', // round-robin | first-available
 	cacheMaxMb: '2048',
 	cacheTtlMinutes: '0', // 0 = nessuna scadenza a tempo, conta solo il tetto in MB
-	searchLimit: '40'
+	searchLimit: '40',
+	language: 'it' // Accept-Language verso Deezer: decide la lingua dei generi
 }
 
 export function getSetting(key: string): string {
