@@ -19,7 +19,14 @@ export function settingsJs(template: string, values: Record<string, string>): st
 	return template.replace(/\$\{(\w+)\}/g, (_, key: string) => JSON.stringify(values[key] ?? '').slice(1, -1))
 }
 
-export function webRouter(dir: string): Router | undefined {
+/** Cosa del marchio cambia rispetto a Feishin: logo al posto del sottomarino
+ *  di OpenSubsonic nel login (e dell'etichetta "OpenSubsonic" sotto il nome),
+ *  icona della scheda, icone dell'app installabile. Iniettato nella pagina e
+ *  non nelle impostazioni di Feishin, che valgono solo al primo avvio di un
+ *  browser: chi l'aveva gia' aperto non vedrebbe il cambio. */
+const BRAND_HEAD = `<link rel="icon" href="/brand/favicon.ico" /><link rel="apple-touch-icon" href="/brand/icon-180.png" /><style>img[alt="OpenSubsonic"]{content:url(/brand/logo.png)}img[alt="OpenSubsonic"]~[data-size="sm"]{display:none}</style>`
+
+export function webRouter(dir: string, brandDir?: string): Router | undefined {
 	const template = join(dir, 'settings.js.template')
 	if (!existsSync(join(dir, 'index.html')) || !existsSync(template)) return undefined
 	const tpl = readFileSync(template, 'utf8')
@@ -52,6 +59,8 @@ export function webRouter(dir: string): Router | undefined {
 	// riscrive da JavaScript (anche col brano in riproduzione), quindi oltre al
 	// <title> iniziale si intercetta la scrittura di document.title.
 	const indexHtml = readFileSync(join(dir, 'index.html'), 'utf8')
+	const brand = brandDir && existsSync(join(brandDir, 'logo.png')) ? brandDir : undefined
+	const manifest = JSON.parse(readFileSync(join(dir, 'assets', 'manifest.webmanifest'), 'utf8'))
 	router.get(['/', '/index.html'], (_req, res) => {
 		const name = getSetting('serverName') || 'Ruscello'
 		// JSON.stringify fa l'escape per JS; "<" si neutralizza a parte perche'
@@ -61,8 +70,35 @@ export function webRouter(dir: string): Router | undefined {
 		res
 			.type('html')
 			.set('Cache-Control', 'no-cache')
-			.send(indexHtml.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(name)}</title>${retitle}`))
+			.send(
+				indexHtml
+					.replace(/<link rel="icon"[^>]*>/, brand ? '' : '$&')
+					.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(name)}</title>${retitle}${brand ? BRAND_HEAD : ''}`)
+			)
 	})
+	// L'app installabile ("aggiungi alla schermata Home") prende nome e icone da
+	// qui: senza, sul telefono comparirebbe "Feishin" col suo logo.
+	router.get('/assets/manifest.webmanifest', (_req, res) => {
+		const name = getSetting('serverName') || 'Ruscello'
+		res.type('application/manifest+json').send({
+			...manifest,
+			name,
+			short_name: name,
+			description: name,
+			background_color: '#000000',
+			theme_color: '#000000',
+			...(brand && {
+				icons: [
+					{ sizes: '192x192', src: '/brand/icon-192.png', type: 'image/png' },
+					{ purpose: 'any', sizes: '512x512', src: '/brand/icon-512.png', type: 'image/png' }
+				]
+			})
+		})
+	})
+	if (brand) {
+		router.get('/assets/favicon.ico', (_req, res) => res.sendFile(join(brand, 'favicon.ico')))
+		router.use('/brand', express.static(brand))
+	}
 	router.use(express.static(dir))
 	return router
 }

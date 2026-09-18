@@ -24,6 +24,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
 COPY --from=web /usr/share/nginx/html ./web
+COPY brand ./brand
 VOLUME /data
 EXPOSE 4533
 # Node esegue i .ts direttamente: nessuno stage di build da mantenere.

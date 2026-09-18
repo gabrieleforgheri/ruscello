@@ -44,7 +44,7 @@ function base() {
 
 const api = base()
 api.use('/rest', subsonicRouter())
-const web = webRouter(process.env.WEB_DIR ?? join(here, '..', 'web'))
+const web = webRouter(process.env.WEB_DIR ?? join(here, '..', 'web'), join(here, '..', 'brand'))
 if (web) api.use(web)
 else
 	api.get('/', (_req, res) => {
