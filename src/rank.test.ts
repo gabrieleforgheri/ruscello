@@ -6,11 +6,23 @@ test('norm toglie accenti e punteggiatura', () => {
 	assert.equal(norm('Beyoncé - Déjà Vu!'), 'beyonce deja vu')
 })
 
-test('textScore premia esatto > prefisso > contenuto > token', () => {
+test('textScore: esatto vince, una parola intera batte un pezzo di parola', () => {
 	assert.equal(textScore('igor', 'IGOR'), 1)
-	assert.ok(textScore('pota', 'Potato Salad') > textScore('salad', 'Potato Salad'))
+	assert.ok(textScore('salad', 'Potato Salad') > textScore('pota', 'Potato Salad'))
 	assert.ok(textScore('salad', 'Potato Salad') > textScore('potato fries', 'Potato Salad'))
 	assert.equal(textScore('zzz', 'Potato Salad'), 0)
+})
+
+test('un refuso resta quasi un aggancio esatto', () => {
+	// senza questo, "radiohed" perdeva contro un brano-esca intitolato come il refuso
+	assert.ok(textScore('radiohed', 'Radiohead') > 0.75)
+	assert.ok(textScore('radiohed', 'Radiohead') < textScore('radiohead', 'Radiohead'))
+	// stesso suono, grafia diversa
+	assert.ok(textScore('fonk', 'phonk') > 0.9)
+	assert.ok(textScore('thazup', 'thasup') > 0.9)
+	// due parole diverse restano diverse
+	assert.equal(textScore('rock', 'jazz'), 0)
+	assert.equal(textScore('sun', 'son'), 0, 'tre lettere: nessun refuso ammesso')
 })
 
 test('la popolarita e monotona e limitata a 1', () => {

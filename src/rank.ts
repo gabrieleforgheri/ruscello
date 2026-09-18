@@ -16,26 +16,122 @@ function tokens(s: string): string[] {
 	return norm(s).split(' ').filter(Boolean)
 }
 
+/** Riduzione fonetica: "phonk" e "fonk", "thazup" e "thasup" si scrivono in
+ *  modo diverso ma sono la stessa parola detta a voce. Serve solo a
+ *  confrontare due stringhe: non e' mai una chiave e non si mostra mai. */
+export function fold(s: string): string {
+	return norm(s)
+		.replace(/ph/g, 'f')
+		.replace(/ck|q/g, 'k')
+		.replace(/z/g, 's')
+		.replace(/y/g, 'i')
+		.replace(/h/g, '')
+		.replace(/(.)\1+/g, '$1') // doppie: "bella" e "bela"
+}
+
+/** Distanza di Damerau-Levenshtein (include lo scambio di due lettere vicine,
+ *  che e' il refuso piu' comune di chi digita in fretta). */
+export function editDistance(a: string, b: string): number {
+	if (a === b) return 0
+	const m = a.length
+	const n = b.length
+	if (!m || !n) return m || n
+	let beforePrev: number[] = []
+	let prev = Array.from({ length: n + 1 }, (_, j) => j)
+	let row: number[] = []
+	for (let i = 1; i <= m; i++) {
+		row = [i]
+		for (let j = 1; j <= n; j++) {
+			const cost = a[i - 1] === b[j - 1] ? 0 : 1
+			let best = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + cost)
+			if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+				best = Math.min(best, beforePrev[j - 2]! + cost)
+			row[j] = best
+		}
+		beforePrev = prev
+		prev = row
+	}
+	return prev[n]!
+}
+
+/** Sotto questa somiglianza sono due parole diverse, non una sbagliata. */
+const SAME_WORD = 0.72
+
+function ratio(a: string, b: string): number {
+	const len = Math.max(a.length, b.length)
+	if (!len) return 0
+	// parole corte: un refuso su tre lettere cambia la parola ("sun" e "son")
+	if (len < 4) return a === b ? 1 : 0
+	const sim = 1 - editDistance(a, b) / len
+	return sim >= SAME_WORD ? sim : 0
+}
+
+/** 0..1: quanto due parole sono la stessa parola, refusi compresi. */
+export function similar(a: string, b: string): number {
+	if (a === b) return 1
+	const fa = fold(a)
+	const fb = fold(b)
+	// scritta diversa ma stesso suono: quasi quanto un'uguaglianza, non di piu',
+	// cosi' la grafia esatta vince sempre su quella orecchiata
+	if (fa === fb) return 0.95
+	return Math.max(ratio(a, b), ratio(fa, fb) * 0.95)
+}
+
 /** 0..1: quanto `target` risponde a `query`. */
 export function textScore(query: string, target: string): number {
 	const q = norm(query)
 	const t = norm(target)
 	if (!q || !t) return 0
 	if (q === t) return 1
-	if (t.startsWith(q)) return 0.9 - Math.min(0.2, (t.length - q.length) / (t.length * 5))
-	if (t.includes(q)) return 0.75
+	if (fold(q) === fold(t)) return 0.95
+	// Spazi e trattini sono arbitrari: "lo-fi", "lo fi" e "lofi" sono la stessa
+	// parola, ma spezzata in "lo" e "fi" non si aggancia piu' a niente (due
+	// lettere non ammettono refusi). Confrontiamo anche le forme senza spazi,
+	// un gradino sotto, cosi' la scrittura esatta resta avanti.
+	const sq = fold(q).replace(/ /g, '')
+	const st = fold(t).replace(/ /g, '')
+	if (sq && sq === st) return 0.95
+	let best = t.startsWith(q)
+		? 0.9 - Math.min(0.2, (t.length - q.length) / (t.length * 5))
+		: t.includes(q)
+			? 0.75
+			: 0
+	// sotto le 4 lettere un frammento e' dentro qualunque cosa ("zzz" si riduce
+	// a "s", e "potato salad" contiene una s)
+	if (sq.length >= 4 && st) {
+		if (st.startsWith(sq)) best = Math.max(best, 0.88 - Math.min(0.2, (st.length - sq.length) / (st.length * 5)))
+		else if (st.includes(sq)) best = Math.max(best, 0.73)
+	}
 	const qt = tokens(q)
-	const tt = new Set(tokens(t))
-	const hit = qt.filter((tok) => tt.has(tok)).length
-	if (hit === 0) return 0
-	// copertura dei termini della query, penalizzata se il target e' molto piu' lungo
-	return 0.65 * (hit / qt.length) * (1 - Math.min(0.3, (tt.size - hit) / 20))
+	const tt = tokens(t)
+	if (qt.length && tt.length) {
+		// ogni parola della query si cerca la parola piu' somigliante nel target,
+		// penalizzata se il target dice molte piu' cose della query
+		const coverage = qt.reduce((sum, w) => sum + Math.max(0, ...tt.map((x) => similar(w, x))), 0) / qt.length
+		// 0,9 e non 0,7: una parola sola sbagliata di una lettera ("radiohed" per
+		// "Radiohead") e' quasi un'uguaglianza, e con il tetto basso perdeva
+		// contro un brano-esca intitolato esattamente come il refuso.
+		best = Math.max(best, 0.9 * coverage * (1 - Math.min(0.3, Math.max(0, tt.length - qt.length) / 20)))
+	}
+	return best
 }
 
-/** `rank` di Deezer sta grosso modo tra 0 e 1e6, nb_fan degli artisti puo'
- *  arrivare a decine di milioni: log per schiacciare entrambi in 0..1. */
-export function popularity(raw: number | undefined, ceiling = 1e6): number {
+/** Quando Deezer non ci da' nessun dato di popolarita' (album e playlist), il
+ *  suo stesso ordine di risposta e' il segnale: il suo indice la popolarita' la
+ *  conosce, e la usa per ordinare. Senza questo "The Dark Side of the Moon" dei
+ *  Pink Floyd, primo in elenco, perdeva contro un omonimo esatto e sconosciuto. */
+export const byDeezerOrder = (position: number) => 1 / (1 + position)
+
+/** Da popolarita' grezza a 0..1.
+ *  - `log` per i conteggi (nb_fan va da poche unita' a decine di milioni).
+ *  - `linear` per il `rank` di Deezer, che e' gia' un indice 0..1e6:
+ *    comprimerlo un'altra volta appiattisce proprio la fascia che distingue un
+ *    successo da un brano di nicchia (309.000 e 949.000 diventano 0,92 e 1,00,
+ *    ed e' cosi' che una canzone oscura intitolata "Metálica" batteva i
+ *    Metallica). In lineare restano 0,31 e 0,95. */
+export function popularity(raw: number | undefined, ceiling = 1e6, curve: 'log' | 'linear' = 'log'): number {
 	if (!raw || raw <= 0) return 0
+	if (curve === 'linear') return Math.min(1, raw / ceiling)
 	return Math.min(1, Math.log10(1 + raw) / Math.log10(1 + ceiling))
 }
 
@@ -44,15 +140,19 @@ export type Scorable = {
 	artist?: string
 	popularity?: number
 	popularityCeiling?: number
+	popularityCurve?: 'log' | 'linear'
 	exactBonus?: number
 }
 
+/** Peso del testo quando la popolarita' e' misurabile. Chi non ha nessun dato
+ *  di popolarita' (album e playlist: Deezer non ne restituisce) non va
+ *  penalizzato per un segnale che non esiste, e usa `textScore` puro. */
 export function score(query: string, item: Scorable): number {
 	const title = textScore(query, item.title)
 	const combined = item.artist ? textScore(query, `${item.artist} ${item.title}`) : 0
 	const artist = item.artist ? textScore(query, item.artist) : 0
 	const text = Math.max(title, combined, artist * 0.85)
-	const pop = popularity(item.popularity, item.popularityCeiling)
+	const pop = popularity(item.popularity, item.popularityCeiling, item.popularityCurve)
 	return 0.7 * text + 0.3 * pop + (item.exactBonus ?? 0)
 }
 
