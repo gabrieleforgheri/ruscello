@@ -42,7 +42,21 @@ tecnici e non per costruire una collezione:
   Deezer.
 
 I file non sono una libreria: si chiamano come l'id Deezer, non sono indicizzati
-e nessuna funzione li cerca per artista o titolo. Si regola da `/admin/`:
+e nessuna funzione li cerca per artista o titolo. ### Qualità
+
+| richiesta del client | cosa arriva |
+|---|---|
+| niente | la qualità predefinita del server (`preferredQuality`, default MP3 320) |
+| `format=raw` | FLAC, il formato originale |
+| `format=flac` | FLAC |
+| `maxBitRate=320` | MP3 320 |
+| `maxBitRate=128` (o qualunque valore < 320) | MP3 128 |
+| `format=flac&maxBitRate=320` | MP3 320 — il tetto non viene mai superato |
+
+`maxBitRate=0` significa "nessun limite", non "dammi l'originale": senza un
+`format` esplicito vale la predefinita del server.
+
+Si regola da `/admin/`:
 
 | impostazione | default | effetto |
 |---|---|---|
@@ -97,8 +111,10 @@ client basta indirizzo del server, utente e password creati in `/admin/`.
 
 ## Limiti noti
 
-- **Nessuna transcodifica**: `maxBitRate` e `format` vengono ignorati e il
-  brano esce nel formato originale. Servirebbe ffmpeg.
+- **Nessuna transcodifica, ma la qualità si sceglie lo stesso.** Deezer
+  fornisce nativamente FLAC, MP3 320 e MP3 128, quindi `format` e `maxBitRate`
+  del client vengono onorati chiedendo a Deezer il formato giusto invece di
+  ricodificare. Bitrate arbitrari (192, 256) scendono al gradino sotto.
 - **Il primo seek scarica tutta la traccia**: `lucida` sa restituire solo uno
   stream dal byte 0, quindi una richiesta con `Range` attende il file completo.
   Finché il brano suona il seek successivo è immediato.
