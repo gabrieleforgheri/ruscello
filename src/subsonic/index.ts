@@ -6,7 +6,8 @@ import * as E from './entities.ts'
 import * as catalog from '../catalog.ts'
 import * as library from '../library.ts'
 import * as cache from '../cache.ts'
-import { fetchStream, fetchTrack } from '../deezer.ts'
+import { defaultQuality, fetchStream, fetchTrack } from '../deezer.ts'
+import { requestedQuality, type Quality } from '../quality.ts'
 import { getSetting } from '../db.ts'
 import * as playlists from '../playlists.ts'
 
@@ -545,20 +546,21 @@ async function listAlbums(
 // due volte lo stesso brano; una coda per account servirebbe solo sotto carico.
 const downloading = new Map<string, Promise<cache.Cached>>()
 
-async function ensureCached(deezerId: string): Promise<cache.Cached> {
-	const hit = cache.find(deezerId)
+async function ensureCached(deezerId: string, quality: Quality): Promise<cache.Cached> {
+	const key = cache.token(deezerId, quality)
+	const hit = cache.find(deezerId, quality)
 	if (hit) return hit
-	const existing = downloading.get(deezerId)
+	const existing = downloading.get(key)
 	if (existing) return existing
 	const job = (async () => {
-		const source = await fetchStream(deezerId)
-		return cache.writeThrough(deezerId, cache.extFor(source.mimeType), source.stream)
+		const source = await fetchStream(deezerId, quality)
+		return cache.writeThrough(deezerId, quality, source.stream)
 	})()
-	downloading.set(deezerId, job)
+	downloading.set(key, job)
 	try {
 		return await job
 	} finally {
-		downloading.delete(deezerId)
+		downloading.delete(key)
 	}
 }
 
@@ -589,11 +591,16 @@ async function streamTrack(req: Request, res: Response) {
 	if (parsed?.kind !== 'track') throw notFound('Brano non trovato')
 	await catalog.getTrack(id).catch(() => undefined) // tiene i metadati in cache per la libreria
 
-	// finche' la risposta e' aperta la traccia non puo' essere spazzata via
-	cache.acquire(parsed.deezerId)
-	res.on('close', () => cache.release(parsed.deezerId))
+	// La qualita' la sceglie il client con format/maxBitRate; se non chiede
+	// niente vale la predefinita del server.
+	const quality = requestedQuality(str(req, 'format'), num(req, 'maxBitRate'), defaultQuality())
+	const key = cache.token(parsed.deezerId, quality)
 
-	const hit = cache.find(parsed.deezerId, true)
+	// finche' la risposta e' aperta la traccia non puo' essere spazzata via
+	cache.acquire(key)
+	res.on('close', () => cache.release(key))
+
+	const hit = cache.find(parsed.deezerId, quality, true)
 	if (hit) {
 		serveFile(req, res, hit)
 		return
@@ -601,18 +608,17 @@ async function streamTrack(req: Request, res: Response) {
 
 	// Il seek richiede il file intero: lucida sa dare solo uno stream dal byte 0.
 	const rangeStart = Number(/^bytes=(\d+)-/.exec(req.headers.range ?? '')?.[1] ?? 0)
-	if (rangeStart > 0 || downloading.has(parsed.deezerId)) {
-		serveFile(req, res, await ensureCached(parsed.deezerId))
+	if (rangeStart > 0 || downloading.has(key)) {
+		serveFile(req, res, await ensureCached(parsed.deezerId, quality))
 		return
 	}
 
-	const source = await fetchStream(parsed.deezerId)
-	const ext = cache.extFor(source.mimeType)
+	const source = await fetchStream(parsed.deezerId, quality)
 	res.setHeader('Content-Type', source.mimeType)
 	res.setHeader('Accept-Ranges', 'bytes')
 	if (source.sizeBytes) res.setHeader('Content-Length', source.sizeBytes)
 	// la scrittura in cache prosegue anche se il client stacca a meta' brano
-	cache.writeThrough(parsed.deezerId, ext, source.stream).catch(() => {})
+	cache.writeThrough(parsed.deezerId, quality, source.stream).catch(() => {})
 	source.stream.pipe(res)
 }
 

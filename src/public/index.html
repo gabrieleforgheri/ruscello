@@ -71,7 +71,7 @@
 		<form id="settings-form">
 			<div class="grid">
 				<label class="field"><span>Nome del server</span><input name="serverName"></label>
-				<label class="field"><span>Qualita audio</span>
+				<label class="field"><span>Qualita predefinita (il client puo scegliere la sua)</span>
 					<select name="preferredQuality">
 						<option value="mp3_320">MP3 320 kbps — ~11 MB a brano</option>
 						<option value="flac">FLAC senza perdita — ~37 MB a brano</option>
@@ -100,6 +100,11 @@
 			<label class="check"><input type="checkbox" name="isAdmin"> amministratore</label>
 			<button>Crea</button>
 		</form>
+	</section>
+
+	<section>
+		<h2>Qualita</h2>
+		<p class="muted" style="font-size:13px">I client Subsonic che hanno un'impostazione di qualita' (spesso distinta fra Wi-Fi e rete mobile) la mandano a ogni riproduzione con <code>format</code> e <code>maxBitRate</code>, e viene rispettata: <code>raw</code> o nessun limite danno il FLAC, un tetto a 320 da' MP3 320, sotto i 320 da' MP3 128. Nessuna ricodifica — e' Deezer stesso a fornire i tre formati. La scelta qui sopra vale per i client che non chiedono niente.</p>
 	</section>
 
 	<section>

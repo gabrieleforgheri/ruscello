@@ -2,6 +2,7 @@ import Deezer from 'lucida/streamers/deezer'
 import { DeezerFormat } from 'lucida/streamers/deezer/parse.js'
 import type { Track, TrackGetByUrlResponse } from 'lucida/types'
 import { accountArl, listAccounts, updateAccountStatus, getSetting, type Account } from './db.ts'
+import { isQuality, type Quality } from './quality.ts'
 
 type Pooled = {
 	id: number
@@ -87,13 +88,12 @@ async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T
  *  richiesta e lucida ricade su quello sotto.
  *  Va fatto subito prima di getStream(): ogni login o rinnovo di sessione
  *  ripopola `availableFormats` dalla risposta di Deezer. */
-function capQuality(client: Deezer) {
-	const allowed: DeezerFormat[] =
-		{
-			flac: [DeezerFormat.MP3_320, DeezerFormat.FLAC],
-			mp3_320: [DeezerFormat.MP3_320],
-			mp3_128: []
-		}[getSetting('preferredQuality')] ?? [DeezerFormat.MP3_320]
+function capQuality(client: Deezer, quality: Quality) {
+	const allowed: DeezerFormat[] = {
+		flac: [DeezerFormat.MP3_320, DeezerFormat.FLAC],
+		mp3_320: [DeezerFormat.MP3_320],
+		mp3_128: []
+	}[quality]
 	// MP3_128 non serve nell'insieme: e' il ripiego di lucida quando non trova altro
 	client.availableFormats = new Set(allowed.filter((f) => client.availableFormats.has(f)))
 }
@@ -115,13 +115,13 @@ export async function fetchTrack(deezerId: string | number): Promise<Track> {
 	})
 }
 
-/** Stream decriptato dal primo account che risponde. */
-export async function fetchStream(deezerId: string | number): Promise<DeezerStream> {
+/** Stream decriptato dal primo account che risponde, nella qualita' chiesta. */
+export async function fetchStream(deezerId: string | number, quality: Quality): Promise<DeezerStream> {
 	return withAccount(async (client, account) => {
 		const res = (await client.getByUrl(
 			`https://www.deezer.com/track/${deezerId}`
 		)) as TrackGetByUrlResponse
-		capQuality(client)
+		capQuality(client, quality)
 		const stream = await res.getStream()
 		return { ...stream, account: account.name }
 	})
@@ -132,6 +132,12 @@ export async function checkArl(arl: string) {
 	const client = new Deezer({ arl })
 	await client.login('', '')
 	return client.getAccountInfo()
+}
+
+/** Qualita' predefinita del server: vale quando il client non chiede niente. */
+export function defaultQuality(): Quality {
+	const configured = getSetting('preferredQuality')
+	return isQuality(configured) ? configured : 'mp3_320'
 }
 
 export function poolStatus(accounts: Account[]) {

@@ -1,6 +1,7 @@
 import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { getSetting } from './db.ts'
+import { SUFFIX, type Quality } from './quality.ts'
 
 /** Cache audio su disco, non una libreria: nessun brano viene importato o
  *  indicizzato, i file sono usa e getta e nessuno li ritrova per nome.
@@ -20,9 +21,14 @@ export function initCache(dataDir: string) {
 	sweep() // avanzi di un'uscita sporca
 }
 
-const EXT: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/flac': 'flac', 'audio/x-flac': 'flac' }
-export const extFor = (mimeType: string) => EXT[mimeType] ?? 'mp3'
 export const mimeFor = (ext: string) => (ext === 'flac' ? 'audio/flac' : 'audio/mpeg')
+
+/** La stessa traccia puo' stare in cache in piu' qualita': la chiave le
+ *  distingue, altrimenti chi chiede MP3 si ritroverebbe servito il FLAC che
+ *  qualcun altro ha scaricato prima.
+ *  ponytail: con un account free Deezer serve 128 comunque, quindi le tre
+ *  chiavi possono contenere lo stesso audio. Spreco piccolo, nessun danno. */
+export const token = (deezerId: string, quality: Quality) => `${deezerId}-${quality}`
 
 const ttlMs = () => Number(getSetting('cacheTtlMinutes') || 0) * 60_000
 
@@ -30,20 +36,18 @@ export type Cached = { path: string; size: number; ext: string }
 
 /** `touch` solo quando il file viene davvero riprodotto: le richieste di
  *  metadati non devono tenere in vita una traccia che nessuno ascolta. */
-export function find(deezerId: string, touch = false): Cached | undefined {
+export function find(deezerId: string, quality: Quality, touch = false): Cached | undefined {
 	if (!dir) return undefined
-	for (const ext of ['flac', 'mp3']) {
-		const path = join(dir, `${deezerId}.${ext}`)
-		if (!existsSync(path)) continue
-		if (touch) {
-			const now = new Date()
-			try {
-				utimesSync(path, now, now)
-			} catch {}
-		}
-		return { path, size: statSync(path).size, ext }
+	const ext = SUFFIX[quality]
+	const path = join(dir, `${token(deezerId, quality)}.${ext}`)
+	if (!existsSync(path)) return undefined
+	if (touch) {
+		const now = new Date()
+		try {
+			utimesSync(path, now, now)
+		} catch {}
 	}
-	return undefined
+	return { path, size: statSync(path).size, ext }
 }
 
 /* ---------- riproduzioni in corso ----------
@@ -52,23 +56,24 @@ export function find(deezerId: string, touch = false): Cached | undefined {
 const active = new Map<string, number>()
 let sequence = 0
 
-export function acquire(deezerId: string) {
-	active.set(deezerId, (active.get(deezerId) ?? 0) + 1)
+export function acquire(key: string) {
+	active.set(key, (active.get(key) ?? 0) + 1)
 }
 
-export function release(deezerId: string) {
-	const left = (active.get(deezerId) ?? 1) - 1
-	if (left > 0) active.set(deezerId, left)
-	else active.delete(deezerId)
+export function release(key: string) {
+	const left = (active.get(key) ?? 1) - 1
+	if (left > 0) active.set(key, left)
+	else active.delete(key)
 }
 
 /** Scrive lo stream nella cache. Il file compare col nome definitivo solo a
  *  download completato, cosi' un'interruzione non lascia mezza traccia. */
-export function writeThrough(deezerId: string, ext: string, source: NodeJS.ReadableStream): Promise<Cached> {
-	const finalPath = join(dir, `${deezerId}.${ext}`)
+export function writeThrough(deezerId: string, quality: Quality, source: NodeJS.ReadableStream): Promise<Cached> {
+	const ext = SUFFIX[quality]
+	const finalPath = join(dir, `${token(deezerId, quality)}.${ext}`)
 	// Il temporaneo e' unico per scrittura: due riproduzioni simultanee della
 	// stessa traccia scrivevano sullo stesso file e si corrompevano a vicenda.
-	const tmpPath = join(dir, `.${deezerId}.${process.pid}.${sequence++}.part`)
+	const tmpPath = join(dir, `.${token(deezerId, quality)}.${process.pid}.${sequence++}.part`)
 	const file = createWriteStream(tmpPath)
 	const scrap = () => rmSync(tmpPath, { force: true })
 	source.pipe(file)
