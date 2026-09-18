@@ -9,6 +9,7 @@ import { initCache, startSweeper } from './cache.ts'
 import { reloadPool } from './deezer.ts'
 import { subsonicRouter } from './subsonic/index.ts'
 import { adminRouter } from './admin.ts'
+import { webRouter } from './web.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -43,9 +44,12 @@ function base() {
 
 const api = base()
 api.use('/rest', subsonicRouter())
-api.get('/', (_req, res) => {
-	res.type('text/plain').send(`${getSetting('serverName')} — API Subsonic su /rest`)
-})
+const web = webRouter(process.env.WEB_DIR ?? join(here, '..', 'web'))
+if (web) api.use(web)
+else
+	api.get('/', (_req, res) => {
+		res.type('text/plain').send(`${getSetting('serverName')} — API Subsonic su /rest`)
+	})
 
 const admin = base()
 admin.use('/admin', adminRouter())
@@ -55,6 +59,7 @@ admin.get('/', (_req, res) => res.redirect('/admin/'))
 api.listen(port, () => {
 	console.log(`${getSetting('serverName')}`)
 	console.log(`  client Subsonic/Navidrome: porta ${port}`)
+	if (web) console.log(`  interfaccia web:           porta ${port}, /`)
 })
 admin.listen(adminPort, () => {
 	console.log(`  amministrazione:           porta ${adminPort}, /admin/`)
