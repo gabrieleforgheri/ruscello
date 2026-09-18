@@ -1,5 +1,5 @@
 import { getDb, getSetting } from './db.ts'
-import { norm, rank, score } from './rank.ts'
+import { byDeezerOrder, norm, popularity, score, textScore } from './rank.ts'
 
 /* ---------- id Subsonic <-> id Deezer ----------
  * Gli id Subsonic sono stringhe opache: ci mettiamo dentro il tipo e l'id
@@ -283,19 +283,24 @@ export async function getTrack(id: string): Promise<CTrack | undefined> {
 	return track
 }
 
-/** Le playlist Deezer passano da qui come album: chi chiama `getAlbum` (dettaglio
- *  album, getMusicDirectory, albumInfo) le sfoglia senza sapere che lo sono. */
-export async function getDzPlaylist(id: string): Promise<{ album: CAlbum; tracks: CTrack[] } | undefined> {
-	const parsed = parseId(id)
-	if (parsed?.kind !== 'playlist') return undefined
-	const raw = await dz<Raw>(`/playlist/${parsed.deezerId}`)
+async function playlistTracks(deezerId: string, limit: number): Promise<CTrack[]> {
+	const raw = await dz<{ data: Raw[] }>(`/playlist/${deezerId}/tracks?limit=${Math.min(1000, limit)}`)
+	const tracks = (raw.data ?? []).map((t, i) => {
+		const track = toTrack(t)
+		track.track ??= i + 1
+		track.disc ??= 1
+		return track
+	})
+	rememberAll(tracks)
+	return tracks
+}
+
+/** Una sola chiamata: da' i metadati della playlist (fan compresi, che la
+ *  ricerca non restituisce) e la prima pagina di brani. */
+async function playlistDetail(deezerId: string): Promise<{ album: CAlbum; tracks: CTrack[]; complete: boolean }> {
+	const raw = await dz<Raw>(`/playlist/${deezerId}`)
 	const album = toDzPlaylist(raw)
-	let data: Raw[] = raw.tracks?.data ?? []
-	// /playlist/{id} tronca la tracklist: le playlist editoriali arrivano a
-	// centinaia di brani e senza questa seconda chiamata ne mostreremmo 25.
-	if (raw.nb_tracks > data.length)
-		data = (await dz<{ data: Raw[] }>(`/playlist/${parsed.deezerId}/tracks?limit=${Math.min(1000, raw.nb_tracks)}`))
-			.data ?? data
+	const data: Raw[] = raw.tracks?.data ?? []
 	const tracks = data.map((t, i) => {
 		const track = toTrack(t)
 		track.track ??= i + 1
@@ -303,7 +308,19 @@ export async function getDzPlaylist(id: string): Promise<{ album: CAlbum; tracks
 		return track
 	})
 	rememberAll([album, ...tracks])
-	return { album, tracks }
+	return { album, tracks, complete: !(raw.nb_tracks > data.length) }
+}
+
+/** Le playlist Deezer passano da qui come album: chi chiama `getAlbum` (dettaglio
+ *  album, getMusicDirectory, albumInfo) le sfoglia senza sapere che lo sono. */
+export async function getDzPlaylist(id: string): Promise<{ album: CAlbum; tracks: CTrack[] } | undefined> {
+	const parsed = parseId(id)
+	if (parsed?.kind !== 'playlist') return undefined
+	const detail = await playlistDetail(parsed.deezerId)
+	// /playlist/{id} tronca la tracklist: le playlist editoriali arrivano a
+	// centinaia di brani e senza questa seconda chiamata ne mostreremmo 25.
+	if (detail.complete) return { album: detail.album, tracks: detail.tracks }
+	return { album: detail.album, tracks: await playlistTracks(parsed.deezerId, detail.album.trackCount ?? 1000) }
 }
 
 export async function getAlbum(id: string): Promise<{ album: CAlbum; tracks: CTrack[] } | undefined> {
@@ -355,19 +372,120 @@ export async function getSimilarArtists(id: string, limit = 20): Promise<CArtist
 	return artists
 }
 
-export type SearchResult = { artists: CArtist[]; albums: CAlbum[]; tracks: CTrack[]; playlists: CAlbum[] }
+export type SearchResult = {
+	artists: CArtist[]
+	albums: CAlbum[]
+	tracks: CTrack[]
+	playlists: CAlbum[]
+	/** La query descrive un genere o un'atmosfera invece di un nome proprio:
+	 *  chi la mostra deve mettere le playlist davanti agli album. */
+	theme: boolean
+}
 
-const PLAYLIST_POP_CEILING = 1e5 // i fan di una playlist editoriale
-
+const PLAYLIST_POP_CEILING = 1e6 // una playlist editoriale di punta arriva a milioni di fan
 const ARTIST_POP_CEILING = 2e7 // nb_fan arriva a decine di milioni
+const TRACK_POP_CEILING = 1e6 // il `rank` di Deezer e' gia' un indice 0..1e6
 
-/** Quanto vale, per un artista o un album, l'essere dietro a una traccia che
- *  risponde bene alla query. Il valore segue la *posizione* della traccia, non
- *  la sua popolarita' assoluta: chi sta in cima alle tracce sta in cima anche
- *  agli artisti. Contarlo sulla popolarita' faceva vincere un featuring piu'
- *  famoso ("sfera ebbasta" restituiva SCH). Il primo posto batte anche un
- *  omonimo esatto e molto seguito (~0,97), ed e' il caso da ribaltare: cercando
- *  "bohemian rhapsody" si vuole Queen, non il gruppo che si chiama cosi'. */
+/** Forza di un'ipotesi sul *significato* della query: quanto il nome combacia,
+ *  moltiplicato per quanto quel nome conta davvero. Moltiplicativa e non a
+ *  somma pesata come `score`, perche' qui non stiamo ordinando ma decidendo
+ *  che cosa si sta cercando: un artista con 433 ascoltatori che si chiama
+ *  esattamente "Fonk" non rende "fonk" una ricerca per nome. */
+const strength = (text: number, pop: number) => text * (0.15 + 0.85 * pop)
+
+/** Sopra questa forza il nome ha gia' vinto: nessun tema da verificare. */
+const STRONG_NAME = 0.72
+
+/** Sotto questi follower una playlist non e' un punto di riferimento per un
+ *  genere, e' l'elenco privato di qualcuno. Serve come soglia assoluta: senza,
+ *  cercando "ok computer" vinceva una playlist da 75 follower solo perche' il
+ *  resto del campo era ancora piu' debole. Le playlist editoriali di un genere
+ *  stanno fra le decine di migliaia e il milione. */
+const THEME_MIN_FANS = 5_000
+
+/** Quante playlist si aprono per conoscerne i follower. Sono chiamate in
+ *  parallelo: costano una attesa, non sei. */
+const PLAYLIST_PROBES = 6
+
+/* ---------- recupero dei candidati ----------
+ * Riordinare non basta: se la risposta giusta non e' fra i candidati, nessun
+ * punteggio la fa comparire. Cercando "thazup" Deezer restituisce Ariana
+ * Grande e THABITI, e thasup non c'e' proprio. Per questo il recupero fa due
+ * passate. */
+
+type Pools = { tracks: Raw[]; albums: Raw[]; artists: Raw[]; playlists: Raw[] }
+type Want = { artists: number; albums: number; tracks: number; playlists: number }
+
+const EMPTY_POOLS: Pools = { tracks: [], albums: [], artists: [], playlists: [] }
+
+/** Deezer cerca su un indice Lucene e ne accetta la sintassi: `thazup~` trova
+ *  `thasup`. Gli operatori scritti dall'utente vanno tolti prima, perche' una
+ *  query malformata non da' errore, da' zero risultati. */
+export function fuzzyQuery(q: string): string {
+	return q
+		.replace(/[+\-!(){}\[\]^"~*?:\\/]/g, ' ')
+		.split(/\s+/)
+		.filter(Boolean)
+		.map((w) => (w.length >= 4 ? `${w}~` : w)) // sotto le 4 lettere il fuzzy pesca a caso
+		.join(' ')
+}
+
+async function probe(q: string, want: Want): Promise<Pools> {
+	const ask = (n: number) => Math.min(100, Math.max(n * 3, 30)) // sovracampiona, poi riordina
+	const at = (path: string, n: number) =>
+		n ? dz<{ data: Raw[] }>(`${path}?q=${encodeURIComponent(q)}&limit=${ask(n)}`) : Promise.resolve({ data: [] })
+	const [tracks, albums, artists, playlists] = await Promise.all([
+		at('/search', want.tracks || 20),
+		at('/search/album', want.albums),
+		at('/search/artist', want.artists),
+		at('/search/playlist', want.playlists)
+	])
+	return {
+		tracks: tracks.data ?? [],
+		albums: albums.data ?? [],
+		artists: artists.data ?? [],
+		playlists: playlists.data ?? []
+	}
+}
+
+/** Quanto bene, fra i risultati, qualcuno si *chiama* come la query. Se e'
+ *  basso non esiste nessun artista o brano con quel nome: quasi sempre e' un
+ *  refuso, ed e' il momento di richiedere in fuzzy. */
+function nameEvidence(q: string, pools: Pools): number {
+	return Math.max(
+		0,
+		...pools.artists.map((a) => textScore(q, String(a.name ?? ''))),
+		...pools.tracks.flatMap((t) => [
+			textScore(q, String(t.title ?? '')),
+			textScore(q, String(t.artist?.name ?? '')),
+			textScore(q, `${t.artist?.name ?? ''} ${t.title ?? ''}`)
+		])
+	)
+}
+
+const WEAK_NAME = 0.55
+
+/** Unisce due passate tenendo per primo cio' che ha trovato la query esatta. */
+function mergePools(exact: Pools, fuzzy: Pools): Pools {
+	const join = (a: Raw[], b: Raw[]) => dedupe([...a, ...b], (r) => String(r.id), () => 0)
+	return {
+		tracks: join(exact.tracks, fuzzy.tracks),
+		albums: join(exact.albums, fuzzy.albums),
+		artists: join(exact.artists, fuzzy.artists),
+		playlists: join(exact.playlists, fuzzy.playlists)
+	}
+}
+
+/** Quanto conta, per un artista o un album, stare dietro a una traccia che
+ *  risponde bene alla query. Solo lo smorzamento per *posizione*: chi sta in
+ *  cima alle tracce sta in cima anche agli artisti, e chi e' ventesimo pesa
+ *  meno ma non zero.
+ *
+ *  Il valore va poi moltiplicato per il punteggio della traccia, cosi' l'indizio
+ *  vale quanto vale la traccia che lo porta e resta sulla stessa scala di tutto
+ *  il resto. Se pesasse solo la posizione, una canzone oscura intitolata come la
+ *  query trascinerebbe in testa il suo autore e il suo album (era "abbey road"
+ *  che restituiva "Home Cooking" di DJ Yoda). */
 const EVIDENCE_FLOOR = 0.65
 const EVIDENCE_DEPTH = 20
 export const evidence = (position: number) =>
@@ -412,61 +530,72 @@ export async function search(
 	limits: { artists?: number; albums?: number; tracks?: number; playlists?: number } = {}
 ): Promise<SearchResult> {
 	const q = query.trim()
-	if (!q) return { artists: [], albums: [], tracks: [], playlists: [] }
+	if (!q) return { artists: [], albums: [], tracks: [], playlists: [], theme: false }
 	const want = {
 		artists: limits.artists ?? 10,
 		albums: limits.albums ?? 20,
 		tracks: limits.tracks ?? 40,
 		playlists: limits.playlists ?? 10
 	}
-	const ask = (n: number) => Math.min(100, Math.max(n * 3, 30)) // sovracampiona, poi riordina
 
-	const [rawTracks, rawAlbums, rawArtists, rawPlaylists] = await Promise.all([
-		dz<{ data: Raw[] }>(`/search?q=${encodeURIComponent(q)}&limit=${ask(want.tracks || 20)}`),
-		want.albums ? dz<{ data: Raw[] }>(`/search/album?q=${encodeURIComponent(q)}&limit=${ask(want.albums)}`) : { data: [] },
-		want.artists ? dz<{ data: Raw[] }>(`/search/artist?q=${encodeURIComponent(q)}&limit=${ask(want.artists)}`) : { data: [] },
-		want.playlists
-			? dz<{ data: Raw[] }>(`/search/playlist?q=${encodeURIComponent(q)}&limit=${ask(want.playlists)}`)
-			: { data: [] }
-	])
+	// Passata esatta. Se nessuno *si chiama* come la query, la query ha un
+	// refuso: si ripete in fuzzy e i candidati si uniscono. Il fuzzy non
+	// sostituisce mai l'esatto, perche' da solo peggiora le query giuste
+	// ("queen~" tira su Eva ed Ebony prima dei Queen): a scegliere e' il
+	// punteggio, che ora sa leggere anche i nomi storpiati.
+	let pools = await probe(q, want)
+	if (nameEvidence(q, pools) < WEAK_NAME) {
+		const fq = fuzzyQuery(q)
+		if (fq && fq !== q) pools = mergePools(pools, await probe(fq, want).catch(() => EMPTY_POOLS))
+	}
 
 	// --- tracce: la stessa canzone torna su piu' pubblicazioni, ne resta una ---
-	const tracks = rank(
-		q,
-		dedupe(
-			(rawTracks.data ?? []).map((t) => toTrack(t)),
-			(t) => `${norm(t.artist)}|${norm(t.title)}`,
-			(t) => t.popularity ?? 0
-		).map((t) => Object.assign(t, { title: t.title, artist: t.artist }))
+	const scoredTracks = dedupe(
+		pools.tracks.map((t) => toTrack(t)),
+		(t) => `${norm(t.artist)}|${norm(t.title)}`,
+		(t) => t.popularity ?? 0
 	)
-	const topTracks = tracks.slice(0, want.tracks)
+		.map((item) => ({
+			item,
+			s: score(q, {
+				title: item.title,
+				artist: item.artist,
+				popularity: item.popularity,
+				popularityCeiling: TRACK_POP_CEILING,
+				popularityCurve: 'linear'
+			})
+		}))
+		.sort((a, b) => b.s - a.s)
+	const tracks = scoredTracks.map((x) => x.item)
+	const topEvidence = scoredTracks.slice(0, EVIDENCE_DEPTH)
 
 	// --- artisti ---
 	const artists = collector<CArtist>((a) => (a.cover ? 2 : 0) + (a.albumCount ? 1 : 0))
-	for (const raw of rawArtists.data ?? []) {
+	for (const raw of pools.artists) {
 		const artist = toArtist(raw)
 		artists.offer(
 			artist,
 			score(q, { title: artist.name, popularity: artist.popularity, popularityCeiling: ARTIST_POP_CEILING })
 		)
 	}
-	tracks.slice(0, EVIDENCE_DEPTH).forEach((track, position) => {
+	topEvidence.forEach(({ item: track, s }, position) => {
 		if (!track.artistId) return
 		artists.offer(
 			{ id: track.artistId, kind: 'artist', deezerId: track.artistId.slice(3), name: track.artist },
-			evidence(position)
+			s * evidence(position)
 		)
 	})
 
 	// --- album ---
 	const albums = collector<CAlbum>((a) => (a.trackCount ? 2 : 0) + (a.year ? 1 : 0))
-	for (const raw of rawAlbums.data ?? []) {
+	pools.albums.forEach((raw, position) => {
 		const album = toAlbum(raw)
 		// /search/album non restituisce nessun campo di popolarita\u0027: qui conta
 		// solo il testo, ed e\u0027 il motivo per cui da solo fa vincere le cover.
-		albums.offer(album, score(q, { title: album.name, artist: album.artist }))
-	}
-	tracks.slice(0, EVIDENCE_DEPTH).forEach((track, position) => {
+		const text = Math.max(textScore(q, album.name), textScore(q, `${album.artist} ${album.name}`))
+		albums.offer(album, 0.7 * text + 0.3 * byDeezerOrder(position))
+	})
+	topEvidence.forEach(({ item: track, s }, position) => {
 		if (!track.albumId) return
 		albums.offer(
 			{
@@ -479,25 +608,80 @@ export async function search(
 				cover: track.cover,
 				year: track.year
 			},
-			evidence(position)
+			s * evidence(position)
 		)
 	})
 
-	// --- playlist: restano in un elenco a parte, non competono con gli album ---
-	const dzPlaylists = (rawPlaylists.data ?? [])
-		.filter((p) => p.nb_tracks > 0)
-		.map((p) => ({
-			item: toDzPlaylist(p),
-			s: score(q, { title: String(p.title ?? ''), popularity: p.fans, popularityCeiling: PLAYLIST_POP_CEILING })
-		}))
+	/* --- intento: nome proprio o tema? ---
+	 * Quanto vale l'ipotesi "la query e' un nome" contro l'ipotesi "la query e'
+	 * un genere". "fonk" combacia con un artista che si chiama esattamente Fonk
+	 * — e ha 433 ascoltatori — e con playlist phonk seguitissime: e' un genere,
+	 * e allora le canzoni giuste non sono quelle che si *chiamano* fonk (i Fonky
+	 * Family) ma quelle che *sono* fonk, cioe' il contenuto della playlist.
+	 * "sfera ebasta" invece nomina qualcuno di reale, e li' non si tocca niente. */
+	const nameStrength = Math.max(
+		0,
+		...pools.artists.map((a) =>
+			strength(textScore(q, String(a.name ?? '')), popularity(a.nb_fan, ARTIST_POP_CEILING))
+		),
+		...topEvidence.map(({ item }) =>
+			strength(
+				Math.max(textScore(q, item.title), textScore(q, `${item.artist} ${item.title}`)),
+				popularity(item.popularity, TRACK_POP_CEILING, 'linear')
+			)
+		)
+	)
+
+	/* --- playlist ---
+	 * I risultati di ricerca non portano i follower, ed e' l'unico dato che
+	 * distingue il punto di riferimento di un genere dall'elenco privato di
+	 * qualcuno: due playlist intitolate "Relax" sono indistinguibili finche' non
+	 * si guarda quanta gente le segue. Quando la query potrebbe essere un tema le
+	 * prime in ordine Deezer si aprono davvero, in parallelo (una attesa sola).
+	 * Quando un nome forte ha gia' vinto le playlist sono una riga secondaria:
+	 * bastano titolo e ordine Deezer, e la ricerca non paga le sei chiamate. */
+	const openable = pools.playlists.filter((p) => p.nb_tracks > 0)
+	const probes = want.playlists && nameStrength < STRONG_NAME ? PLAYLIST_PROBES : 0
+	const opened = await Promise.all(
+		openable.slice(0, probes).map(async (raw) => {
+			const detail = await playlistDetail(String(raw.id)).catch(() => undefined)
+			if (!detail) return undefined
+			const text = textScore(q, detail.album.name)
+			const fans = detail.album.popularity ?? 0
+			return { item: detail.album, detail, text, fans, s: 0.7 * text + 0.3 * popularity(fans, PLAYLIST_POP_CEILING) }
+		})
+	)
+	const scoredPlaylists = [
+		...opened.filter((x) => !!x),
+		...openable.slice(probes).map((raw, i) => {
+			const item = toDzPlaylist(raw)
+			const text = textScore(q, item.name)
+			return { item, detail: undefined, text, fans: 0, s: 0.7 * text + 0.3 * byDeezerOrder(probes + i) }
+		})
+	].sort((a, b) => b.s - a.s)
+	const dzPlaylists = dedupe(scoredPlaylists, (c) => norm(c.item.name), (c) => c.s)
 		.sort((a, b) => b.s - a.s)
 		.slice(0, want.playlists)
 		.map((x) => x.item)
+
+	let topTracks = tracks.slice(0, want.tracks)
+	const best = scoredPlaylists
+		.filter((c) => c.detail && c.fans >= THEME_MIN_FANS && c.text >= 0.45)
+		.map((c) => ({ c, s: strength(c.text, popularity(c.fans, PLAYLIST_POP_CEILING)) }))
+		.sort((a, b) => b.s - a.s)[0]
+	const theme = !!best && best.s > nameStrength
+	if (theme && best?.c.detail && want.tracks)
+		topTracks = dedupe(
+			[...best.c.detail.tracks, ...topTracks],
+			(t) => `${norm(t.artist)}|${norm(t.title)}`,
+			(t) => t.popularity ?? 0
+		).slice(0, want.tracks)
 
 	// Edizioni diverse dello stesso album (remaster, deluxe, ristampe) collassano.
 	const result: SearchResult = {
 		tracks: topTracks,
 		playlists: dzPlaylists,
+		theme,
 		artists: dedupe(artists.ranked(), (c) => norm(c.item.name), (c) => c.relevance)
 			.sort((a, b) => b.relevance - a.relevance)
 			.slice(0, want.artists)

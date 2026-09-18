@@ -296,8 +296,9 @@ export function subsonicRouter(): Router {
 			tracks: num(req, 'songCount', Number(getSetting('searchLimit')) || 40)!
 		})
 		// searchResult2/3 non hanno una categoria per le playlist: quelle di Deezer
-		// escono in coda agli album, dove sono sfogliabili e riproducibili.
-		const albums = [...result.albums, ...result.playlists]
+		// escono fra gli album, dove sono sfogliabili e riproducibili. Se la query
+		// e' un genere o un'atmosfera vanno davanti: e' quello che si cercava.
+		const albums = result.theme ? [...result.playlists, ...result.albums] : [...result.albums, ...result.playlists]
 		send(req, res, {
 			[key]: {
 				artist: result.artists.map((a) => (key === 'searchResult2' ? { id: a.id, name: a.name } : E.artist(a, ctx))),
