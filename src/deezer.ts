@@ -114,6 +114,43 @@ export type DeezerStream = {
 	account: string
 }
 
+const GW = 'https://www.deezer.com/ajax/gw-light.php'
+
+/** lucida non dice quanto pesa lo stream, e senza un Content-Length un client
+ *  riceve una risposta chunked: con l'MP3 tira a indovinare dal bitrate e parte
+ *  lo stesso, col FLAC spesso non parte proprio. La dimensione la sa Deezer, e
+ *  gliela chiediamo con la stessa API che usa lucida, riusando i suoi header e
+ *  il suo token (campi pubblici del client). */
+async function trackData(client: Deezer, deezerId: string | number) {
+	const url = `${GW}?${new URLSearchParams({
+		method: 'song.getData',
+		input: '3',
+		api_version: '1.0',
+		api_token: client.apiToken ?? '',
+		cid: String(Math.floor(Math.random() * 1e9))
+	})}`
+	const res = await fetch(url, {
+		method: 'POST',
+		headers: client.headers,
+		body: JSON.stringify({ sng_id: String(deezerId) })
+	})
+	const body = (await res.json()) as { results?: Record<string, unknown> }
+	const data = body?.results
+	if (!data) return undefined
+	// stessa regola di lucida: una traccia sostituita porta i suoi pesi
+	return (data.FALLBACK as Record<string, unknown>) ?? data
+}
+
+/** Riproduce la scelta di formato di lucida (FLAC, poi MP3 320, poi MP3 128)
+ *  sull'insieme gia' limitato, cosi' la dimensione che dichiariamo e' quella
+ *  del formato che verra' davvero consegnato. */
+function expectedSize(allowed: Set<DeezerFormat>, data: Record<string, unknown>): number | undefined {
+	const size = (field: string) => Number(data[field]) || 0
+	if (allowed.has(DeezerFormat.FLAC) && size('FILESIZE_FLAC')) return size('FILESIZE_FLAC')
+	if (allowed.has(DeezerFormat.MP3_320) && size('FILESIZE_MP3_320')) return size('FILESIZE_MP3_320')
+	return size('FILESIZE_MP3_128') || undefined
+}
+
 /** Metadati completi + testo (anche sincronizzato) di una traccia. */
 export async function fetchTrack(deezerId: string | number): Promise<Track> {
 	return withAccount(async (client) => {
@@ -131,8 +168,12 @@ export async function fetchStream(deezerId: string | number, quality: Quality): 
 			`https://www.deezer.com/track/${deezerId}`
 		)) as TrackGetByUrlResponse
 		capQuality(account, quality)
+		// la dimensione si chiede prima di aprire lo stream, cosi' la risposta
+		// puo' partire subito con il Content-Length giusto
+		const data = await trackData(client, deezerId).catch(() => undefined)
+		const sizeBytes = data ? expectedSize(client.availableFormats, data) : undefined
 		const stream = await res.getStream()
-		return { ...stream, account: account.name }
+		return { ...stream, sizeBytes, account: account.name }
 	})
 }
 

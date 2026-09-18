@@ -1,4 +1,4 @@
-import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import { getSetting } from './db.ts'
 import { SUFFIX, type Quality } from './quality.ts'
@@ -73,41 +73,17 @@ export function release(key: string) {
 	else active.delete(key)
 }
 
-/** Scrive lo stream nella cache. Il file compare col nome definitivo solo a
- *  download completato, cosi' un'interruzione non lascia mezza traccia. */
-export function writeThrough(
-	deezerId: string,
-	quality: Quality,
-	ext: string,
-	source: NodeJS.ReadableStream
-): Promise<Cached> {
-	const finalPath = join(dir, `${token(deezerId, quality)}.${ext}`)
-	// Il temporaneo e' unico per scrittura: due riproduzioni simultanee della
-	// stessa traccia scrivevano sullo stesso file e si corrompevano a vicenda.
-	const tmpPath = join(dir, `.${token(deezerId, quality)}.${process.pid}.${sequence++}.part`)
-	const file = createWriteStream(tmpPath)
-	const scrap = () => rmSync(tmpPath, { force: true })
-	source.pipe(file)
-	return new Promise((resolve, reject) => {
-		file.on('finish', () => {
-			try {
-				renameSync(tmpPath, finalPath)
-				resolve({ path: finalPath, size: statSync(finalPath).size, ext })
-				sweep()
-			} catch (err) {
-				reject(err)
-			}
-		})
-		file.on('error', (err) => {
-			scrap()
-			reject(err)
-		})
-		source.on('error', (err) => {
-			file.destroy()
-			scrap()
-			reject(err)
-		})
-	})
+/** I due nomi di un download: il temporaneo mentre arriva, il definitivo dopo.
+ *  Il file prende il nome definitivo solo a download completato, cosi' una
+ *  interruzione non lascia in cache mezza traccia spacciata per intera. */
+export function paths(deezerId: string, quality: Quality, ext: string) {
+	const key = token(deezerId, quality)
+	return {
+		// unico per scrittura: due riproduzioni simultanee della stessa traccia
+		// scrivevano sullo stesso temporaneo e si corrompevano a vicenda
+		tmp: join(dir, `.${key}.${process.pid}.${sequence++}.part`),
+		final: join(dir, `${key}.${ext}`)
+	}
 }
 
 export function stats() {

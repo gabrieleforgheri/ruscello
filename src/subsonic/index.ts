@@ -1,11 +1,14 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express'
 import { createReadStream } from 'node:fs'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { requireAuth } from './auth.ts'
 import { ERR, SubsonicError, missing, notFound, send, sendError } from './response.ts'
 import * as E from './entities.ts'
 import * as catalog from '../catalog.ts'
 import * as library from '../library.ts'
 import * as cache from '../cache.ts'
+import * as download from '../download.ts'
 import { defaultQuality, fetchStream, fetchTrack } from '../deezer.ts'
 import { requestedQuality, type Quality } from '../quality.ts'
 import { getSetting } from '../db.ts'
@@ -542,43 +545,36 @@ async function listAlbums(
 
 /* ---------- streaming ---------- */
 
-// ponytail: una sola richiesta in volo per traccia. Basta a non far scaricare
-// due volte lo stesso brano; una coda per account servirebbe solo sotto carico.
-const downloading = new Map<string, Promise<cache.Cached>>()
+function parseRange(header: string | undefined, size: number) {
+	const m = /^bytes=(\d*)-(\d*)$/.exec(header ?? '')
+	if (!m || (m[1] === '' && m[2] === '')) return undefined
+	// forma a suffisso: "gli ultimi N byte"
+	if (m[1] === '') return { start: Math.max(0, size - Number(m[2])), end: size - 1 }
+	return { start: Number(m[1]), end: m[2] ? Math.min(Number(m[2]), size - 1) : size - 1 }
+}
 
-async function ensureCached(deezerId: string, quality: Quality): Promise<cache.Cached> {
-	const key = cache.token(deezerId, quality)
-	const hit = cache.find(deezerId, quality)
-	if (hit) return hit
-	const existing = downloading.get(key)
-	if (existing) return existing
-	const job = (async () => {
-		const source = await fetchStream(deezerId, quality)
-		return cache.writeThrough(deezerId, quality, cache.extFor(source.mimeType), source.stream)
-	})()
-	downloading.set(key, job)
+/** Un client che stacca a meta' brano non e' un errore da riportare. */
+async function pump(res: Response, chunks: AsyncGenerator<Buffer>) {
 	try {
-		return await job
-	} finally {
-		downloading.delete(key)
+		await pipeline(Readable.from(chunks), res)
+	} catch (err) {
+		if (!res.destroyed) throw err
 	}
 }
 
 function serveFile(req: Request, res: Response, file: cache.Cached) {
-	const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
+	const range = parseRange(req.headers.range, file.size)
 	res.setHeader('Accept-Ranges', 'bytes')
 	res.setHeader('Content-Type', cache.mimeFor(file.ext))
 	if (range) {
-		const start = range[1] ? Number(range[1]) : 0
-		const end = range[2] ? Math.min(Number(range[2]), file.size - 1) : file.size - 1
-		if (start >= file.size) {
+		if (range.start >= file.size) {
 			res.status(416).setHeader('Content-Range', `bytes */${file.size}`).end()
 			return
 		}
 		res.status(206)
-		res.setHeader('Content-Range', `bytes ${start}-${end}/${file.size}`)
-		res.setHeader('Content-Length', end - start + 1)
-		createReadStream(file.path, { start, end }).pipe(res)
+		res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${file.size}`)
+		res.setHeader('Content-Length', range.end - range.start + 1)
+		createReadStream(file.path, { start: range.start, end: range.end }).pipe(res)
 		return
 	}
 	res.setHeader('Content-Length', file.size)
@@ -606,20 +602,32 @@ async function streamTrack(req: Request, res: Response) {
 		return
 	}
 
-	// Il seek richiede il file intero: lucida sa dare solo uno stream dal byte 0.
-	const rangeStart = Number(/^bytes=(\d+)-/.exec(req.headers.range ?? '')?.[1] ?? 0)
-	if (rangeStart > 0 || downloading.has(key)) {
-		serveFile(req, res, await ensureCached(parsed.deezerId, quality))
+	// Traccia fredda: si serve dal download in corso, senza aspettare che finisca.
+	const dl = await download.begin(parsed.deezerId, quality)
+	res.setHeader('Content-Type', cache.mimeFor(dl.ext))
+
+	if (dl.size === undefined) {
+		// Senza una dimensione non si puo' promettere un intervallo: resta il
+		// vecchio comportamento, tutto in chunked.
+		res.setHeader('Accept-Ranges', 'none')
+		await pump(res, download.read(dl, 0, Number.MAX_SAFE_INTEGER))
 		return
 	}
 
-	const source = await fetchStream(parsed.deezerId, quality)
-	res.setHeader('Content-Type', source.mimeType)
 	res.setHeader('Accept-Ranges', 'bytes')
-	if (source.sizeBytes) res.setHeader('Content-Length', source.sizeBytes)
-	// la scrittura in cache prosegue anche se il client stacca a meta' brano
-	cache.writeThrough(parsed.deezerId, quality, cache.extFor(source.mimeType), source.stream).catch(() => {})
-	source.stream.pipe(res)
+	const range = parseRange(req.headers.range, dl.size)
+	if (range && range.start >= dl.size) {
+		res.status(416).setHeader('Content-Range', `bytes */${dl.size}`).end()
+		return
+	}
+	const start = range?.start ?? 0
+	const end = range?.end ?? dl.size - 1
+	if (range) {
+		res.status(206)
+		res.setHeader('Content-Range', `bytes ${start}-${end}/${dl.size}`)
+	}
+	res.setHeader('Content-Length', end - start + 1)
+	await pump(res, download.read(dl, start, end))
 }
 
 async function coverArt(req: Request, res: Response) {

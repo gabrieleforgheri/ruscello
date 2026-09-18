@@ -1,19 +1,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Readable } from 'node:stream'
 import { existsSync, utimesSync } from 'node:fs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initDb, setSetting } from './db.ts'
-import { acquire, find, initCache, release, stats, sweep, token, writeThrough } from './cache.ts'
+import { writeFileSync } from 'node:fs'
+import { acquire, find, initCache, paths, release, stats, sweep, token } from './cache.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-cache-'))
 initDb(dir)
 initCache(dir)
 
 const Q = 'mp3_320'
-const put = (id: string, bytes = 1024) => writeThrough(id, Q, 'mp3', Readable.from([Buffer.alloc(bytes)]))
+const put = async (id: string, bytes = 1024) => {
+	const { final } = paths(id, Q, 'mp3')
+	writeFileSync(final, Buffer.alloc(bytes))
+	return find(id, Q)!
+}
 const age = (id: string, minutes: number) => {
 	const when = new Date(Date.now() - minutes * 60_000)
 	utimesSync(find(id, Q)!.path, when, when)
