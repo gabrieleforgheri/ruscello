@@ -116,6 +116,38 @@ export function textScore(query: string, target: string): number {
 	return best
 }
 
+/** Quota di parole della query che un risultato deve ritrovare per contare. */
+const MIN_COVERAGE = 0.66
+
+/** Il risultato "spiega" la query? Deezer, quando non trova tutte le parole,
+ *  risponde con cio' che ne contiene una sola: cercando "scuola thasup"
+ *  arrivavano la Schola Discantus, Schoolboy Q e "Scatola Nera", che
+ *  riempivano la sezione album e spingevano giu' le canzoni. Un risultato
+ *  entra solo se ritrova la maggior parte delle parole cercate, refusi
+ *  ammessi, nei suoi campi (titolo, artista, album). */
+export function explains(query: string, target: string): boolean {
+	// aggancio forte sulla stringa intera: copre anche "lo-fi" / "lofi"
+	if (textScore(query, target) >= 0.7) return true
+	const qt = tokens(query)
+	const tt = tokens(target)
+	if (!qt.length || !tt.length) return false
+	const found = qt.filter((w) => tt.some((x) => looselySame(w, x))).length
+	return found / qt.length >= MIN_COVERAGE
+}
+
+/** Piu' larga di `similar`: qui non si ordina, si decide solo se una parola e'
+ *  presente. "dephe" per "depeche" vale 0,71 e `similar` la scarta. Non oltre
+ *  0,7 pero': "Thau" per "thasup" vale 0,67 e faceva rientrare una messa
+ *  di Pierre de la Rue cercando "scuola thasup". */
+function looselySame(a: string, b: string): boolean {
+	if (a === b) return true
+	const len = Math.max(a.length, b.length)
+	if (len < 4) return false
+	const fa = fold(a)
+	const fb = fold(b)
+	return fa === fb || 1 - editDistance(a, b) / len >= 0.7 || 1 - editDistance(fa, fb) / Math.max(fa.length, fb.length) >= 0.7
+}
+
 /** Quando Deezer non ci da' nessun dato di popolarita' (album e playlist), il
  *  suo stesso ordine di risposta e' il segnale: il suo indice la popolarita' la
  *  conosce, e la usa per ordinare. Senza questo "The Dark Side of the Moon" dei

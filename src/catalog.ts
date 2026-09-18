@@ -1,5 +1,5 @@
 import { getDb, getSetting } from './db.ts'
-import { byDeezerOrder, norm, popularity, score, textScore } from './rank.ts'
+import { byDeezerOrder, explains, norm, popularity, score, textScore } from './rank.ts'
 
 /* ---------- id Subsonic <-> id Deezer ----------
  * Gli id Subsonic sono stringhe opache: ci mettiamo dentro il tipo e l'id
@@ -94,7 +94,10 @@ async function gate<T>(fn: () => Promise<T>): Promise<T> {
 
 async function dz<T>(path: string): Promise<T> {
 	return gate(async () => {
-		for (let attempt = 0; attempt < 2; attempt++) {
+		// Deezer concede ~50 richieste ogni 5 secondi per IP e una ricerca ne fa
+		// una decina: chi scrive in fretta la raggiunge. Si riprova a distanza
+		// crescente prima di arrendersi.
+		for (let attempt = 0; attempt < 3; attempt++) {
 			// Deezer localizza i nomi dei generi sull'IP del chiamante: senza
 			// questa intestazione un server in Svezia risponde "Alternativmusik".
 			const res = await fetch(`${API}${path}`, {
@@ -103,7 +106,7 @@ async function dz<T>(path: string): Promise<T> {
 			const body = (await res.json()) as { error?: { type: string; message: string } }
 			if (!body?.error) return body as T
 			if (body.error.type === 'Exception' && /quota/i.test(body.error.message ?? '')) {
-				await new Promise((r) => setTimeout(r, 1500))
+				await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)))
 				continue
 			}
 			throw new Error(`Deezer: ${body.error.type} ${body.error.message ?? ''}`)
@@ -407,6 +410,10 @@ const THEME_MIN_FANS = 5_000
  *  parallelo: costano una attesa, non sei. */
 const PLAYLIST_PROBES = 6
 
+/** Le prime playlist restituite da Deezer valgono almeno questo sul testo. */
+const DEEZER_TRUSTED = 3
+const DEEZER_TRUSTED_TEXT = 0.6
+
 /* ---------- recupero dei candidati ----------
  * Riordinare non basta: se la risposta giusta non e' fra i candidati, nessun
  * punteggio la fa comparire. Cercando "thazup" Deezer restituisce Ariana
@@ -434,11 +441,15 @@ async function probe(q: string, want: Want): Promise<Pools> {
 	const ask = (n: number) => Math.min(100, Math.max(n * 3, 30)) // sovracampiona, poi riordina
 	const at = (path: string, n: number) =>
 		n ? dz<{ data: Raw[] }>(`${path}?q=${encodeURIComponent(q)}&limit=${ask(n)}`) : Promise.resolve({ data: [] })
+	// Le tracce sono indispensabili (da li' vengono anche artisti e album); le
+	// altre sezioni, se Deezer le rifiuta, restano vuote invece di far cadere
+	// l'intera ricerca.
+	const optional = (p: Promise<{ data: Raw[] }>) => p.catch(() => ({ data: [] as Raw[] }))
 	const [tracks, albums, artists, playlists] = await Promise.all([
 		at('/search', want.tracks || 20),
-		at('/search/album', want.albums),
-		at('/search/artist', want.artists),
-		at('/search/playlist', want.playlists)
+		optional(at('/search/album', want.albums)),
+		optional(at('/search/artist', want.artists)),
+		optional(at('/search/playlist', want.playlists))
 	])
 	return {
 		tracks: tracks.data ?? [],
@@ -551,7 +562,7 @@ export async function search(
 
 	// --- tracce: la stessa canzone torna su piu' pubblicazioni, ne resta una ---
 	const scoredTracks = dedupe(
-		pools.tracks.map((t) => toTrack(t)),
+		pools.tracks.map((t) => toTrack(t)).filter((t) => explains(q, `${t.title} ${t.artist} ${t.album}`)),
 		(t) => `${norm(t.artist)}|${norm(t.title)}`,
 		(t) => t.popularity ?? 0
 	)
@@ -571,8 +582,11 @@ export async function search(
 
 	// --- artisti ---
 	const artists = collector<CArtist>((a) => (a.cover ? 2 : 0) + (a.albumCount ? 1 : 0))
+	// Chi non spiega la query da solo ("Queen" per "queen bohemian rhapsody")
+	// rientra comunque come autore di una traccia che la spiega.
 	for (const raw of pools.artists) {
 		const artist = toArtist(raw)
+		if (!explains(q, artist.name)) continue
 		artists.offer(
 			artist,
 			score(q, { title: artist.name, popularity: artist.popularity, popularityCeiling: ARTIST_POP_CEILING })
@@ -590,6 +604,7 @@ export async function search(
 	const albums = collector<CAlbum>((a) => (a.trackCount ? 2 : 0) + (a.year ? 1 : 0))
 	pools.albums.forEach((raw, position) => {
 		const album = toAlbum(raw)
+		if (!explains(q, `${album.artist} ${album.name}`)) return
 		// /search/album non restituisce nessun campo di popolarita\u0027: qui conta
 		// solo il testo, ed e\u0027 il motivo per cui da solo fa vincere le cover.
 		const text = Math.max(textScore(q, album.name), textScore(q, `${album.artist} ${album.name}`))
@@ -621,8 +636,13 @@ export async function search(
 	 * "sfera ebasta" invece nomina qualcuno di reale, e li' non si tocca niente. */
 	const nameStrength = Math.max(
 		0,
-		...pools.artists.map((a) =>
-			strength(textScore(q, String(a.name ?? '')), popularity(a.nb_fan, ARTIST_POP_CEILING))
+		// stessa fiducia nelle prime scelte di Deezer che diamo alle playlist, se
+		// no "100% Depeche Mode" batteva i Depeche Mode cercati come "dephe mode"
+		...pools.artists.map((a, position) =>
+			strength(
+				Math.max(textScore(q, String(a.name ?? '')), position < DEEZER_TRUSTED ? DEEZER_TRUSTED_TEXT : 0),
+				popularity(a.nb_fan, ARTIST_POP_CEILING)
+			)
 		),
 		...topEvidence.map(({ item }) =>
 			strength(
@@ -640,22 +660,28 @@ export async function search(
 	 * prime in ordine Deezer si aprono davvero, in parallelo (una attesa sola).
 	 * Quando un nome forte ha gia' vinto le playlist sono una riga secondaria:
 	 * bastano titolo e ordine Deezer, e la ricerca non paga le sei chiamate. */
-	const openable = pools.playlists.filter((p) => p.nb_tracks > 0)
+	// Deezer ha un indice che conosce sinonimi e traduzioni: per "anni 80" mette
+	// in cima "80s Hits" (240.000 follower), che col nostro confronto di parole
+	// vale zero. Alle sue prime scelte riconosciamo una pertinenza di base.
+	const deezerText = (position: number) => (position < DEEZER_TRUSTED ? DEEZER_TRUSTED_TEXT : 0)
+	const openable = pools.playlists
+		.map((raw, position) => ({ raw, position }))
+		.filter(({ raw, position }) => raw.nb_tracks > 0 && (position < DEEZER_TRUSTED || explains(q, String(raw.title ?? ''))))
 	const probes = want.playlists && nameStrength < STRONG_NAME ? PLAYLIST_PROBES : 0
 	const opened = await Promise.all(
-		openable.slice(0, probes).map(async (raw) => {
+		openable.slice(0, probes).map(async ({ raw, position }) => {
 			const detail = await playlistDetail(String(raw.id)).catch(() => undefined)
 			if (!detail) return undefined
-			const text = textScore(q, detail.album.name)
+			const text = Math.max(textScore(q, detail.album.name), deezerText(position))
 			const fans = detail.album.popularity ?? 0
 			return { item: detail.album, detail, text, fans, s: 0.7 * text + 0.3 * popularity(fans, PLAYLIST_POP_CEILING) }
 		})
 	)
 	const scoredPlaylists = [
 		...opened.filter((x) => !!x),
-		...openable.slice(probes).map((raw, i) => {
+		...openable.slice(probes).map(({ raw, position }, i) => {
 			const item = toDzPlaylist(raw)
-			const text = textScore(q, item.name)
+			const text = Math.max(textScore(q, item.name), deezerText(position))
 			return { item, detail: undefined, text, fans: 0, s: 0.7 * text + 0.3 * byDeezerOrder(probes + i) }
 		})
 	].sort((a, b) => b.s - a.s)
@@ -677,6 +703,7 @@ export async function search(
 			(t) => t.popularity ?? 0
 		).slice(0, want.tracks)
 
+	const songKeys = new Set(topTracks.map((t) => `${norm(t.title)}|${norm(t.artist)}`))
 	// Edizioni diverse dello stesso album (remaster, deluxe, ristampe) collassano.
 	const result: SearchResult = {
 		tracks: topTracks,
@@ -686,7 +713,12 @@ export async function search(
 			.sort((a, b) => b.relevance - a.relevance)
 			.slice(0, want.artists)
 			.map((c) => c.item),
+		// Un singolo ("scuol4", un brano solo) che ha lo stesso titolo di un brano
+		// gia' fra i risultati e' un doppione, e il brano vale di piu': si
+		// riproduce subito, e dall'album ci si arriva comunque. Un album vero con
+		// la traccia omonima ("Thriller") ha piu' di due brani e resta.
 		albums: dedupe(albums.ranked(), (c) => `${norm(c.item.name)}|${norm(c.item.artist)}`, (c) => c.relevance)
+			.filter((c) => !(c.item.trackCount !== undefined && c.item.trackCount <= 2 && songKeys.has(`${norm(c.item.name)}|${norm(c.item.artist)}`)))
 			.sort((a, b) => b.relevance - a.relevance)
 			.slice(0, want.albums)
 			.map((c) => c.item)

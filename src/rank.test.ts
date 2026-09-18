@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { norm, popularity, rank, textScore } from './rank.ts'
+import { explains, norm, popularity, rank, textScore } from './rank.ts'
 
 test('norm toglie accenti e punteggiatura', () => {
 	assert.equal(norm('Beyoncé - Déjà Vu!'), 'beyonce deja vu')
@@ -45,4 +45,16 @@ test('a parita di testo vince il piu popolare', () => {
 		{ title: 'Hello', artist: 'Adele', popularity: 900000 }
 	])
 	assert.equal(out[0]!.artist, 'Adele')
+})
+
+test('un risultato conta solo se spiega la maggior parte della query', () => {
+	// Deezer risponde con cio' che contiene anche una sola parola
+	assert.ok(explains('scuola thasup', 'scuol4 thasup 23 6451'))
+	assert.ok(!explains('scuola thasup', 'Pierre de la Rue: Missa de Sancta Anna Schola Discantus'))
+	assert.ok(!explains('scuola thasup', 'THat Part Schoolboy Q Blank Face LP'))
+	// refusi, trattini e parole in piu' nel titolo restano ammessi
+	assert.ok(explains('red hot chilli pepers', 'Red Hot Chili Peppers'))
+	assert.ok(explains('lo-fi', 'lofi hip-hop'))
+	assert.ok(explains('dephe mode', 'Depeche Mode'))
+	assert.ok(explains('queen bohemian rhapsody', 'Bohemian Rhapsody Queen A Night at the Opera'))
 })
