@@ -438,9 +438,11 @@ export function fuzzyQuery(q: string): string {
 }
 
 async function probe(q: string, want: Want): Promise<Pools> {
-	const ask = (n: number) => Math.min(100, Math.max(n * 3, 30)) // sovracampiona, poi riordina
+	// Campione fisso e non legato a quanti risultati servono: se dipendesse da
+	// `count`, la pagina 2 si calcolerebbe su candidati diversi dalla pagina 1 e
+	// ripeterebbe o salterebbe dei brani. 100 e' il massimo che Deezer concede.
 	const at = (path: string, n: number) =>
-		n ? dz<{ data: Raw[] }>(`${path}?q=${encodeURIComponent(q)}&limit=${ask(n)}`) : Promise.resolve({ data: [] })
+		n ? dz<{ data: Raw[] }>(`${path}?q=${encodeURIComponent(q)}&limit=100`) : Promise.resolve({ data: [] })
 	// Le tracce sono indispensabili (da li' vengono anche artisti e album); le
 	// altre sezioni, se Deezer le rifiuta, restano vuote invece di far cadere
 	// l'intera ricerca.
@@ -498,6 +500,13 @@ function mergePools(exact: Pools, fuzzy: Pools): Pools {
  *  query trascinerebbe in testa il suo autore e il suo album (era "abbey road"
  *  che restituiva "Home Cooking" di DJ Yoda). */
 const EVIDENCE_FLOOR = 0.65
+
+/** Un artista o un album che arriva da una traccia e' un indizio di seconda
+ *  mano: la query nominava la canzone, non lui. Deve poter vincere ("bohemian
+ *  rhapsody" -> Queen), ma a parita' quasi perfetta cede a chi e' nominato
+ *  direttamente: "the wekend" dava Michael Gray (autore di "The Weekend",
+ *  0,888) sopra The Weeknd (0,872, 14 milioni di fan). */
+const SECOND_HAND = 0.95
 const EVIDENCE_DEPTH = 20
 export const evidence = (position: number) =>
 	1 - (1 - EVIDENCE_FLOOR) * Math.min(1, position / EVIDENCE_DEPTH)
@@ -596,7 +605,7 @@ export async function search(
 		if (!track.artistId) return
 		artists.offer(
 			{ id: track.artistId, kind: 'artist', deezerId: track.artistId.slice(3), name: track.artist },
-			s * evidence(position)
+			s * evidence(position) * SECOND_HAND
 		)
 	})
 
@@ -623,7 +632,7 @@ export async function search(
 				cover: track.cover,
 				year: track.year
 			},
-			s * evidence(position)
+			s * evidence(position) * SECOND_HAND
 		)
 	})
 

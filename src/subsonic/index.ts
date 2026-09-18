@@ -290,20 +290,35 @@ export function subsonicRouter(): Router {
 	const search = async (req: Request, res: Response, key: 'searchResult2' | 'searchResult3') => {
 		const query = (str(req, 'query') ?? '').replace(/^"|"$/g, '')
 		const ctx = E.makeCtx(req.user!.id)
+		// Paginazione: "Show More" o lo scorrimento chiedono la pagina dopo con
+		// songOffset/albumOffset/artistOffset. Si calcola la classifica fino a
+		// offset+count e si restituisce solo la fetta chiesta: ignorare l'offset
+		// ripresentava sempre la prima pagina.
+		const page = (name: 'artist' | 'album' | 'song', fallback: number) => {
+			const count = Math.max(0, num(req, `${name}Count`, fallback)!)
+			const offset = Math.max(0, num(req, `${name}Offset`, 0)!)
+			return { offset, count, end: offset + count }
+		}
+		const artistPage = page('artist', 20)
+		const albumPage = page('album', 20)
+		const songPage = page('song', Number(getSetting('searchLimit')) || 40)
 		const result = await catalog.search(query, {
-			artists: num(req, 'artistCount', 20)!,
-			albums: num(req, 'albumCount', 20)!,
-			tracks: num(req, 'songCount', Number(getSetting('searchLimit')) || 40)!
+			artists: artistPage.end,
+			albums: albumPage.end,
+			tracks: songPage.end
 		})
 		// searchResult2/3 non hanno una categoria per le playlist: quelle di Deezer
 		// escono fra gli album, dove sono sfogliabili e riproducibili. Se la query
 		// e' un genere o un'atmosfera vanno davanti: e' quello che si cercava.
 		const albums = result.theme ? [...result.playlists, ...result.albums] : [...result.albums, ...result.playlists]
+		const slice = <T,>(items: T[], p: { offset: number; end: number }) => items.slice(p.offset, p.end)
 		send(req, res, {
 			[key]: {
-				artist: result.artists.map((a) => (key === 'searchResult2' ? { id: a.id, name: a.name } : E.artist(a, ctx))),
-				album: albums.map((a) => (key === 'searchResult2' ? E.albumAsChild(a, ctx) : E.album(a, ctx))),
-				song: result.tracks.map((t) => E.song(t, ctx))
+				artist: slice(result.artists, artistPage).map((a) =>
+					key === 'searchResult2' ? { id: a.id, name: a.name } : E.artist(a, ctx)
+				),
+				album: slice(albums, albumPage).map((a) => (key === 'searchResult2' ? E.albumAsChild(a, ctx) : E.album(a, ctx))),
+				song: slice(result.tracks, songPage).map((t) => E.song(t, ctx))
 			}
 		})
 	}
