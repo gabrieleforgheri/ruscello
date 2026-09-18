@@ -26,6 +26,16 @@ export function settingsJs(template: string, values: Record<string, string>): st
  *  browser: chi l'aveva gia' aperto non vedrebbe il cambio. */
 const BRAND_HEAD = `<link rel="icon" href="/brand/favicon.ico" /><link rel="apple-touch-icon" href="/brand/icon-180.png" /><style>img[alt="OpenSubsonic"]{content:url(/brand/logo.png)}img[alt="OpenSubsonic"]~[data-size="sm"]{display:none}</style>`
 
+/** Un solo concetto di artista. Feishin distingue "Artisti" e "Artisti album"
+ *  (una distinzione di Navidrome), ma qui sono la stessa lista: resta solo
+ *  quella che apre la pagina completa dell'artista (discografia, brani,
+ *  radio), rinominata "Artisti" nella traduzione (vedi Dockerfile). Nelle
+ *  info di un brano la riga "Artista" (l'artista dell'album) si toglie: la
+ *  riga "Artisti" li mostra gia' tutti, ognuno cliccabile; solo se c'e',
+ *  cosi' le info di un album non restano senza artista. Un'etichetta non si
+ *  seleziona in CSS, quindi la si cerca quando la finestra compare. */
+const ONE_ARTIST_CONCEPT = `<style>a[href="#/library/artists"]{display:none}</style><script>new MutationObserver(()=>{for(const th of document.querySelectorAll('[role=dialog] th'))if(th.textContent.trim()==='Artista'&&[...th.closest('table').querySelectorAll('th')].some(o=>o.textContent.trim()==='Artisti'))th.parentElement.style.display='none'}).observe(document.documentElement,{childList:true,subtree:true})</script>`
+
 export function webRouter(dir: string, brandDir?: string): Router | undefined {
 	const template = join(dir, 'settings.js.template')
 	if (!existsSync(join(dir, 'index.html')) || !existsSync(template)) return undefined
@@ -73,7 +83,7 @@ export function webRouter(dir: string, brandDir?: string): Router | undefined {
 			.send(
 				indexHtml
 					.replace(/<link rel="icon"[^>]*>/, brand ? '' : '$&')
-					.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(name)}</title>${retitle}${brand ? BRAND_HEAD : ''}`)
+					.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(name)}</title>${retitle}${brand ? BRAND_HEAD : ''}${ONE_ARTIST_CONCEPT}`)
 			)
 	})
 	// L'app installabile ("aggiungi alla schermata Home") prende nome e icone da

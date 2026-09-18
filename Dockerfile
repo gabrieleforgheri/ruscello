@@ -6,8 +6,14 @@ FROM ghcr.io/jeffvli/feishin:${FEISHIN_VERSION} AS web
 # l'immagine gira con un utente senza privilegi; questo stage serve solo a
 # preparare i file e non finisce nell'immagine finale
 USER root
+# In Ruscello non c'e' differenza fra artista di un album e artista di un
+# brano: la traduzione italiana diventa semplicemente "Artista"/"Artisti"
+# (quelle stringhe compaiono solo nella traduzione italiana).
 RUN find /usr/share/nginx/html -name '*.map' -delete \
-	&& cp /etc/nginx/templates/settings.js.template /usr/share/nginx/html/
+	&& cp /etc/nginx/templates/settings.js.template /usr/share/nginx/html/ \
+	&& sed -i -e 's/"Artista album"/"Artista"/g' -e 's/"Artisti album"/"Artisti"/g' \
+		-e 's/"Artista Album"/"Artista"/g' -e 's/"Artisti Album"/"Artisti"/g' \
+		/usr/share/nginx/html/assets/index-*.js
 
 # blowfish-cbc (decifratura degli stream Deezer) e' un modulo nativo: si compila
 # in uno stage a parte, cosi' l'immagine finale resta senza toolchain.
