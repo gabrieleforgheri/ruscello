@@ -56,6 +56,12 @@ e nessuna funzione li cerca per artista o titolo. ### Qualità
 `maxBitRate=0` significa "nessun limite", non "dammi l'originale": senza un
 `format` esplicito vale la predefinita del server.
 
+Una traccia fredda si serve **mentre si scarica**, con `Content-Length` esatto
+e `206` reali: la riproduzione parte in ~0,4 s anche in FLAC, e il seek
+funziona su un file ancora incompleto. La dimensione esatta arriva da Deezer
+(`song.getData`), perché `lucida` non la espone — senza, la risposta sarebbe
+`chunked` e diversi player non partono affatto con il FLAC.
+
 Si regola da `/admin/`:
 
 | impostazione | default | effetto |
@@ -115,9 +121,9 @@ client basta indirizzo del server, utente e password creati in `/admin/`.
   fornisce nativamente FLAC, MP3 320 e MP3 128, quindi `format` e `maxBitRate`
   del client vengono onorati chiedendo a Deezer il formato giusto invece di
   ricodificare. Bitrate arbitrari (192, 256) scendono al gradino sotto.
-- **Il primo seek scarica tutta la traccia**: `lucida` sa restituire solo uno
-  stream dal byte 0, quindi una richiesta con `Range` attende il file completo.
-  Finché il brano suona il seek successivo è immediato.
+- **Il primo seek non attende più il file completo.** `lucida` restituisce solo
+  uno stream dal byte 0, ma il download viene servito *mentre arriva*: una
+  richiesta con `Range` aspetta solo i byte che le servono.
 - **Le password degli utenti sono cifrate, non hashate**: l'autenticazione
   Subsonic con `t=md5(password+salt)` richiede che il server possa risalire
   alla password. Vale anche per Navidrome.
