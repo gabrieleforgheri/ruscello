@@ -10,6 +10,11 @@ type Pooled = {
 	client: Deezer
 	loggedIn: boolean
 	failures: number
+	/** I formati che l'account offre davvero, fotografati al login. Serve
+	 *  perche' limitare la qualita' restringe `availableFormats` del client:
+	 *  senza questa copia, dopo una richiesta a 320 il FLAC sparirebbe per
+	 *  sempre e nessuno potrebbe piu' chiedere il lossless. */
+	formats: Set<DeezerFormat>
 }
 
 const pool = new Map<number, Pooled>()
@@ -30,7 +35,8 @@ export async function reloadPool() {
 			name: account.name,
 			client: new Deezer({ arl: accountArl(account) }),
 			loggedIn: false,
-			failures: 0
+			failures: 0,
+			formats: new Set()
 		})
 	}
 	await Promise.all([...pool.values()].map((p) => ensureLogin(p).catch(() => {})))
@@ -43,6 +49,7 @@ async function ensureLogin(p: Pooled) {
 	if (!info.valid) throw new Error('ARL non valido')
 	p.loggedIn = true
 	p.failures = 0
+	p.formats = new Set(p.client.availableFormats)
 	updateAccountStatus(p.id, info.premium ? 'ok (premium)' : 'ok (free)', info.country ?? null, !!info.premium)
 	return p
 }
@@ -88,14 +95,16 @@ async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T
  *  richiesta e lucida ricade su quello sotto.
  *  Va fatto subito prima di getStream(): ogni login o rinnovo di sessione
  *  ripopola `availableFormats` dalla risposta di Deezer. */
-function capQuality(client: Deezer, quality: Quality) {
+function capQuality(account: Pooled, quality: Quality) {
 	const allowed: DeezerFormat[] = {
 		flac: [DeezerFormat.MP3_320, DeezerFormat.FLAC],
 		mp3_320: [DeezerFormat.MP3_320],
 		mp3_128: []
 	}[quality]
-	// MP3_128 non serve nell'insieme: e' il ripiego di lucida quando non trova altro
-	client.availableFormats = new Set(allowed.filter((f) => client.availableFormats.has(f)))
+	// Si interseca con i formati veri dell'account, non con l'insieme corrente
+	// che una richiesta precedente puo' aver gia' ristretto.
+	// MP3_128 non serve nell'insieme: e' il ripiego di lucida quando non trova altro.
+	account.client.availableFormats = new Set(allowed.filter((f) => account.formats.has(f)))
 }
 
 export type DeezerStream = {
@@ -121,7 +130,7 @@ export async function fetchStream(deezerId: string | number, quality: Quality): 
 		const res = (await client.getByUrl(
 			`https://www.deezer.com/track/${deezerId}`
 		)) as TrackGetByUrlResponse
-		capQuality(client, quality)
+		capQuality(account, quality)
 		const stream = await res.getStream()
 		return { ...stream, account: account.name }
 	})

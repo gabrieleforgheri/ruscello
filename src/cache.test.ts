@@ -13,7 +13,7 @@ initDb(dir)
 initCache(dir)
 
 const Q = 'mp3_320'
-const put = (id: string, bytes = 1024) => writeThrough(id, Q, Readable.from([Buffer.alloc(bytes)]))
+const put = (id: string, bytes = 1024) => writeThrough(id, Q, 'mp3', Readable.from([Buffer.alloc(bytes)]))
 const age = (id: string, minutes: number) => {
 	const when = new Date(Date.now() - minutes * 60_000)
 	utimesSync(find(id, Q)!.path, when, when)

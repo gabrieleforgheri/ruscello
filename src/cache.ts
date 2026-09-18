@@ -22,6 +22,8 @@ export function initCache(dataDir: string) {
 }
 
 export const mimeFor = (ext: string) => (ext === 'flac' ? 'audio/flac' : 'audio/mpeg')
+const EXT: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/flac': 'flac', 'audio/x-flac': 'flac' }
+export const extFor = (mimeType: string) => EXT[mimeType] ?? 'mp3'
 
 /** La stessa traccia puo' stare in cache in piu' qualita': la chiave le
  *  distingue, altrimenti chi chiede MP3 si ritroverebbe servito il FLAC che
@@ -38,16 +40,21 @@ export type Cached = { path: string; size: number; ext: string }
  *  metadati non devono tenere in vita una traccia che nessuno ascolta. */
 export function find(deezerId: string, quality: Quality, touch = false): Cached | undefined {
 	if (!dir) return undefined
-	const ext = SUFFIX[quality]
-	const path = join(dir, `${token(deezerId, quality)}.${ext}`)
-	if (!existsSync(path)) return undefined
-	if (touch) {
-		const now = new Date()
-		try {
-			utimesSync(path, now, now)
-		} catch {}
+	// L'estensione registrata e' quella davvero consegnata: un account senza
+	// lossless risponde MP3 anche a chi chiede FLAC, e il file non va etichettato
+	// male o il client riceverebbe un Content-Type che non corrisponde.
+	for (const ext of [SUFFIX[quality], SUFFIX[quality] === 'flac' ? 'mp3' : 'flac']) {
+		const path = join(dir, `${token(deezerId, quality)}.${ext}`)
+		if (!existsSync(path)) continue
+		if (touch) {
+			const now = new Date()
+			try {
+				utimesSync(path, now, now)
+			} catch {}
+		}
+		return { path, size: statSync(path).size, ext }
 	}
-	return { path, size: statSync(path).size, ext }
+	return undefined
 }
 
 /* ---------- riproduzioni in corso ----------
@@ -68,8 +75,12 @@ export function release(key: string) {
 
 /** Scrive lo stream nella cache. Il file compare col nome definitivo solo a
  *  download completato, cosi' un'interruzione non lascia mezza traccia. */
-export function writeThrough(deezerId: string, quality: Quality, source: NodeJS.ReadableStream): Promise<Cached> {
-	const ext = SUFFIX[quality]
+export function writeThrough(
+	deezerId: string,
+	quality: Quality,
+	ext: string,
+	source: NodeJS.ReadableStream
+): Promise<Cached> {
 	const finalPath = join(dir, `${token(deezerId, quality)}.${ext}`)
 	// Il temporaneo e' unico per scrittura: due riproduzioni simultanee della
 	// stessa traccia scrivevano sullo stesso file e si corrompevano a vicenda.

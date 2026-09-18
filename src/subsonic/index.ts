@@ -554,7 +554,7 @@ async function ensureCached(deezerId: string, quality: Quality): Promise<cache.C
 	if (existing) return existing
 	const job = (async () => {
 		const source = await fetchStream(deezerId, quality)
-		return cache.writeThrough(deezerId, quality, source.stream)
+		return cache.writeThrough(deezerId, quality, cache.extFor(source.mimeType), source.stream)
 	})()
 	downloading.set(key, job)
 	try {
@@ -618,7 +618,7 @@ async function streamTrack(req: Request, res: Response) {
 	res.setHeader('Accept-Ranges', 'bytes')
 	if (source.sizeBytes) res.setHeader('Content-Length', source.sizeBytes)
 	// la scrittura in cache prosegue anche se il client stacca a meta' brano
-	cache.writeThrough(parsed.deezerId, quality, source.stream).catch(() => {})
+	cache.writeThrough(parsed.deezerId, quality, cache.extFor(source.mimeType), source.stream).catch(() => {})
 	source.stream.pipe(res)
 }
 
