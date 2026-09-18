@@ -76,6 +76,14 @@ CREATE TABLE IF NOT EXISTS stars (
   PRIMARY KEY (user_id, entity_id)
 );
 
+CREATE TABLE IF NOT EXISTS ratings (
+  user_id INTEGER NOT NULL,
+  entity_id TEXT NOT NULL,
+  rating INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, entity_id)
+);
+
 CREATE TABLE IF NOT EXISTS plays (
   user_id INTEGER NOT NULL,
   entity_id TEXT NOT NULL,
@@ -179,6 +187,7 @@ export function deleteUser(id: number) {
 	d.prepare('DELETE FROM users WHERE id = ?').run(id)
 	d.prepare('DELETE FROM stars WHERE user_id = ?').run(id)
 	d.prepare('DELETE FROM plays WHERE user_id = ?').run(id)
+	d.prepare('DELETE FROM ratings WHERE user_id = ?').run(id)
 }
 
 /* ---------- accounts ---------- */

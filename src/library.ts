@@ -65,6 +65,28 @@ export function unstar(userId: number, entityId: string) {
 	getDb().prepare('DELETE FROM stars WHERE user_id = ? AND entity_id = ?').run(userId, entityId)
 }
 
+/* ---------- voti ---------- */
+
+export function setRating(userId: number, entityId: string, rating: number) {
+	if (rating <= 0) {
+		getDb().prepare('DELETE FROM ratings WHERE user_id = ? AND entity_id = ?').run(userId, entityId)
+		return
+	}
+	getDb()
+		.prepare(
+			`INSERT INTO ratings (user_id, entity_id, rating, created_at) VALUES (?, ?, ?, ?)
+			 ON CONFLICT(user_id, entity_id) DO UPDATE SET rating = excluded.rating, created_at = excluded.created_at`
+		)
+		.run(userId, entityId, Math.min(5, Math.round(rating)), Date.now())
+}
+
+export function ratings(userId: number): Map<string, number> {
+	const rows = getDb()
+		.prepare('SELECT entity_id, rating FROM ratings WHERE user_id = ?')
+		.all(userId) as { entity_id: string; rating: number }[]
+	return new Map(rows.map((r) => [r.entity_id, r.rating]))
+}
+
 /* ---------- ascolti ---------- */
 
 export function recordPlay(userId: number, entityId: string) {

@@ -377,7 +377,12 @@ export function subsonicRouter(): Router {
 		for (const id of starIds(req)) library.unstar(req.user!.id, id)
 		send(req, res)
 	})
-	on('setRating', (req, res) => send(req, res))
+	on('setRating', async (req, res) => {
+		const id = required(req, 'id')
+		await catalog.ensureTracks([id])
+		library.setRating(req.user!.id, id, num(req, 'rating', 0)!)
+		send(req, res)
+	})
 
 	on('scrobble', async (req, res) => {
 		for (const id of many(req, 'id')) {

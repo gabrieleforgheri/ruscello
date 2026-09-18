@@ -1,16 +1,17 @@
 import { find as findCached, mimeFor } from '../cache.ts'
 import type { CAlbum, CArtist, CTrack } from '../catalog.ts'
 import { defaultQuality } from '../deezer.ts'
-import { playStats, starredIds } from '../library.ts'
+import { playStats, ratings, starredIds } from '../library.ts'
 import { BITRATE, SUFFIX } from '../quality.ts'
 
 export type Ctx = {
 	starred: Map<string, number>
 	plays: Map<string, { count: number; last: number }>
+	rated: Map<string, number>
 }
 
 export function makeCtx(userId: number): Ctx {
-	return { starred: starredIds(userId), plays: playStats(userId) }
+	return { starred: starredIds(userId), plays: playStats(userId), rated: ratings(userId) }
 }
 
 const iso = (ms: number | undefined) => new Date(ms ?? Date.now()).toISOString()
@@ -71,6 +72,7 @@ export function song(track: CTrack, ctx: Ctx) {
 		mediaType: 'song',
 		isVideo: false,
 		starred: starredAt(ctx, track.id),
+		userRating: ctx.rated.get(track.id),
 		explicitStatus: track.explicit ? 'explicit' : undefined,
 		sortName: track.title
 	}
@@ -92,6 +94,7 @@ export function album(a: CAlbum, ctx: Ctx, songs?: CTrack[]) {
 		year: a.year,
 		genre: a.genre,
 		starred: starredAt(ctx, a.id),
+		userRating: ctx.rated.get(a.id),
 		playCount: stats?.count,
 		isDir: true,
 		parent: a.artistId || undefined,
@@ -107,6 +110,7 @@ export function artist(a: CArtist, ctx: Ctx, albumCount?: number) {
 		artistImageUrl: a.cover,
 		albumCount: albumCount ?? a.albumCount ?? 0,
 		starred: starredAt(ctx, a.id),
+		userRating: ctx.rated.get(a.id),
 		sortName: a.name
 	}
 }
