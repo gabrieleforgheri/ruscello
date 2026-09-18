@@ -1,4 +1,4 @@
-import { getDb, getSetting, setSetting, type Playlist, type User } from './db.ts'
+import { getDb, getSetting, setSetting, transaction, type Playlist, type User } from './db.ts'
 import { cached, type CAlbum, type CTrack } from './catalog.ts'
 import type { Ctx } from './subsonic/entities.ts'
 
@@ -51,20 +51,29 @@ function writeTracks(playlistId: number, ids: string[]) {
 	db.prepare('UPDATE playlists SET changed_at = ? WHERE id = ?').run(Date.now(), playlistId)
 }
 
+/* Ogni scrittura va in una transazione (vedi `transaction`): writeTracks
+ * cancella e reinserisce, e senza transazione un errore a meta' lascia la
+ * playlist troncata. Le funzioni qui sotto sono gli unici punti d'ingresso;
+ * writeTracks non apre una transazione sua perche' verrebbe annidata. */
+
 export function create(user: User, name: string, songIds: string[]): string {
-	const now = Date.now()
-	const info = getDb()
-		.prepare('INSERT INTO playlists (user_id, name, public, created_at, changed_at) VALUES (?, ?, 0, ?, ?)')
-		.run(user.id, name, now, now)
-	const id = Number(info.lastInsertRowid)
-	writeTracks(id, songIds)
-	return String(id)
+	return transaction(() => {
+		const now = Date.now()
+		const info = getDb()
+			.prepare('INSERT INTO playlists (user_id, name, public, created_at, changed_at) VALUES (?, ?, 0, ?, ?)')
+			.run(user.id, name, now, now)
+		const id = Number(info.lastInsertRowid)
+		writeTracks(id, songIds)
+		return String(id)
+	})
 }
 
 export function replace(id: string, user: User, name: string | undefined, songIds: string[]) {
-	const playlist = writable(id, user)
-	if (name) getDb().prepare('UPDATE playlists SET name = ? WHERE id = ?').run(name, playlist.id)
-	writeTracks(playlist.id, songIds)
+	transaction(() => {
+		const playlist = writable(id, user)
+		if (name) getDb().prepare('UPDATE playlists SET name = ? WHERE id = ?').run(name, playlist.id)
+		writeTracks(playlist.id, songIds)
+	})
 }
 
 export function update(
@@ -78,6 +87,10 @@ export function update(
 		removeIndexes?: number[]
 	}
 ) {
+	transaction(() => applyUpdate(id, user, patch))
+}
+
+function applyUpdate(id: string, user: User, patch: Parameters<typeof update>[2]) {
 	const playlist = writable(id, user)
 	const db = getDb()
 	if (patch.name !== undefined) db.prepare('UPDATE playlists SET name = ? WHERE id = ?').run(patch.name, playlist.id)
@@ -94,9 +107,11 @@ export function update(
 }
 
 export function remove(id: string, user: User) {
-	const playlist = writable(id, user)
-	getDb().prepare('DELETE FROM playlist_tracks WHERE playlist_id = ?').run(playlist.id)
-	getDb().prepare('DELETE FROM playlists WHERE id = ?').run(playlist.id)
+	transaction(() => {
+		const playlist = writable(id, user)
+		getDb().prepare('DELETE FROM playlist_tracks WHERE playlist_id = ?').run(playlist.id)
+		getDb().prepare('DELETE FROM playlists WHERE id = ?').run(playlist.id)
+	})
 }
 
 export function toSubsonic(p: Playlist, ctx: Ctx) {

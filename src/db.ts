@@ -115,6 +115,9 @@ export function initDb(dataDir: string): DatabaseSync {
 	db = new DatabaseSync(join(dataDir, 'ruscello.db'))
 	db.exec('PRAGMA journal_mode = WAL')
 	db.exec('PRAGMA foreign_keys = ON')
+	// Se un altro processo sta scrivendo (uno script di manutenzione, una
+	// migrazione) si aspetta invece di fallire subito con "database is locked".
+	db.exec('PRAGMA busy_timeout = 5000')
 	db.exec(SCHEMA)
 	return db
 }
@@ -122,6 +125,23 @@ export function initDb(dataDir: string): DatabaseSync {
 export function getDb(): DatabaseSync {
 	if (!db) throw new Error('db not initialised')
 	return db
+}
+
+/** O tutto o niente. Una scrittura in piu' passi interrotta a meta' lascia i
+ *  dati a meta': riscrivere una playlist significa cancellarne i brani e
+ *  reinserirli, e un errore dopo 80 inserimenti su 249 ne aveva fatti sparire
+ *  163 per sempre. Dentro una transazione, un errore riporta tutto a prima. */
+export function transaction<T>(fn: () => T): T {
+	const conn = getDb()
+	conn.exec('BEGIN IMMEDIATE')
+	try {
+		const result = fn()
+		conn.exec('COMMIT')
+		return result
+	} catch (err) {
+		conn.exec('ROLLBACK')
+		throw err
+	}
 }
 
 /* ---------- settings ---------- */
@@ -183,11 +203,13 @@ export function setUserPassword(id: number, password: string) {
 }
 
 export function deleteUser(id: number) {
-	const d = getDb()
-	d.prepare('DELETE FROM users WHERE id = ?').run(id)
-	d.prepare('DELETE FROM stars WHERE user_id = ?').run(id)
-	d.prepare('DELETE FROM plays WHERE user_id = ?').run(id)
-	d.prepare('DELETE FROM ratings WHERE user_id = ?').run(id)
+	transaction(() => {
+		const d = getDb()
+		d.prepare('DELETE FROM users WHERE id = ?').run(id)
+		d.prepare('DELETE FROM stars WHERE user_id = ?').run(id)
+		d.prepare('DELETE FROM plays WHERE user_id = ?').run(id)
+		d.prepare('DELETE FROM ratings WHERE user_id = ?').run(id)
+	})
 }
 
 /* ---------- accounts ---------- */
