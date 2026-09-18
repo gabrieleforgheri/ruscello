@@ -1,4 +1,5 @@
 import Deezer from 'lucida/streamers/deezer'
+import { DeezerFormat } from 'lucida/streamers/deezer/parse.js'
 import type { Track, TrackGetByUrlResponse } from 'lucida/types'
 import { accountArl, listAccounts, updateAccountStatus, getSetting, type Account } from './db.ts'
 
@@ -80,6 +81,23 @@ async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T
 	throw last instanceof Error ? last : new NoAccountError()
 }
 
+/** lucida sceglie sempre il formato migliore che l'account permette, cioe' FLAC
+ *  su un account premium: ~37 MB per una canzone. Su un collegamento remoto e'
+ *  troppo, quindi togliamo dai formati disponibili quelli sopra la qualita'
+ *  richiesta e lucida ricade su quello sotto.
+ *  Va fatto subito prima di getStream(): ogni login o rinnovo di sessione
+ *  ripopola `availableFormats` dalla risposta di Deezer. */
+function capQuality(client: Deezer) {
+	const allowed: DeezerFormat[] =
+		{
+			flac: [DeezerFormat.MP3_320, DeezerFormat.FLAC],
+			mp3_320: [DeezerFormat.MP3_320],
+			mp3_128: []
+		}[getSetting('preferredQuality')] ?? [DeezerFormat.MP3_320]
+	// MP3_128 non serve nell'insieme: e' il ripiego di lucida quando non trova altro
+	client.availableFormats = new Set(allowed.filter((f) => client.availableFormats.has(f)))
+}
+
 export type DeezerStream = {
 	stream: NodeJS.ReadableStream
 	mimeType: string
@@ -103,6 +121,7 @@ export async function fetchStream(deezerId: string | number): Promise<DeezerStre
 		const res = (await client.getByUrl(
 			`https://www.deezer.com/track/${deezerId}`
 		)) as TrackGetByUrlResponse
+		capQuality(client)
 		const stream = await res.getStream()
 		return { ...stream, account: account.name }
 	})

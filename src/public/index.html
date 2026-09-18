@@ -71,6 +71,12 @@
 		<form id="settings-form">
 			<div class="grid">
 				<label class="field"><span>Nome del server</span><input name="serverName"></label>
+				<label class="field"><span>Qualita audio</span>
+					<select name="preferredQuality">
+						<option value="mp3_320">MP3 320 kbps — ~11 MB a brano</option>
+						<option value="flac">FLAC senza perdita — ~37 MB a brano</option>
+						<option value="mp3_128">MP3 128 kbps — ~4,6 MB a brano</option>
+					</select></label>
 				<label class="field"><span>Uso degli account</span>
 					<select name="accountStrategy">
 						<option value="round-robin">Round robin</option>

@@ -50,6 +50,7 @@ export function find(deezerId: string, touch = false): Cached | undefined {
  * Un file in uso non si cancella mai, nemmeno se e' scaduto. */
 
 const active = new Map<string, number>()
+let sequence = 0
 
 export function acquire(deezerId: string) {
 	active.set(deezerId, (active.get(deezerId) ?? 0) + 1)
@@ -65,7 +66,9 @@ export function release(deezerId: string) {
  *  download completato, cosi' un'interruzione non lascia mezza traccia. */
 export function writeThrough(deezerId: string, ext: string, source: NodeJS.ReadableStream): Promise<Cached> {
 	const finalPath = join(dir, `${deezerId}.${ext}`)
-	const tmpPath = join(dir, `.${deezerId}.${process.pid}.part`)
+	// Il temporaneo e' unico per scrittura: due riproduzioni simultanee della
+	// stessa traccia scrivevano sullo stesso file e si corrompevano a vicenda.
+	const tmpPath = join(dir, `.${deezerId}.${process.pid}.${sequence++}.part`)
 	const file = createWriteStream(tmpPath)
 	const scrap = () => rmSync(tmpPath, { force: true })
 	source.pipe(file)

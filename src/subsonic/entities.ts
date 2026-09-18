@@ -1,5 +1,6 @@
 import { find as findCached, mimeFor } from '../cache.ts'
 import type { CAlbum, CArtist, CTrack } from '../catalog.ts'
+import { getSetting } from '../db.ts'
 import { playStats, starredIds } from '../library.ts'
 
 export type Ctx = {
@@ -14,20 +15,28 @@ export function makeCtx(userId: number): Ctx {
 const iso = (ms: number | undefined) => new Date(ms ?? Date.now()).toISOString()
 const starredAt = (ctx: Ctx, id: string) => (ctx.starred.has(id) ? iso(ctx.starred.get(id)) : undefined)
 
-/** Un client Subsonic si aspetta dimensione e bitrate anche prima di
- *  riprodurre. Se il file e' gia' in cache diciamo la verita', altrimenti
- *  stimiamo su MP3 320 (il formato piu' probabile con account premium). */
+// Stime per qualita'. Servono perche' un client Subsonic vuole dimensione e
+// bitrate *prima* di riprodurre, e li usa per pianificare il buffer: una stima
+// sbagliata per difetto fa smettere di scaricare a meta' brano.
+const PROFILE: Record<string, { bitRate: number; suffix: string }> = {
+	flac: { bitRate: 1000, suffix: 'flac' }, // 16/44,1 stereo sta intorno al megabit
+	mp3_320: { bitRate: 320, suffix: 'mp3' },
+	mp3_128: { bitRate: 128, suffix: 'mp3' }
+}
+
 function audioInfo(track: CTrack) {
 	const hit = findCached(track.deezerId) // senza touch: e' solo una lettura di metadati
 	if (hit) {
+		// il file c'e': niente stime, diciamo la verita'
 		const bitRate = track.duration ? Math.round((hit.size * 8) / track.duration / 1000) : undefined
 		return { size: hit.size, suffix: hit.ext, contentType: mimeFor(hit.ext), bitRate }
 	}
+	const profile = PROFILE[getSetting('preferredQuality')] ?? PROFILE.mp3_320!
 	return {
-		size: Math.round((track.duration * 320 * 1000) / 8),
-		suffix: 'mp3',
-		contentType: 'audio/mpeg',
-		bitRate: 320
+		size: Math.round((track.duration * profile.bitRate * 1000) / 8),
+		suffix: profile.suffix,
+		contentType: mimeFor(profile.suffix),
+		bitRate: profile.bitRate
 	}
 }
 

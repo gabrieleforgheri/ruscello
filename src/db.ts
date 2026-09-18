@@ -121,6 +121,7 @@ export function getDb(): DatabaseSync {
 export const DEFAULT_SETTINGS = {
 	serverName: 'Ruscello',
 	accountStrategy: 'round-robin', // round-robin | first-available
+	preferredQuality: 'mp3_320', // flac | mp3_320 | mp3_128
 	cacheMaxMb: '2048',
 	cacheTtlMinutes: '0', // 0 = nessuna scadenza a tempo, conta solo il tetto in MB
 	searchLimit: '40',
