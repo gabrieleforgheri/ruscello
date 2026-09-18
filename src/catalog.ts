@@ -6,15 +6,16 @@ import { norm, rank, score } from './rank.ts'
  * Deezer, cosi' qualunque risultato di ricerca e' subito riproducibile senza
  * averlo prima importato da qualche parte. */
 
-export type Kind = 'track' | 'album' | 'artist'
-const PREFIX: Record<Kind, string> = { track: 'tr', album: 'al', artist: 'ar' }
+export type Kind = 'track' | 'album' | 'artist' | 'playlist'
+const PREFIX: Record<Kind, string> = { track: 'tr', album: 'al', artist: 'ar', playlist: 'dp' }
 
 export const trackId = (n: string | number) => `tr-${n}`
 export const albumId = (n: string | number) => `al-${n}`
 export const artistId = (n: string | number) => `ar-${n}`
+export const dzPlaylistId = (n: string | number) => `dp-${n}`
 
 export function parseId(id: string): { kind: Kind; deezerId: string } | undefined {
-	const m = /^(tr|al|ar)-(\d+)$/.exec(id ?? '')
+	const m = /^(tr|al|ar|dp)-(\d+)$/.exec(id ?? '')
 	if (!m) return undefined
 	const kind = (Object.keys(PREFIX) as Kind[]).find((k) => PREFIX[k] === m[1])!
 	return { kind, deezerId: m[2]! }
@@ -111,13 +112,17 @@ async function dz<T>(path: string): Promise<T> {
 	})
 }
 
-function img(obj: Record<string, unknown> | undefined, prefix: 'cover' | 'picture'): string | undefined {
+function img(
+	obj: Record<string, unknown> | undefined,
+	prefix: 'cover' | 'picture',
+	folder = prefix === 'cover' ? 'cover' : 'artist'
+): string | undefined {
 	if (!obj) return undefined
 	const explicitUrl = obj[`${prefix}_xl`] ?? obj[`${prefix}_big`] ?? obj[prefix]
 	if (typeof explicitUrl === 'string' && explicitUrl) return explicitUrl
 	const md5 = obj.md5_image
 	if (typeof md5 === 'string' && md5)
-		return `https://e-cdns-images.dzcdn.net/images/${prefix === 'cover' ? 'cover' : 'artist'}/${md5}/1000x1000-000000-80-0-0.jpg`
+		return `https://e-cdns-images.dzcdn.net/images/${folder}/${md5}/1000x1000-000000-80-0-0.jpg`
 	return undefined
 }
 
@@ -154,6 +159,25 @@ export function toAlbum(raw: Raw, fallbackArtist?: Raw): CAlbum {
 		genre: raw.genres?.data?.[0]?.name,
 		duration: raw.duration,
 		popularity: raw.fans ?? raw.rank
+	}
+}
+
+/** Una playlist Deezer viaggia come se fosse un album: il protocollo Subsonic
+ *  non ha una categoria "playlist remota", e cosi' e' subito sfogliabile e
+ *  riproducibile ovunque un album lo sia. Il curatore prende il posto
+ *  dell'artista ("Filtr France", "Deezer Artist Editor"). */
+export function toDzPlaylist(raw: Raw): CAlbum {
+	return {
+		id: dzPlaylistId(raw.id),
+		kind: 'album',
+		deezerId: String(raw.id),
+		name: raw.title ?? 'Sconosciuto',
+		artist: raw.creator?.name ?? raw.user?.name ?? 'Deezer',
+		artistId: '',
+		cover: img(raw, 'picture', 'playlist'),
+		trackCount: raw.nb_tracks,
+		duration: raw.duration,
+		popularity: raw.fans
 	}
 }
 
@@ -259,8 +283,32 @@ export async function getTrack(id: string): Promise<CTrack | undefined> {
 	return track
 }
 
+/** Le playlist Deezer passano da qui come album: chi chiama `getAlbum` (dettaglio
+ *  album, getMusicDirectory, albumInfo) le sfoglia senza sapere che lo sono. */
+export async function getDzPlaylist(id: string): Promise<{ album: CAlbum; tracks: CTrack[] } | undefined> {
+	const parsed = parseId(id)
+	if (parsed?.kind !== 'playlist') return undefined
+	const raw = await dz<Raw>(`/playlist/${parsed.deezerId}`)
+	const album = toDzPlaylist(raw)
+	let data: Raw[] = raw.tracks?.data ?? []
+	// /playlist/{id} tronca la tracklist: le playlist editoriali arrivano a
+	// centinaia di brani e senza questa seconda chiamata ne mostreremmo 25.
+	if (raw.nb_tracks > data.length)
+		data = (await dz<{ data: Raw[] }>(`/playlist/${parsed.deezerId}/tracks?limit=${Math.min(1000, raw.nb_tracks)}`))
+			.data ?? data
+	const tracks = data.map((t, i) => {
+		const track = toTrack(t)
+		track.track ??= i + 1
+		track.disc ??= 1
+		return track
+	})
+	rememberAll([album, ...tracks])
+	return { album, tracks }
+}
+
 export async function getAlbum(id: string): Promise<{ album: CAlbum; tracks: CTrack[] } | undefined> {
 	const parsed = parseId(id)
+	if (parsed?.kind === 'playlist') return getDzPlaylist(id)
 	if (parsed?.kind !== 'album') return undefined
 	const raw = await dz<Raw>(`/album/${parsed.deezerId}`)
 	const album = toAlbum(raw)
@@ -307,7 +355,9 @@ export async function getSimilarArtists(id: string, limit = 20): Promise<CArtist
 	return artists
 }
 
-export type SearchResult = { artists: CArtist[]; albums: CAlbum[]; tracks: CTrack[] }
+export type SearchResult = { artists: CArtist[]; albums: CAlbum[]; tracks: CTrack[]; playlists: CAlbum[] }
+
+const PLAYLIST_POP_CEILING = 1e5 // i fan di una playlist editoriale
 
 const ARTIST_POP_CEILING = 2e7 // nb_fan arriva a decine di milioni
 
@@ -359,17 +409,25 @@ function collector<T extends { id: string }>(richness: (item: T) => number) {
 /** Ricerca su tutto Deezer, riordinata con il nostro ranking. */
 export async function search(
 	query: string,
-	limits: { artists?: number; albums?: number; tracks?: number } = {}
+	limits: { artists?: number; albums?: number; tracks?: number; playlists?: number } = {}
 ): Promise<SearchResult> {
 	const q = query.trim()
-	if (!q) return { artists: [], albums: [], tracks: [] }
-	const want = { artists: limits.artists ?? 10, albums: limits.albums ?? 20, tracks: limits.tracks ?? 40 }
+	if (!q) return { artists: [], albums: [], tracks: [], playlists: [] }
+	const want = {
+		artists: limits.artists ?? 10,
+		albums: limits.albums ?? 20,
+		tracks: limits.tracks ?? 40,
+		playlists: limits.playlists ?? 10
+	}
 	const ask = (n: number) => Math.min(100, Math.max(n * 3, 30)) // sovracampiona, poi riordina
 
-	const [rawTracks, rawAlbums, rawArtists] = await Promise.all([
+	const [rawTracks, rawAlbums, rawArtists, rawPlaylists] = await Promise.all([
 		dz<{ data: Raw[] }>(`/search?q=${encodeURIComponent(q)}&limit=${ask(want.tracks || 20)}`),
 		want.albums ? dz<{ data: Raw[] }>(`/search/album?q=${encodeURIComponent(q)}&limit=${ask(want.albums)}`) : { data: [] },
-		want.artists ? dz<{ data: Raw[] }>(`/search/artist?q=${encodeURIComponent(q)}&limit=${ask(want.artists)}`) : { data: [] }
+		want.artists ? dz<{ data: Raw[] }>(`/search/artist?q=${encodeURIComponent(q)}&limit=${ask(want.artists)}`) : { data: [] },
+		want.playlists
+			? dz<{ data: Raw[] }>(`/search/playlist?q=${encodeURIComponent(q)}&limit=${ask(want.playlists)}`)
+			: { data: [] }
 	])
 
 	// --- tracce: la stessa canzone torna su piu' pubblicazioni, ne resta una ---
@@ -425,9 +483,21 @@ export async function search(
 		)
 	})
 
+	// --- playlist: restano in un elenco a parte, non competono con gli album ---
+	const dzPlaylists = (rawPlaylists.data ?? [])
+		.filter((p) => p.nb_tracks > 0)
+		.map((p) => ({
+			item: toDzPlaylist(p),
+			s: score(q, { title: String(p.title ?? ''), popularity: p.fans, popularityCeiling: PLAYLIST_POP_CEILING })
+		}))
+		.sort((a, b) => b.s - a.s)
+		.slice(0, want.playlists)
+		.map((x) => x.item)
+
 	// Edizioni diverse dello stesso album (remaster, deluxe, ristampe) collassano.
 	const result: SearchResult = {
 		tracks: topTracks,
+		playlists: dzPlaylists,
 		artists: dedupe(artists.ranked(), (c) => norm(c.item.name), (c) => c.relevance)
 			.sort((a, b) => b.relevance - a.relevance)
 			.slice(0, want.artists)
@@ -437,7 +507,7 @@ export async function search(
 			.slice(0, want.albums)
 			.map((c) => c.item)
 	}
-	rememberAll([...result.tracks, ...result.albums, ...result.artists])
+	rememberAll([...result.tracks, ...result.albums, ...result.artists, ...result.playlists])
 	return result
 }
 

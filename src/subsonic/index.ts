@@ -155,7 +155,7 @@ export function subsonicRouter(): Router {
 			})
 			return
 		}
-		if (parsed?.kind === 'album') {
+		if (parsed?.kind === 'album' || parsed?.kind === 'playlist') {
 			const found = await catalog.getAlbum(id)
 			if (!found) throw notFound('Album non trovato')
 			send(req, res, {
@@ -229,7 +229,7 @@ export function subsonicRouter(): Router {
 	on('getTopSongs', async (req, res) => {
 		const name = required(req, 'artist')
 		const ctx = E.makeCtx(req.user!.id)
-		const hit = (await catalog.search(name, { artists: 1, albums: 0, tracks: 0 })).artists[0]
+		const hit = (await catalog.search(name, { artists: 1, albums: 0, tracks: 0, playlists: 0 })).artists[0]
 		const tracks = hit ? await catalog.getArtistTop(hit.id, num(req, 'count', 50)) : []
 		send(req, res, { topSongs: { song: tracks.map((t) => E.song(t, ctx)) } })
 	})
@@ -295,10 +295,13 @@ export function subsonicRouter(): Router {
 			albums: num(req, 'albumCount', 20)!,
 			tracks: num(req, 'songCount', Number(getSetting('searchLimit')) || 40)!
 		})
+		// searchResult2/3 non hanno una categoria per le playlist: quelle di Deezer
+		// escono in coda agli album, dove sono sfogliabili e riproducibili.
+		const albums = [...result.albums, ...result.playlists]
 		send(req, res, {
 			[key]: {
 				artist: result.artists.map((a) => (key === 'searchResult2' ? { id: a.id, name: a.name } : E.artist(a, ctx))),
-				album: result.albums.map((a) => (key === 'searchResult2' ? E.albumAsChild(a, ctx) : E.album(a, ctx))),
+				album: albums.map((a) => (key === 'searchResult2' ? E.albumAsChild(a, ctx) : E.album(a, ctx))),
 				song: result.tracks.map((t) => E.song(t, ctx))
 			}
 		})
@@ -310,15 +313,35 @@ export function subsonicRouter(): Router {
 
 	on('getPlaylists', (req, res) => {
 		const ctx = E.makeCtx(req.user!.id)
+		const starredDz = library.load<catalog.CAlbum>([...ctx.starred.keys()].filter((i) => i.startsWith('dp-')))
 		send(req, res, {
-			playlists: { playlist: playlists.listFor(req.user!).map((p) => playlists.toSubsonic(p, ctx)) }
+			playlists: {
+				playlist: [
+					...playlists.listFor(req.user!).map((p) => playlists.toSubsonic(p, ctx)),
+					...starredDz.map((a) => playlists.dzToSubsonic(a, ctx))
+				]
+			}
 		})
 	})
 
-	on('getPlaylist', (req, res) => {
-		const found = playlists.get(required(req, 'id'), req.user!)
-		if (!found) throw notFound('Playlist non trovata')
+	on('getPlaylist', async (req, res) => {
+		const id = required(req, 'id')
 		const ctx = E.makeCtx(req.user!.id)
+		if (catalog.parseId(id)?.kind === 'playlist') {
+			const dz = await catalog.getAlbum(id)
+			if (!dz) throw notFound('Playlist non trovata')
+			send(req, res, {
+				playlist: {
+					...playlists.dzToSubsonic(dz.album, ctx),
+					songCount: dz.tracks.length,
+					duration: dz.tracks.reduce((n, t) => n + t.duration, 0),
+					entry: dz.tracks.map((t) => E.song(t, ctx))
+				}
+			})
+			return
+		}
+		const found = playlists.get(id, req.user!)
+		if (!found) throw notFound('Playlist non trovata')
 		send(req, res, {
 			playlist: {
 				...playlists.toSubsonic(found.playlist, ctx),
@@ -370,6 +393,11 @@ export function subsonicRouter(): Router {
 	on('star', async (req, res) => {
 		const ids = starIds(req)
 		await catalog.ensureTracks(ids.filter((i) => i.startsWith('tr-')))
+		// una playlist Deezer preferita deve restare in elenco anche se non e'
+		// mai passata da una ricerca: senza metadati in cache sparirebbe
+		await Promise.all(
+			ids.filter((i) => i.startsWith('dp-') && !catalog.cached(i, true)).map((i) => catalog.getAlbum(i).catch(() => undefined))
+		)
 		for (const id of ids) library.star(req.user!.id, id)
 		send(req, res)
 	})

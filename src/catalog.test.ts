@@ -1,12 +1,29 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dedupe, evidence, parseId, toTrack } from './catalog.ts'
+import { dedupe, evidence, parseId, toDzPlaylist, toTrack } from './catalog.ts'
 
 test('gli id Subsonic portano dentro l id Deezer', () => {
 	assert.deepEqual(parseId('tr-559711712'), { kind: 'track', deezerId: '559711712' })
 	assert.deepEqual(parseId('al-97140952'), { kind: 'album', deezerId: '97140952' })
+	assert.deepEqual(parseId('dp-11218372404'), { kind: 'playlist', deezerId: '11218372404' })
 	assert.equal(parseId('pl-3'), undefined)
 	assert.equal(parseId(''), undefined)
+})
+
+test('una playlist Deezer viaggia come album, col curatore al posto dell artista', () => {
+	// /search/playlist non ha ne' `creator` ne' `fans`: il curatore sta in `user`
+	const p = toDzPlaylist({
+		id: 11218372404,
+		title: 'phonk france 2026',
+		nb_tracks: 243,
+		user: { id: 16867197, name: 'Filtr France' },
+		picture_xl: 'https://cdn-images.dzcdn.net/images/playlist/abc/1000x1000-000000-80-0-0.jpg'
+	})
+	assert.equal(p.id, 'dp-11218372404')
+	assert.equal(p.kind, 'album') // e' questo che la rende sfogliabile ovunque
+	assert.equal(p.artist, 'Filtr France')
+	assert.equal(p.trackCount, 243)
+	assert.ok(p.cover?.includes('playlist/abc'))
 })
 
 test('dedupe tiene un solo elemento per chiave, quello col peso maggiore', () => {

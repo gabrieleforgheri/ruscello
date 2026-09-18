@@ -1,5 +1,5 @@
 import { getDb, getSetting, setSetting, type Playlist, type User } from './db.ts'
-import { cached, type CTrack } from './catalog.ts'
+import { cached, type CAlbum, type CTrack } from './catalog.ts'
 import type { Ctx } from './subsonic/entities.ts'
 
 /** Le playlist sono locali (non esistono su Deezer) e contengono id di tracce
@@ -115,6 +115,26 @@ export function toSubsonic(p: Playlist, ctx: Ctx) {
 		changed: new Date(p.changed_at).toISOString(),
 		coverArt: tracks[0]?.albumId,
 		starred: ctx.starred.has(`pl-${p.id}`) ? new Date(ctx.starred.get(`pl-${p.id}`)!).toISOString() : undefined
+	}
+}
+
+/** Una playlist Deezer messa tra i preferiti compare nella sezione Playlist
+ *  accanto a quelle locali: e' li' che uno va a ricercarsela. Resta in sola
+ *  lettura, il contenuto lo decide Deezer e si aggiorna da solo. */
+export function dzToSubsonic(a: CAlbum, ctx: Ctx) {
+	const at = new Date(ctx.starred.get(a.id) ?? Date.now()).toISOString()
+	return {
+		id: a.id,
+		name: a.name,
+		comment: `Playlist Deezer di ${a.artist}`,
+		owner: a.artist,
+		public: false,
+		songCount: a.trackCount ?? 0,
+		duration: a.duration ?? 0,
+		created: at,
+		changed: at,
+		coverArt: a.id,
+		starred: at
 	}
 }
 
