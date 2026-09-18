@@ -121,24 +121,45 @@ const GW = 'https://www.deezer.com/ajax/gw-light.php'
  *  lo stesso, col FLAC spesso non parte proprio. La dimensione la sa Deezer, e
  *  gliela chiediamo con la stessa API che usa lucida, riusando i suoi header e
  *  il suo token (campi pubblici del client). */
-async function trackData(client: Deezer, deezerId: string | number) {
+async function gw<T>(client: Deezer, method: string, body: unknown): Promise<T | undefined> {
 	const url = `${GW}?${new URLSearchParams({
-		method: 'song.getData',
+		method,
 		input: '3',
 		api_version: '1.0',
 		api_token: client.apiToken ?? '',
 		cid: String(Math.floor(Math.random() * 1e9))
 	})}`
-	const res = await fetch(url, {
-		method: 'POST',
-		headers: client.headers,
-		body: JSON.stringify({ sng_id: String(deezerId) })
-	})
-	const body = (await res.json()) as { results?: Record<string, unknown> }
-	const data = body?.results
+	const res = await fetch(url, { method: 'POST', headers: client.headers, body: JSON.stringify(body) })
+	return ((await res.json()) as { results?: T })?.results
+}
+
+async function trackData(client: Deezer, deezerId: string | number) {
+	const data = await gw<Record<string, unknown>>(client, 'song.getData', { sng_id: String(deezerId) })
 	if (!data) return undefined
 	// stessa regola di lucida: una traccia sostituita porta i suoi pesi
 	return (data.FALLBACK as Record<string, unknown>) ?? data
+}
+
+export type TrackArtist = { id: string; name: string }
+
+/** Tutti gli artisti di molti brani in una chiamata. L'API pubblica li da'
+ *  solo brano per brano (/track/{id}); nelle tracklist e nei risultati di
+ *  ricerca c'e' solo il primo, e "s!r!" di thasup con Lazza e Sfera Ebbasta
+ *  risultava di thasup e basta. */
+export async function trackArtists(deezerIds: string[]): Promise<Map<string, TrackArtist[]>> {
+	const out = new Map<string, TrackArtist[]>()
+	for (let i = 0; i < deezerIds.length; i += 100) {
+		const chunk = deezerIds.slice(i, i + 100)
+		const res = await withAccount((client) =>
+			gw<{ data?: { SNG_ID: string; ARTISTS?: { ART_ID: string; ART_NAME: string }[] }[] }>(client, 'song.getListData', {
+				SNG_IDS: chunk
+			})
+		)
+		for (const song of res?.data ?? [])
+			if (song.ARTISTS?.length)
+				out.set(String(song.SNG_ID), song.ARTISTS.map((a) => ({ id: String(a.ART_ID), name: String(a.ART_NAME) })))
+	}
+	return out
 }
 
 /** Riproduce la scelta di formato di lucida (FLAC, poi MP3 320, poi MP3 128)

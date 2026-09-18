@@ -37,6 +37,12 @@ const required = (req: Request, name: string) => {
 	return v
 }
 
+/** Ogni brano mandato a un client passa da qui: si completa con tutti i suoi
+ *  artisti (vedi catalog.withArtists) e poi si traduce in Subsonic. */
+async function songs(tracks: catalog.CTrack[], ctx: E.Ctx) {
+	return (await catalog.withArtists(tracks)).map((t) => E.song(t, ctx))
+}
+
 const wrap =
 	(fn: (req: Request, res: Response) => unknown): RequestHandler =>
 	(req, res) => {
@@ -129,7 +135,7 @@ export function subsonicRouter(): Router {
 		send(req, res, {
 			album: {
 				...E.album(found.album, ctx, found.tracks),
-				song: found.tracks.map((t) => E.song(t, ctx))
+				song: await songs(found.tracks, ctx)
 			}
 		})
 	})
@@ -137,7 +143,7 @@ export function subsonicRouter(): Router {
 	on('getSong', async (req, res) => {
 		const track = await catalog.getTrack(required(req, 'id'))
 		if (!track) throw notFound('Brano non trovato')
-		send(req, res, { song: E.song(track, E.makeCtx(req.user!.id)) })
+		send(req, res, { song: (await songs([track], E.makeCtx(req.user!.id)))[0] })
 	})
 
 	/* Navigazione a cartelle dei client piu' vecchi: artista -> album -> brani. */
@@ -165,7 +171,7 @@ export function subsonicRouter(): Router {
 					id,
 					parent: found.album.artistId || undefined,
 					name: found.album.name,
-					child: found.tracks.map((t) => E.song(t, ctx))
+					child: await songs(found.tracks, ctx)
 				}
 			})
 			return
@@ -223,7 +229,7 @@ export function subsonicRouter(): Router {
 		}
 		const related = artistIds.length ? await catalog.getSimilarArtists(artistIds[0]!, 6) : []
 		const pools = await Promise.all([...artistIds, ...related.map((a) => a.id)].map((a) => catalog.getArtistTop(a, 10)))
-		send(req, res, { [key]: { song: pools.flat().slice(0, count).map((t) => E.song(t, ctx)) } })
+		send(req, res, { [key]: { song: await songs(pools.flat().slice(0, count), ctx) } })
 	}
 	on('getSimilarSongs', (req, res) => similarSongs(req, res, 'similarSongs'))
 	on('getSimilarSongs2', (req, res) => similarSongs(req, res, 'similarSongs2'))
@@ -233,7 +239,7 @@ export function subsonicRouter(): Router {
 		const ctx = E.makeCtx(req.user!.id)
 		const hit = (await catalog.search(name, { artists: 1, albums: 0, tracks: 0, playlists: 0 })).artists[0]
 		const tracks = hit ? await catalog.getArtistTop(hit.id, num(req, 'count', 50)) : []
-		send(req, res, { topSongs: { song: tracks.map((t) => E.song(t, ctx)) } })
+		send(req, res, { topSongs: { song: await songs(tracks, ctx) } })
 	})
 
 	on('getVideos', (req, res) => send(req, res, { videos: {} }))
@@ -261,17 +267,17 @@ export function subsonicRouter(): Router {
 		const ctx = E.makeCtx(req.user!.id)
 		const mine = library.load<catalog.CTrack>(library.libraryTrackIds(req.user!.id))
 		const pool = mine.length >= size ? mine : [...mine, ...(await catalog.charts()).tracks]
-		send(req, res, { randomSongs: { song: shuffle(pool).slice(0, size).map((t) => E.song(t, ctx)) } })
+		send(req, res, { randomSongs: { song: await songs(shuffle(pool).slice(0, size), ctx) } })
 	})
 
 	on('getSongsByGenre', async (req, res) => {
 		const genre = required(req, 'genre')
 		const ctx = E.makeCtx(req.user!.id)
-		const songs = await catalog.tracksByGenre(genre, Math.min(500, num(req, 'count', 10)!), num(req, 'offset', 0)!)
-		send(req, res, { songsByGenre: { song: songs.map((t) => E.song(t, ctx)) } })
+		const found = await catalog.tracksByGenre(genre, Math.min(500, num(req, 'count', 10)!), num(req, 'offset', 0)!)
+		send(req, res, { songsByGenre: { song: await songs(found, ctx) } })
 	})
 
-	const starred = (req: Request, res: Response, key: 'starred' | 'starred2') => {
+	const starred = async (req: Request, res: Response, key: 'starred' | 'starred2') => {
 		const ctx = E.makeCtx(req.user!.id)
 		const ids = [...ctx.starred.keys()]
 		send(req, res, {
@@ -280,7 +286,7 @@ export function subsonicRouter(): Router {
 				album: library
 					.load<catalog.CAlbum>(ids.filter((i) => i.startsWith('al-')))
 					.map((a) => (key === 'starred' ? E.albumAsChild(a, ctx) : E.album(a, ctx))),
-				song: library.load<catalog.CTrack>(ids.filter((i) => i.startsWith('tr-'))).map((t) => E.song(t, ctx))
+				song: await songs(library.load<catalog.CTrack>(ids.filter((i) => i.startsWith('tr-'))), ctx)
 			}
 		})
 	}
@@ -338,7 +344,7 @@ export function subsonicRouter(): Router {
 					key === 'searchResult2' ? { id: a.id, name: a.name } : E.artist(a, ctx)
 				),
 				album: slice(albums, albumPage).map((a) => (key === 'searchResult2' ? E.albumAsChild(a, ctx) : E.album(a, ctx))),
-				song: slice(result.tracks, songPage).map((t) => E.song(t, ctx))
+				song: await songs(slice(result.tracks, songPage), ctx)
 			}
 		})
 	}
@@ -371,7 +377,7 @@ export function subsonicRouter(): Router {
 					...playlists.dzToSubsonic(dz.album, ctx),
 					songCount: dz.tracks.length,
 					duration: dz.tracks.reduce((n, t) => n + t.duration, 0),
-					entry: dz.tracks.map((t) => E.song(t, ctx))
+					entry: await songs(dz.tracks, ctx)
 				}
 			})
 			return
@@ -381,7 +387,7 @@ export function subsonicRouter(): Router {
 		send(req, res, {
 			playlist: {
 				...playlists.toSubsonic(found.playlist, ctx),
-				entry: found.tracks.map((t) => E.song(t, ctx))
+				entry: await songs(found.tracks, ctx)
 			}
 		})
 	})
@@ -399,7 +405,7 @@ export function subsonicRouter(): Router {
 		send(req, res, {
 			playlist: {
 				...playlists.toSubsonic(found.playlist, ctx),
-				entry: found.tracks.map((t) => E.song(t, ctx))
+				entry: await songs(found.tracks, ctx)
 			}
 		})
 	})
@@ -467,7 +473,7 @@ export function subsonicRouter(): Router {
 		send(req, res)
 	})
 
-	on('getPlayQueue', (req, res) => {
+	on('getPlayQueue', async (req, res) => {
 		const queue = playlists.loadPlayQueue(req.user!.id)
 		if (!queue) {
 			send(req, res)
@@ -481,7 +487,7 @@ export function subsonicRouter(): Router {
 				username: req.user!.username,
 				changed: new Date(queue.changed).toISOString(),
 				changedBy: queue.changedBy,
-				entry: library.load<catalog.CTrack>(queue.ids).map((t) => E.song(t, ctx))
+				entry: await songs(library.load<catalog.CTrack>(queue.ids), ctx)
 			}
 		})
 	})

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getDb, getSetting, transaction } from './db.ts'
+import { trackArtists } from './deezer.ts'
 import { byDeezerOrder, coverage, MIN_COVERAGE, norm, popularity, score, similar, textScore } from './rank.ts'
 
 /* ---------- id Subsonic <-> id Deezer ----------
@@ -67,6 +68,9 @@ export type CTrack = {
 	isrc?: string
 	explicit?: boolean
 	popularity?: number
+	/** Tutti gli artisti, principale compreso, con i loro id: se manca c'e'
+	 *  solo `artist`. Vedi `withArtists`. */
+	artists?: { id: string; name: string }[]
 }
 
 export type CEntity = CArtist | CAlbum | CTrack
@@ -232,7 +236,11 @@ export function toTrack(raw: Raw, parentAlbum?: Raw, parentArtist?: Raw): CTrack
 		year: year(raw.release_date ?? album?.release_date),
 		isrc: raw.isrc,
 		explicit: !!raw.explicit_lyrics,
-		popularity: raw.rank
+		popularity: raw.rank,
+		// /track/{id} li porta tutti; tracklist e ricerca no
+		artists: Array.isArray(raw.contributors)
+			? raw.contributors.map((c: Raw) => ({ id: artistId(c.id), name: String(c.name) }))
+			: undefined
 	}
 }
 
@@ -971,6 +979,32 @@ export async function albumsByGenre(genre: string, limit: number, offset: number
 	})
 	rememberAll(albums)
 	return albums.slice(offset, offset + limit)
+}
+
+/** Completa i brani con tutti i loro artisti, prima di mandarli a un client:
+ *  dalla cache quando li conosciamo gia', da Deezer in blocco per gli altri
+ *  (una chiamata ogni 100 brani). Se Deezer non risponde resta l'artista
+ *  principale: e' un'informazione in piu', non deve mai far fallire la
+ *  risposta. */
+export async function withArtists<T extends CTrack>(tracks: T[]): Promise<T[]> {
+	const missing: T[] = []
+	for (const t of tracks) {
+		if (t.artists) continue
+		const known = cached<CTrack>(t.id, true)?.artists
+		if (known) t.artists = known
+		else missing.push(t)
+	}
+	if (!missing.length) return tracks
+	const found = await trackArtists([...new Set(missing.map((t) => t.deezerId))]).catch(() => new Map())
+	const learned: CTrack[] = []
+	for (const t of missing) {
+		const list = found.get(t.deezerId)
+		if (!list) continue
+		t.artists = list.map((a: { id: string; name: string }) => ({ id: artistId(a.id), name: a.name }))
+		learned.push(t)
+	}
+	rememberAll(learned)
+	return tracks
 }
 
 /** Un id arrivato da una ricerca puo' non essere ancora in cache: prima di

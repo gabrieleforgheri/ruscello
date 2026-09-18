@@ -42,16 +42,37 @@ function audioInfo(track: CTrack) {
 const pad = (n: number | undefined) => String(n ?? 0).padStart(2, '0')
 const safe = (s: string) => s.replace(/[\/\\:]/g, '_')
 
+/** Tutti gli artisti del brano, ognuno col suo id (cliccabile a se' nei
+ *  client OpenSubsonic), e la stessa lista come testo per chi legge solo
+ *  `artist`. Senza la lista completa c'e' solo l'artista principale. */
+function credits(track: CTrack) {
+	const list = track.artists?.length
+		? track.artists
+		: track.artistId
+			? [{ id: track.artistId, name: track.artist }]
+			: []
+	const display = list.length ? list.map((a) => a.name).join(', ') : track.artist
+	return { display, list }
+}
+
 export function song(track: CTrack, ctx: Ctx) {
 	const stats = ctx.plays.get(track.id)
 	const audio = audioInfo(track)
+	const by = credits(track)
 	return {
 		id: track.id,
 		parent: track.albumId || undefined,
 		isDir: false,
 		title: track.title,
 		album: track.album,
-		artist: track.artist,
+		artist: by.display,
+		displayArtist: by.display,
+		artists: by.list.length ? by.list : undefined,
+		// l'artista dell'album e' il principale, non l'elenco completo: senza
+		// questo i client lo ricavano da `artist` e mostrano "thasup, Lazza,
+		// Sfera Ebbasta" come un solo link che porta a thasup
+		albumArtists: track.artistId ? [{ id: track.artistId, name: track.artist }] : undefined,
+		displayAlbumArtist: track.artist,
 		track: track.track,
 		year: track.year,
 		genre: track.genre,
