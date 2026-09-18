@@ -1,5 +1,5 @@
 import { getDb, getSetting } from './db.ts'
-import { byDeezerOrder, explains, norm, popularity, score, textScore } from './rank.ts'
+import { byDeezerOrder, coverage, MIN_COVERAGE, norm, popularity, score, similar, textScore } from './rank.ts'
 
 /* ---------- id Subsonic <-> id Deezer ----------
  * Gli id Subsonic sono stringhe opache: ci mettiamo dentro il tipo e l'id
@@ -489,6 +489,42 @@ function mergePools(exact: Pools, fuzzy: Pools): Pools {
 	}
 }
 
+/* ---------- ancora: un artista vero dentro la query ----------
+ * Deezer cerca in OR: quando non trova brani con tutte le parole restituisce
+ * quelli che ne hanno una, e non sempre la parola giusta. "cuola thasup" (una
+ * lettera persa) dava solo brani con "Chola" nel titolo, e nessuna canzone di
+ * thasup. Se una parola della query e' il nome di un artista con un seguito
+ * vero, e' quella a dare senso alla ricerca: si aggiungono i suoi brani piu'
+ * ascoltati, e restano solo i risultati che lo nominano. */
+
+const ANCHOR_MIN_FANS = 5_000
+
+type Anchor = { word: string; pools: Pools }
+
+async function findAnchor(q: string): Promise<Anchor | undefined> {
+	const words = [...new Set(norm(q).split(' '))].filter((w) => w.length >= 4).slice(0, 4)
+	if (words.length < 2) return undefined // con una parola sola la ricerca normale basta gia'
+	const found = await Promise.all(
+		words.map(async (word) => {
+			const res = await dz<{ data: Raw[] }>(`/search/artist?q=${encodeURIComponent(word)}&limit=5`).catch(() => ({
+				data: [] as Raw[]
+			}))
+			const artist = (res.data ?? []).find(
+				(a) => similar(word, norm(String(a.name ?? ''))) >= 0.9 && (a.nb_fan ?? 0) >= ANCHOR_MIN_FANS
+			)
+			return artist ? { word, artist } : undefined
+		})
+	)
+	const best = found.filter((f) => !!f).sort((a, b) => (b.artist.nb_fan ?? 0) - (a.artist.nb_fan ?? 0))[0]
+	if (!best) return undefined
+	// il catalogo si prende cercando il solo nome: /artist/{id}/top per thasup
+	// restituisce 3 brani, la ricerca per nome 48
+	const own = await dz<{ data: Raw[] }>(`/search?q=${encodeURIComponent(best.word)}&limit=100`).catch(() => ({
+		data: [] as Raw[]
+	}))
+	return { word: best.word, pools: { ...EMPTY_POOLS, tracks: own.data ?? [], artists: [best.artist] } }
+}
+
 /** Quanto conta, per un artista o un album, stare dietro a una traccia che
  *  risponde bene alla query. Solo lo smorzamento per *posizione*: chi sta in
  *  cima alle tracce sta in cima anche agli artisti, e chi e' ventesimo pesa
@@ -569,9 +605,36 @@ export async function search(
 		if (fq && fq !== q) pools = mergePools(pools, await probe(fq, want).catch(() => EMPTY_POOLS))
 	}
 
+	/* Un risultato entra se ritrova i 2/3 delle parole cercate: toglie il rumore.
+	 * Se nessun candidato ci arriva, si cerca un'ancora; se c'e', la soglia
+	 * scende a quanto copre il migliore ma ogni risultato deve nominare
+	 * l'artista ancora. Senza ancora e senza candidati buoni, meglio poco che
+	 * rumore. */
+	const trackText = (t: Raw) => `${t.title_short || t.title || ''} ${t.artist?.name ?? ''} ${t.album?.title ?? ''}`
+	const albumText = (a: Raw) => `${a.artist?.name ?? ''} ${a.title ?? ''}`
+	const bestCoverage = () =>
+		Math.max(
+			0,
+			...pools.tracks.map((t) => coverage(q, trackText(t))),
+			...pools.artists.map((a) => coverage(q, String(a.name ?? ''))),
+			...pools.albums.map((a) => coverage(q, albumText(a)))
+		)
+	let bar = MIN_COVERAGE
+	let anchorWord: string | undefined
+	if (bestCoverage() < MIN_COVERAGE) {
+		const anchor = await findAnchor(q)
+		if (anchor) {
+			pools = mergePools(anchor.pools, pools)
+			anchorWord = anchor.word
+			bar = Math.min(MIN_COVERAGE, bestCoverage())
+		}
+	}
+	const explains = (target: string) =>
+		bar > 0 && coverage(q, target) >= bar && (!anchorWord || coverage(anchorWord, target) === 1)
+
 	// --- tracce: la stessa canzone torna su piu' pubblicazioni, ne resta una ---
 	const scoredTracks = dedupe(
-		pools.tracks.map((t) => toTrack(t)).filter((t) => explains(q, `${t.title} ${t.artist} ${t.album}`)),
+		pools.tracks.filter((t) => explains(trackText(t))).map((t) => toTrack(t)),
 		(t) => `${norm(t.artist)}|${norm(t.title)}`,
 		(t) => t.popularity ?? 0
 	)
@@ -595,7 +658,7 @@ export async function search(
 	// rientra comunque come autore di una traccia che la spiega.
 	for (const raw of pools.artists) {
 		const artist = toArtist(raw)
-		if (!explains(q, artist.name)) continue
+		if (!explains(artist.name)) continue
 		artists.offer(
 			artist,
 			score(q, { title: artist.name, popularity: artist.popularity, popularityCeiling: ARTIST_POP_CEILING })
@@ -613,7 +676,7 @@ export async function search(
 	const albums = collector<CAlbum>((a) => (a.trackCount ? 2 : 0) + (a.year ? 1 : 0))
 	pools.albums.forEach((raw, position) => {
 		const album = toAlbum(raw)
-		if (!explains(q, `${album.artist} ${album.name}`)) return
+		if (!explains(albumText(raw))) return
 		// /search/album non restituisce nessun campo di popolarita\u0027: qui conta
 		// solo il testo, ed e\u0027 il motivo per cui da solo fa vincere le cover.
 		const text = Math.max(textScore(q, album.name), textScore(q, `${album.artist} ${album.name}`))
@@ -675,7 +738,7 @@ export async function search(
 	const deezerText = (position: number) => (position < DEEZER_TRUSTED ? DEEZER_TRUSTED_TEXT : 0)
 	const openable = pools.playlists
 		.map((raw, position) => ({ raw, position }))
-		.filter(({ raw, position }) => raw.nb_tracks > 0 && (position < DEEZER_TRUSTED || explains(q, String(raw.title ?? ''))))
+		.filter(({ raw, position }) => raw.nb_tracks > 0 && (position < DEEZER_TRUSTED || explains(String(raw.title ?? ''))))
 	const probes = want.playlists && nameStrength < STRONG_NAME ? PLAYLIST_PROBES : 0
 	const opened = await Promise.all(
 		openable.slice(0, probes).map(async ({ raw, position }) => {

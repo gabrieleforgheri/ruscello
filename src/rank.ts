@@ -117,23 +117,24 @@ export function textScore(query: string, target: string): number {
 }
 
 /** Quota di parole della query che un risultato deve ritrovare per contare. */
-const MIN_COVERAGE = 0.66
+export const MIN_COVERAGE = 0.66
 
-/** Il risultato "spiega" la query? Deezer, quando non trova tutte le parole,
- *  risponde con cio' che ne contiene una sola: cercando "scuola thasup"
- *  arrivavano la Schola Discantus, Schoolboy Q e "Scatola Nera", che
- *  riempivano la sezione album e spingevano giu' le canzoni. Un risultato
- *  entra solo se ritrova la maggior parte delle parole cercate, refusi
- *  ammessi, nei suoi campi (titolo, artista, album). */
-export function explains(query: string, target: string): boolean {
+/** Quanto un risultato "spiega" la query: la quota di parole cercate che
+ *  ritrova, refusi ammessi, nei suoi campi (titolo, artista, album). Deezer,
+ *  quando non trova tutte le parole, risponde con cio' che ne contiene una
+ *  sola: cercando "scuola thasup" arrivavano la Schola Discantus, Schoolboy Q e
+ *  "Scatola Nera", che riempivano la sezione album e spingevano giu' le
+ *  canzoni. */
+export function coverage(query: string, target: string): number {
 	// aggancio forte sulla stringa intera: copre anche "lo-fi" / "lofi"
-	if (textScore(query, target) >= 0.7) return true
+	if (textScore(query, target) >= 0.7) return 1
 	const qt = tokens(query)
 	const tt = tokens(target)
-	if (!qt.length || !tt.length) return false
-	const found = qt.filter((w) => tt.some((x) => looselySame(w, x))).length
-	return found / qt.length >= MIN_COVERAGE
+	if (!qt.length || !tt.length) return 0
+	return qt.filter((w) => tt.some((x) => looselySame(w, x))).length / qt.length
 }
+
+export const explains = (query: string, target: string) => coverage(query, target) >= MIN_COVERAGE
 
 /** Piu' larga di `similar`: qui non si ordina, si decide solo se una parola e'
  *  presente. "dephe" per "depeche" vale 0,71 e `similar` la scarta. Non oltre

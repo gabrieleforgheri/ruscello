@@ -59,6 +59,8 @@ const CASES: [string, Kind, string, number, false?][] = [
 	['daft punk one more time', 'track', 'One More Time', 0],
 	['lazza cenere', 'track', 'CENERE', 0],
 	['scuola thasup', 'track', 'scuol4', 0],
+	// una lettera persa: Deezer non restituisce nessun brano di thasup, serve l'ancora
+	['cuola thasup', 'track', 'scuol4', 2],
 	['blanco notti in bianco', 'track', 'Notti in bianco', 0],
 	['mahmood soldi', 'track', 'Soldi', 0],
 	['maneskin zitti e buoni', 'track', 'ZITTI E BUONI', 0],
