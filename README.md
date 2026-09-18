@@ -86,13 +86,25 @@ docker compose up -d
 ```
 
 Al primo avvio viene creato l'utente `admin` con una password casuale,
-stampata nei log. La pagina di amministrazione è su `/admin/`.
+stampata nei log. La pagina di amministrazione è su `/admin/`, sulla porta
+`ADMIN_PORT`.
+
+Se esponi l'API a internet mettila **dietro un reverse proxy con TLS**:
+l'autenticazione Subsonic viaggia come `t=md5(password+salt)`, che in chiaro è
+intercettabile e riutilizzabile.
 
 ### Configurazione
 
+L'API Subsonic e l'amministrazione ascoltano su **due porte distinte**, così si
+possono legare a indirizzi diversi: la prima è quella che ha senso esporre, la
+seconda custodisce gli ARL e le password degli utenti e va tenuta privata.
+Ogni porta serve solo il suo: `/admin` sulla porta API risponde `404`, e
+viceversa.
+
 | variabile | default | a cosa serve |
 |---|---|---|
-| `PORT` | `4533` | porta HTTP |
+| `PORT` | `4533` | porta dell'API Subsonic (`/rest`) |
+| `ADMIN_PORT` | `4534` | porta dell'amministrazione (`/admin`) |
 | `DATA_DIR` | `./data` | database, cache audio e chiave |
 | `RUSCELLO_SECRET` | generata | cifra ARL e password a riposo |
 

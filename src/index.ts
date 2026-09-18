@@ -14,7 +14,10 @@ if (existsSync('.env')) process.loadEnvFile('.env')
 
 const here = dirname(fileURLToPath(import.meta.url))
 const dataDir = process.env.DATA_DIR ?? './data'
+// Due ascoltatori distinti: l'API Subsonic e' quella che ha senso esporre,
+// l'amministrazione custodisce ARL e password e resta su un indirizzo privato.
 const port = Number(process.env.PORT ?? 4533)
+const adminPort = Number(process.env.ADMIN_PORT ?? 4534)
 
 initSecrets(dataDir)
 initDb(dataDir)
@@ -30,18 +33,29 @@ if (listUsers().length === 0) {
 
 await reloadPool()
 
-const app = express()
-app.disable('x-powered-by')
-app.use(express.urlencoded({ extended: false }))
-app.use(express.json())
+function base() {
+	const app = express()
+	app.disable('x-powered-by')
+	app.use(express.urlencoded({ extended: false }))
+	app.use(express.json())
+	return app
+}
 
-app.use('/rest', subsonicRouter())
-app.use('/admin', adminRouter())
-app.use('/admin', express.static(join(here, 'public')))
-app.get('/', (_req, res) => res.redirect('/admin/'))
+const api = base()
+api.use('/rest', subsonicRouter())
+api.get('/', (_req, res) => {
+	res.type('text/plain').send(`${getSetting('serverName')} — API Subsonic su /rest`)
+})
 
-app.listen(port, () => {
-	console.log(`${getSetting('serverName')} in ascolto su http://localhost:${port}`)
-	console.log(`  client Subsonic/Navidrome: http://localhost:${port}`)
-	console.log(`  amministrazione:           http://localhost:${port}/admin/`)
+const admin = base()
+admin.use('/admin', adminRouter())
+admin.use('/admin', express.static(join(here, 'public')))
+admin.get('/', (_req, res) => res.redirect('/admin/'))
+
+api.listen(port, () => {
+	console.log(`${getSetting('serverName')}`)
+	console.log(`  client Subsonic/Navidrome: porta ${port}`)
+})
+admin.listen(adminPort, () => {
+	console.log(`  amministrazione:           porta ${adminPort}, /admin/`)
 })

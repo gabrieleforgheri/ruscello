@@ -5,10 +5,12 @@ services:
     container_name: ruscello
     restart: unless-stopped
     ports:
-      # Porta e indirizzo cambiano da host a host: su un host che ha gia' un
-      # server Subsonic la 4533 e' occupata, e su un VPS pubblico conviene
-      # legarsi a un indirizzo privato (mesh) invece che a 0.0.0.0.
+      # API Subsonic: e' la parte che ha senso esporre, eventualmente dietro a
+      # un reverse proxy con TLS.
       - '${BIND_ADDR:-0.0.0.0}:${HOST_PORT:-4533}:4533'
+      # Amministrazione: custodisce gli ARL e le password, va tenuta su un
+      # indirizzo privato anche quando l'API sopra e' pubblica.
+      - '${ADMIN_BIND_ADDR:-127.0.0.1}:${ADMIN_HOST_PORT:-4534}:4534'
     environment:
       # Senza questa chiave ne viene generata una in /data/secret.key.
       # Cambiandola si rendono illeggibili ARL e password gia' salvati.
