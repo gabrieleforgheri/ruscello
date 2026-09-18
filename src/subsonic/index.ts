@@ -481,8 +481,12 @@ export function subsonicRouter(): Router {
 		router.post(`/${name}.view`, requireAuth, handler)
 	}
 
+	// Un metodo che il server non offre e' un errore generico (0), non "dato non
+	// trovato" (70). Non e' solo questione di codici: Feishin mostra un riquadro
+	// d'errore per ogni risposta fallita tranne quelle con codice 0, e sonda
+	// jukeboxControl a ogni accesso per scoprire se il jukebox c'e'.
 	router.use((req, res) => {
-		sendError(req, res, new SubsonicError(ERR.NOT_FOUND, `Metodo non supportato: ${req.path}`))
+		sendError(req, res, new SubsonicError(ERR.GENERIC, `Metodo non supportato: ${req.path}`))
 	})
 
 	return router
