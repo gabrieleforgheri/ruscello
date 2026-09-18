@@ -214,12 +214,17 @@ const TTL = 7 * 24 * 3600 * 1000
 export function remember(entity: CEntity) {
 	const name = entity.kind === 'track' ? entity.title : entity.name
 	if (entity.kind === 'track') rememberSkeletons(entity)
+	// Si fonde con cio' che e' gia' noto: un risultato parziale (un artista
+	// dedotto da una traccia, senza foto ne' numero di album) non deve cancellare
+	// i campi che una lettura completa aveva gia' salvato.
+	const known = cached<CEntity>(entity.id, true)
+	const defined = Object.fromEntries(Object.entries(entity).filter(([, v]) => v !== undefined))
 	getDb()
 		.prepare(
 			`INSERT INTO entities (id, kind, name, json, updated_at) VALUES (?, ?, ?, ?, ?)
 			 ON CONFLICT(id) DO UPDATE SET name = excluded.name, json = excluded.json, updated_at = excluded.updated_at`
 		)
-		.run(entity.id, entity.kind, name, JSON.stringify(entity), Date.now())
+		.run(entity.id, entity.kind, name, JSON.stringify({ ...known, ...defined }), Date.now())
 }
 
 /** Salvando una traccia teniamo anche uno stub del suo album e del suo artista:
@@ -795,8 +800,25 @@ export async function search(
 			.slice(0, want.albums)
 			.map((c) => c.item)
 	}
+	result.artists = await Promise.all(result.artists.map(completeArtist))
 	rememberAll([...result.tracks, ...result.albums, ...result.artists, ...result.playlists])
 	return result
+}
+
+/** Un artista dedotto da una traccia ha solo id e nome: senza foto il client
+ *  mostra un'immagine rotta, senza numero di album scrive "0 album". E
+ *  salvato cosi' in cache sovrascriverebbe i dati completi gia' presenti. Si
+ *  completa dalla cache se c'e', altrimenti con una chiamata: solo la prima
+ *  volta che l'artista compare, poi resta in cache. */
+async function completeArtist(a: CArtist): Promise<CArtist> {
+	if (a.cover && a.albumCount !== undefined) return a
+	const hit = cached<CArtist>(a.id)
+	if (hit?.cover && hit.albumCount !== undefined) return hit
+	try {
+		return toArtist(await dz<Raw>(`/artist/${a.deezerId}`))
+	} catch {
+		return { ...a, cover: a.cover ?? hit?.cover, albumCount: a.albumCount ?? hit?.albumCount }
+	}
 }
 
 /** Chart globali: servono a non mostrare una home vuota al primo avvio. */

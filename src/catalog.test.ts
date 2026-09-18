@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dedupe, evidence, parseId, toDzPlaylist, toTrack } from './catalog.ts'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { initDb } from './db.ts'
+import { cached, dedupe, evidence, parseId, remember, toDzPlaylist, toTrack, type CArtist } from './catalog.ts'
 
 test('gli id Subsonic portano dentro l id Deezer', () => {
 	assert.deepEqual(parseId('tr-559711712'), { kind: 'track', deezerId: '559711712' })
@@ -63,4 +67,14 @@ test('una traccia di ricerca porta gia gli id di album e artista', () => {
 	assert.equal(track.artistId, 'ar-27')
 	assert.equal(track.albumId, 'al-302127')
 	assert.ok(track.cover?.includes('abc'))
+})
+
+test('un dato parziale non cancella quello completo gia\' in cache', () => {
+	initDb(mkdtempSync(join(tmpdir(), 'ruscello-catalog-')))
+	remember({ id: 'ar-412', kind: 'artist', deezerId: '412', name: 'Queen', cover: 'https://x/q.jpg', albumCount: 83 })
+	// come arriva un artista dedotto da una traccia: solo id e nome
+	remember({ id: 'ar-412', kind: 'artist', deezerId: '412', name: 'Queen' })
+	const hit = cached<CArtist>('ar-412')!
+	assert.equal(hit.cover, 'https://x/q.jpg')
+	assert.equal(hit.albumCount, 83)
 })
