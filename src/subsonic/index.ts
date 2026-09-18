@@ -53,6 +53,8 @@ export function subsonicRouter(): Router {
 		next()
 	})
 	const routes = new Map<string, RequestHandler>()
+	// ultima ricerca in corso per utente e app: vedi `search` qui sotto
+	const latestSearch = new Map<string, { query: string; ctl: AbortController }>()
 	const on = (name: string, fn: (req: Request, res: Response) => unknown) => routes.set(name, wrap(fn))
 
 	/* ---------- sistema ---------- */
@@ -302,11 +304,29 @@ export function subsonicRouter(): Router {
 		const artistPage = page('artist', 20)
 		const albumPage = page('album', 20)
 		const songPage = page('song', Number(getSetting('searchLimit')) || 40)
-		const result = await catalog.search(query, {
-			artists: artistPage.end,
-			albums: albumPage.end,
-			tracks: songPage.end
-		})
+		// Una ricerca nuova, con un testo diverso, dalla stessa app dello stesso
+		// utente annulla quella precedente: e' chi sta digitando, e la vecchia non
+		// la guardera' nessuno. Stesso testo non annulla: alcuni client mandano
+		// piu' ricerche uguali in parallelo, una per sezione.
+		const searcher = `${req.user!.id}|${str(req, 'c') ?? ''}`
+		const previous = latestSearch.get(searcher)
+		if (previous && previous.query !== query) previous.ctl.abort()
+		const ctl = previous?.query === query ? previous.ctl : new AbortController()
+		latestSearch.set(searcher, { query, ctl })
+		let result: catalog.SearchResult
+		try {
+			result = await catalog.search(
+				query,
+				{ artists: artistPage.end, albums: albumPage.end, tracks: songPage.end },
+				ctl.signal
+			)
+		} catch (err) {
+			if (!ctl.signal.aborted) throw err
+			send(req, res, { [key]: {} })
+			return
+		} finally {
+			if (latestSearch.get(searcher)?.ctl === ctl) latestSearch.delete(searcher)
+		}
 		// searchResult2/3 non hanno una categoria per le playlist: quelle di Deezer
 		// escono fra gli album, dove sono sfogliabili e riproducibili. Se la query
 		// e' un genere o un'atmosfera vanno davanti: e' quello che si cercava.

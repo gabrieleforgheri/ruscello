@@ -1,4 +1,5 @@
-import { getDb, getSetting } from './db.ts'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { getDb, getSetting, transaction } from './db.ts'
 import { byDeezerOrder, coverage, MIN_COVERAGE, norm, popularity, score, similar, textScore } from './rank.ts'
 
 /* ---------- id Subsonic <-> id Deezer ----------
@@ -92,8 +93,28 @@ async function gate<T>(fn: () => Promise<T>): Promise<T> {
 	}
 }
 
+/* Memoria breve delle risposte: chi scrive lettera per lettera, o apre il
+ * popup di Feishin e poi la pagina dei risultati, rifa' le stesse chiamate a
+ * pochi secondi di distanza. Dieci minuti bastano a coprirle senza servire
+ * dati vecchi. Si conserva il testo e si rilegge a ogni uso, cosi' nessuno
+ * puo' modificare per errore l'oggetto condiviso. */
+const MEMO_TTL = 10 * 60 * 1000
+const MEMO_MAX = 1000
+const memo = new Map<string, { at: number; text: string }>()
+
+/** Annullamento della ricerca in corso, visibile a ogni chiamata a Deezer
+ *  che la ricerca fa, senza passarlo a mano per tutta la catena. */
+const cancellation = new AsyncLocalStorage<AbortSignal>()
+
 async function dz<T>(path: string): Promise<T> {
+	const hit = memo.get(path)
+	if (hit && Date.now() - hit.at < MEMO_TTL) return JSON.parse(hit.text) as T
+	const signal = cancellation.getStore()
+	signal?.throwIfAborted()
 	return gate(async () => {
+		// una ricerca superata non consuma quota: se e' stata annullata mentre
+		// aspettava il suo turno, la chiamata non parte proprio
+		signal?.throwIfAborted()
 		// Deezer concede ~50 richieste ogni 5 secondi per IP e una ricerca ne fa
 		// una decina: chi scrive in fretta la raggiunge. Si riprova a distanza
 		// crescente prima di arrendersi.
@@ -101,12 +122,20 @@ async function dz<T>(path: string): Promise<T> {
 			// Deezer localizza i nomi dei generi sull'IP del chiamante: senza
 			// questa intestazione un server in Svezia risponde "Alternativmusik".
 			const res = await fetch(`${API}${path}`, {
-				headers: { 'User-Agent': 'ruscello', 'Accept-Language': getSetting('language') || 'it' }
+				headers: { 'User-Agent': 'ruscello', 'Accept-Language': getSetting('language') || 'it' },
+				signal
 			})
-			const body = (await res.json()) as { error?: { type: string; message: string } }
-			if (!body?.error) return body as T
+			const text = await res.text()
+			const body = JSON.parse(text) as { error?: { type: string; message: string } }
+			if (!body?.error) {
+				memo.delete(path) // reinserita in fondo: l'ordine della Map e' l'eta'
+				memo.set(path, { at: Date.now(), text })
+				if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value!)
+				return body as T
+			}
 			if (body.error.type === 'Exception' && /quota/i.test(body.error.message ?? '')) {
 				await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)))
+				signal?.throwIfAborted()
 				continue
 			}
 			throw new Error(`Deezer: ${body.error.type} ${body.error.message ?? ''}`)
@@ -266,8 +295,11 @@ function rememberSkeletons(track: CTrack) {
 		)
 }
 
+/** In una transazione sola: una playlist aperta porta 100 brani, e ognuno
+ *  scritto per conto suo e' un commit su disco. Cercando "fonk" erano un
+ *  secondo intero passato a scrivere. */
 export function rememberAll(entities: CEntity[]) {
-	for (const e of entities) remember(e)
+	if (entities.length) transaction(() => entities.forEach(remember))
 }
 
 export function cached<T extends CEntity>(id: string, allowStale = false): T | undefined {
@@ -301,6 +333,12 @@ async function playlistTracks(deezerId: string, limit: number): Promise<CTrack[]
 	})
 	rememberAll(tracks)
 	return tracks
+}
+
+/** Solo i metadati, follower compresi: 3 KB e ~90 ms, contro i 150-390 KB e
+ *  fino a 2,5 s della playlist intera con i suoi 100 brani. */
+async function playlistMeta(deezerId: string): Promise<CAlbum> {
+	return toDzPlaylist(await dz<Raw>(`/playlist/${deezerId}?limit=1`))
 }
 
 /** Una sola chiamata: da' i metadati della playlist (fan compresi, che la
@@ -414,6 +452,9 @@ const THEME_MIN_FANS = 5_000
 /** Quante playlist si aprono per conoscerne i follower. Sono chiamate in
  *  parallelo: costano una attesa, non sei. */
 const PLAYLIST_PROBES = 6
+
+/** Quanti artisti per ricerca si completano col numero di album. */
+const COMPLETE_ARTISTS = 8
 
 /** Le prime playlist restituite da Deezer valgono almeno questo sul testo. */
 const DEEZER_TRUSTED = 3
@@ -585,10 +626,27 @@ function collector<T extends { id: string }>(richness: (item: T) => number) {
 	}
 }
 
-/** Ricerca su tutto Deezer, riordinata con il nostro ranking. */
+const NEVER = new AbortController().signal
+
+/** Ricerca su tutto Deezer. Con `signal` la si puo' annullare: chi digita
+ *  lettera per lettera manda una ricerca ogni poche centinaia di millisecondi,
+ *  e senza annullare quelle superate esauriscono la quota di Deezer proprio
+ *  prima dell'ultima, l'unica che interessa (che aspettava ~5 s). */
 export async function search(
 	query: string,
-	limits: { artists?: number; albums?: number; tracks?: number; playlists?: number } = {}
+	limits: { artists?: number; albums?: number; tracks?: number; playlists?: number } = {},
+	signal: AbortSignal = NEVER
+): Promise<SearchResult> {
+	const result = await cancellation.run(signal, () => runSearch(query, limits))
+	// le chiamate annullate a meta' finiscono come sezioni vuote: il risultato
+	// di una ricerca superata non va restituito come se fosse completo
+	signal.throwIfAborted()
+	return result
+}
+
+async function runSearch(
+	query: string,
+	limits: { artists?: number; albums?: number; tracks?: number; playlists?: number }
 ): Promise<SearchResult> {
 	const q = query.trim()
 	if (!q) return { artists: [], albums: [], tracks: [], playlists: [], theme: false }
@@ -669,10 +727,14 @@ export async function search(
 			score(q, { title: artist.name, popularity: artist.popularity, popularityCeiling: ARTIST_POP_CEILING })
 		)
 	}
+	// Nei risultati dei brani l'artista arriva gia' con la foto: la si tiene,
+	// cosi' un artista dedotto non ha bisogno di una chiamata per averla.
+	const rawArtists = new Map(pools.tracks.filter((t) => t.artist?.id).map((t) => [artistId(t.artist.id), t.artist as Raw]))
 	topEvidence.forEach(({ item: track, s }, position) => {
 		if (!track.artistId) return
+		const raw = rawArtists.get(track.artistId)
 		artists.offer(
-			{ id: track.artistId, kind: 'artist', deezerId: track.artistId.slice(3), name: track.artist },
+			raw ? toArtist(raw) : { id: track.artistId, kind: 'artist', deezerId: track.artistId.slice(3), name: track.artist },
 			s * evidence(position) * SECOND_HAND
 		)
 	})
@@ -745,13 +807,23 @@ export async function search(
 		.map((raw, position) => ({ raw, position }))
 		.filter(({ raw, position }) => raw.nb_tracks > 0 && (position < DEEZER_TRUSTED || explains(String(raw.title ?? ''))))
 	const probes = want.playlists && nameStrength < STRONG_NAME ? PLAYLIST_PROBES : 0
+	// Gli artisti da mostrare si completano (foto, numero di album) mentre si
+	// aprono le playlist: sono attese indipendenti, in fila si sommavano.
+	const topArtists = dedupe(artists.ranked(), (c) => norm(c.item.name), (c) => c.relevance)
+		.sort((a, b) => b.relevance - a.relevance)
+		.slice(0, want.artists)
+		.map((c) => c.item)
+	// Solo i primi: sono quelli che i client mostrano in alto, e ogni chiamata
+	// in piu' avvicina la quota di Deezer (~50 ogni 5 s), che chi digita
+	// lettera per lettera raggiunge presto. Gli altri hanno gia' la foto.
+	const completedArtists = Promise.all(topArtists.map((a, i) => (i < COMPLETE_ARTISTS ? completeArtist(a) : a)))
 	const opened = await Promise.all(
 		openable.slice(0, probes).map(async ({ raw, position }) => {
-			const detail = await playlistDetail(String(raw.id)).catch(() => undefined)
-			if (!detail) return undefined
-			const text = Math.max(textScore(q, detail.album.name), deezerText(position))
-			const fans = detail.album.popularity ?? 0
-			return { item: detail.album, detail, text, fans, s: 0.7 * text + 0.3 * popularity(fans, PLAYLIST_POP_CEILING) }
+			const item = await playlistMeta(String(raw.id)).catch(() => undefined)
+			if (!item) return undefined
+			const text = Math.max(textScore(q, item.name), deezerText(position))
+			const fans = item.popularity ?? 0
+			return { item, opened: true, text, fans, s: 0.7 * text + 0.3 * popularity(fans, PLAYLIST_POP_CEILING) }
 		})
 	)
 	const scoredPlaylists = [
@@ -759,7 +831,7 @@ export async function search(
 		...openable.slice(probes).map(({ raw, position }, i) => {
 			const item = toDzPlaylist(raw)
 			const text = Math.max(textScore(q, item.name), deezerText(position))
-			return { item, detail: undefined, text, fans: 0, s: 0.7 * text + 0.3 * byDeezerOrder(probes + i) }
+			return { item, opened: false, text, fans: 0, s: 0.7 * text + 0.3 * byDeezerOrder(probes + i) }
 		})
 	].sort((a, b) => b.s - a.s)
 	const dzPlaylists = dedupe(scoredPlaylists, (c) => norm(c.item.name), (c) => c.s)
@@ -769,13 +841,15 @@ export async function search(
 
 	let topTracks = tracks.slice(0, want.tracks)
 	const best = scoredPlaylists
-		.filter((c) => c.detail && c.fans >= THEME_MIN_FANS && c.text >= 0.45)
+		.filter((c) => c.opened && c.fans >= THEME_MIN_FANS && c.text >= 0.45)
 		.map((c) => ({ c, s: strength(c.text, popularity(c.fans, PLAYLIST_POP_CEILING)) }))
 		.sort((a, b) => b.s - a.s)[0]
 	const theme = !!best && best.s > nameStrength
-	if (theme && best?.c.detail && want.tracks)
+	// i brani servono solo della playlist che ha vinto, e solo se la query e' un tema
+	const seed = theme && best && want.tracks ? await playlistTracks(best.c.item.deezerId, want.tracks).catch(() => []) : []
+	if (seed.length)
 		topTracks = dedupe(
-			[...best.c.detail.tracks, ...topTracks],
+			[...seed, ...topTracks],
 			(t) => `${norm(t.artist)}|${norm(t.title)}`,
 			(t) => t.popularity ?? 0
 		).slice(0, want.tracks)
@@ -786,10 +860,7 @@ export async function search(
 		tracks: topTracks,
 		playlists: dzPlaylists,
 		theme,
-		artists: dedupe(artists.ranked(), (c) => norm(c.item.name), (c) => c.relevance)
-			.sort((a, b) => b.relevance - a.relevance)
-			.slice(0, want.artists)
-			.map((c) => c.item),
+		artists: await completedArtists,
 		// Un singolo ("scuol4", un brano solo) che ha lo stesso titolo di un brano
 		// gia' fra i risultati e' un doppione, e il brano vale di piu': si
 		// riproduce subito, e dall'album ci si arriva comunque. Un album vero con
@@ -800,7 +871,6 @@ export async function search(
 			.slice(0, want.albums)
 			.map((c) => c.item)
 	}
-	result.artists = await Promise.all(result.artists.map(completeArtist))
 	rememberAll([...result.tracks, ...result.albums, ...result.artists, ...result.playlists])
 	return result
 }

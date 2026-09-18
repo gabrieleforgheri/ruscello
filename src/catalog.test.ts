@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initDb } from './db.ts'
-import { cached, dedupe, evidence, parseId, remember, toDzPlaylist, toTrack, type CArtist } from './catalog.ts'
+import { cached, dedupe, evidence, parseId, remember, search, toDzPlaylist, toTrack, type CArtist } from './catalog.ts'
 
 test('gli id Subsonic portano dentro l id Deezer', () => {
 	assert.deepEqual(parseId('tr-559711712'), { kind: 'track', deezerId: '559711712' })
@@ -77,4 +77,21 @@ test('un dato parziale non cancella quello completo gia\' in cache', () => {
 	const hit = cached<CArtist>('ar-412')!
 	assert.equal(hit.cover, 'https://x/q.jpg')
 	assert.equal(hit.albumCount, 83)
+})
+
+test('una ricerca superata non consuma quota: nessuna chiamata a Deezer', async () => {
+	const realFetch = globalThis.fetch
+	let calls = 0
+	globalThis.fetch = (async () => {
+		calls++
+		throw new Error('non doveva chiamare Deezer')
+	}) as typeof fetch
+	try {
+		const ctl = new AbortController()
+		ctl.abort()
+		await assert.rejects(search('una query mai cercata prima', {}, ctl.signal))
+		assert.equal(calls, 0)
+	} finally {
+		globalThis.fetch = realFetch
+	}
 })
