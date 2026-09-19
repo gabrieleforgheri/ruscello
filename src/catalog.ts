@@ -1,7 +1,18 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getDb, getSetting, transaction } from './db.ts'
 import { trackArtists } from './deezer.ts'
-import { baseTitle, byDeezerOrder, coverage, MIN_COVERAGE, norm, popularity, score, similar, textScore } from './rank.ts'
+import {
+	baseTitle,
+	byDeezerOrder,
+	coverage,
+	imitation,
+	MIN_COVERAGE,
+	norm,
+	popularity,
+	score,
+	similar,
+	textScore
+} from './rank.ts'
 
 /* ---------- id Subsonic <-> id Deezer ----------
  * Gli id Subsonic sono stringhe opache: ci mettiamo dentro il tipo e l'id
@@ -459,6 +470,19 @@ const STRONG_NAME = 0.72
  *  stanno fra le decine di migliaia e il milione. */
 const THEME_MIN_FANS = 5_000
 
+/** Deezer registra anche gli "artisti" che sono l'elenco di chi ha inciso un
+ *  pezzo ("Shiva, thasup", "MACHETE, Dani Faiv, J Balvin feat. thasup"). Non
+ *  sono artisti e riempivano mezza riga dei risultati. */
+const CREDIT_LIST = /,| feat\.? /i
+const CREDIT_LIST_PENALTY = 0.5
+
+/** Sotto questi follower un artista non e' qualcuno che si cerca, e' una voce
+ *  nell'indice: una scheda intitolata "Bohemian Rhapsody" (5.365 follower)
+ *  stava sopra i Queen. La curva logaritmica, da sola, in fondo e' generosa:
+ *  quei 5.365 valevano gia' meta' del massimo. */
+const ARTIST_MIN_FANS = 10_000
+const credibleFans = (fans = 0) => Math.max(0, fans - ARTIST_MIN_FANS)
+
 /** Quante playlist si aprono per conoscerne i follower. Sono chiamate in
  *  parallelo: costano una attesa, non sei. */
 const PLAYLIST_PROBES = 6
@@ -466,9 +490,14 @@ const PLAYLIST_PROBES = 6
 /** Quanti artisti per ricerca si completano col numero di album. */
 const COMPLETE_ARTISTS = 8
 
-/** Le prime playlist restituite da Deezer valgono almeno questo sul testo. */
+/** Le prime playlist restituite da Deezer valgono almeno questo sul testo: il
+ *  suo indice conosce sinonimi e traduzioni che il nostro confronto di parole
+ *  non vede ("80s Hits" per "anni 80"). Meno di un aggancio lessicale vero,
+ *  pero': quando non trova niente Deezer risponde con le playlist piu'
+ *  seguite e basta, e cercando "tran tran" una "Chill relax" da mezzo milione
+ *  di follower si prendeva la ricerca. */
 const DEEZER_TRUSTED = 3
-const DEEZER_TRUSTED_TEXT = 0.6
+const DEEZER_TRUSTED_TEXT = 0.5
 
 /* ---------- recupero dei candidati ----------
  * Riordinare non basta: se la risposta giusta non e' fra i candidati, nessun
@@ -626,6 +655,94 @@ async function artistProbe(artist: Raw): Promise<Pools> {
 	return { ...EMPTY_POOLS, tracks: res.data ?? [] }
 }
 
+/* ---------- credibilita' di chi firma l'incisione ----------
+ * Il `rank` di Deezer misura la singola incisione, non chi la firma, e l'indice
+ * e' pieno di riedizioni sconosciute che sull'originale la spuntano: "Imagine"
+ * di Carbonne (142.000 fan) ha rank 938.012 contro gli 892.730 di John Lennon
+ * (2,6 milioni), e cercando "nuvole bianche" il primo era un pianista con 984
+ * fan davanti a Einaudi. I follower dell'artista non sostituiscono il rank
+ * (per "imagine" Ariana Grande ha 13 milioni di fan e non e' la risposta): lo
+ * moderano. */
+
+/** Fra quanti brani si guarda chi sono gli autori da verificare. */
+const FANS_DEPTH = 12
+
+/** Quanti se ne chiedono a Deezer, quando non li sappiamo gia'. In parallelo:
+ *  costano un'attesa, non otto. */
+const FANS_CALLS = 8
+
+/** Chi non e' stato verificato (i follower si chiedono solo per i primi) vale
+ *  come un artista di medio seguito: con 1 non essere verificati sarebbe un
+ *  vantaggio, e bastava stare sotto ai primi dodici per battere chi era stato
+ *  guardato davvero. E anche chi ha pochissimi follower conserva un fondo, se
+ *  no il `rank` non conterebbe piu' niente. */
+const UNKNOWN_FANS = 0.75
+const FANS_FLOOR = 0.2
+
+async function artistFans(deezerIds: string[], pools: Pools): Promise<Map<string, number>> {
+	const fans = new Map<string, number>()
+	// la ricerca per artista li porta gia': quelli sono gratis
+	for (const a of pools.artists) if (typeof a.nb_fan === 'number') fans.set(String(a.id), a.nb_fan)
+	const missing = deezerIds.filter((id) => {
+		if (fans.has(id)) return false
+		// anche scaduta: il seguito di un artista non cambia in una settimana, e
+		// una chiamata in meno vale piu' di un dato fresco
+		const hit = cached<CArtist>(artistId(id), true)
+		if (hit?.popularity === undefined) return true
+		fans.set(id, hit.popularity)
+		return false
+	})
+	await Promise.all(
+		missing.slice(0, FANS_CALLS).map(async (id) => {
+			const raw = await dz<Raw>(`/artist/${id}`).catch(() => undefined)
+			if (!raw) return
+			const artist = toArtist(raw)
+			remember(artist)
+			fans.set(id, artist.popularity ?? 0)
+		})
+	)
+	return fans
+}
+
+/** Quanto credere al `rank` di questa incisione: chi la firma ha un seguito
+ *  vero? ed e' un'incisione o l'imitazione di un'altra? */
+function credibility(q: string, track: CTrack, fans: Map<string, number>): number {
+	const known = fans.get(track.artistId.slice(3))
+	const real = known === undefined ? UNKNOWN_FANS : FANS_FLOOR + (1 - FANS_FLOOR) * popularity(known, ARTIST_POP_CEILING)
+	return real * (imitation(track.title) && !imitation(q) ? 0.5 : 1)
+}
+
+/* ---------- una frase di testo ----------
+ * Deezer non indicizza i testi. Cercando "is this the real life is this just
+ * fantasy" non restituisce niente, e "hello darkness my old friend" da' cinque
+ * cover intitolate proprio cosi' invece di "The Sound of Silence". Il catalogo
+ * di Apple i testi li indicizza, e si interroga senza chiave: quando la query
+ * e' una frase e da Deezer non e' uscito niente di credibile, gli si chiede di
+ * che canzone si tratta e quella canzone la si cerca su Deezer, dove sta la
+ * musica. E' un ripiego: non parte mai se la ricerca normale ha risposto. */
+
+/** Sotto questo punteggio il primo risultato non e' una risposta: e' un
+ *  omonimo o una cover che si chiama come la frase cercata. */
+const LYRIC_WEAK = 0.8
+
+/** Sotto queste parole e' un titolo o un nome, non una frase. */
+const LYRIC_WORDS = 5
+
+/** E' un ripiego e sta in mezzo a una ricerca: se tarda, si risponde senza. */
+const LYRIC_TIMEOUT = 2500
+
+async function lyricProbe(q: string): Promise<string | undefined> {
+	const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=1`
+	const cancelled = cancellation.getStore()
+	const signal = AbortSignal.any([AbortSignal.timeout(LYRIC_TIMEOUT), ...(cancelled ? [cancelled] : [])])
+	const res = await fetch(url, { signal })
+		.then((r) => r.json() as Promise<{ results?: { trackName?: string; artistName?: string }[] }>)
+		.catch(() => undefined)
+	const hit = res?.results?.[0]
+	if (!hit?.trackName || !hit.artistName) return undefined
+	return `${hit.artistName} ${hit.trackName}`
+}
+
 /* ---------- ancora: un artista vero dentro la query ----------
  * Deezer cerca in OR: quando non trova brani con tutte le parole restituisce
  * quelli che ne hanno una, e non sempre la parola giusta. "cuola thasup" (una
@@ -676,10 +793,12 @@ const EVIDENCE_FLOOR = 0.65
 
 /** Un artista o un album che arriva da una traccia e' un indizio di seconda
  *  mano: la query nominava la canzone, non lui. Deve poter vincere ("bohemian
- *  rhapsody" -> Queen), ma a parita' quasi perfetta cede a chi e' nominato
- *  direttamente: "the wekend" dava Michael Gray (autore di "The Weekend",
- *  0,888) sopra The Weeknd (0,872, 14 milioni di fan). */
-const SECOND_HAND = 0.95
+ *  rhapsody" -> Queen, e il suo album, che nessuno ha cercato per nome), ma
+ *  cede a chi e' nominato direttamente: "the wekend" dava Michael Gray (autore
+ *  di "The Weekend") sopra The Weeknd, e "santana" apriva con "Taxi 5" di
+ *  Alonzo, che contiene una canzone intitolata "Santana", davanti a
+ *  "Supernatural". */
+const SECOND_HAND = 0.85
 const EVIDENCE_DEPTH = 20
 export const evidence = (position: number) =>
 	1 - (1 - EVIDENCE_FLOOR) * Math.min(1, position / EVIDENCE_DEPTH)
@@ -689,6 +808,32 @@ export const evidence = (position: number) =>
  *  "Pensare Male (Live @ San Siro 2025)" di ELODIE ne resta una, la piu'
  *  ascoltata. */
 export const songKey = (t: { artist: string; title: string }) => `${norm(t.artist)}|${baseTitle(t.title)}`
+
+/** Fra le edizioni della stessa canzone vince quella senza etichetta, e solo a
+ *  pari titolo la piu' ascoltata: cercando "nuvole bianche" la piu' ascoltata
+ *  di Einaudi e' "Nuvole Bianche (Reimagined by Mercan Dede)", che non e'
+ *  quella che si sta cercando. Se l'etichetta ce l'hanno tutte ("Hey Jude
+ *  (Remastered 2015)") vince di nuovo la piu' ascoltata. */
+const edition = (t: CTrack) => (t.popularity ?? 0) + (baseTitle(t.title) === norm(t.title) ? 1e6 : 0)
+
+/** ...e si tiene la popolarita' migliore del gruppo: e' una canzone sola, e
+ *  ogni edizione ne misura una fetta. Senza, scegliere l'edizione dal titolo
+ *  nudo faceva sparire Einaudi: la sua "Nuvole Bianche" ha rank 255.132, quella
+ *  reinterpretata 405.130, e col rank piu' basso perdeva contro le cover. */
+export function collapseEditions(tracks: CTrack[]): CTrack[] {
+	const best = new Map<string, CTrack>()
+	for (const track of tracks) {
+		const key = songKey(track)
+		const prev = best.get(key)
+		if (!prev) {
+			best.set(key, track)
+			continue
+		}
+		const keep = edition(track) > edition(prev) ? track : prev
+		best.set(key, { ...keep, popularity: Math.max(track.popularity ?? 0, prev.popularity ?? 0) })
+	}
+	return [...best.values()]
+}
 
 /** Tiene un solo elemento per chiave, quello col punteggio piu' alto. */
 export function dedupe<T>(items: T[], key: (item: T) => string, weight: (item: T) => number): T[] {
@@ -743,7 +888,10 @@ export async function search(
 
 async function runSearch(
 	query: string,
-	limits: { artists?: number; albums?: number; tracks?: number; playlists?: number }
+	limits: { artists?: number; albums?: number; tracks?: number; playlists?: number },
+	/** La sonda sui testi rientra qui con la canzone che ha riconosciuto: da li'
+	 *  non si riparte, se no si rimbalza fra i due cataloghi. */
+	allowLyric = true
 ): Promise<SearchResult> {
 	const q = query.trim()
 	if (!q) return { artists: [], albums: [], tracks: [], playlists: [], theme: false }
@@ -798,26 +946,32 @@ async function runSearch(
 		bar > 0 && coverage(q, target) >= bar && (!anchorWord || coverage(anchorWord, target) === 1)
 
 	// --- tracce: la stessa canzone torna su piu' pubblicazioni, ne resta una ---
-	const scoredTracks = dedupe(
-		pools.tracks.filter((t) => explains(trackText(t))).map((t) => toTrack(t)),
-		songKey,
-		(t) => t.popularity ?? 0
+	const candidates = collapseEditions(pools.tracks.filter((t) => explains(trackText(t))).map((t) => toTrack(t)))
+	const rate = (item: CTrack, fans: Map<string, number>) => ({
+		item,
+		s: score(q, {
+			// il punteggio guarda la canzone, non l'edizione: "Let It Be
+			// (Remastered 2009)" e' la versione piu' ascoltata dei Beatles, e
+			// con l'etichetta nel confronto perdeva contro una cover
+			// intitolata "Let It Be" e basta
+			title: baseTitle(item.title),
+			artist: item.artist,
+			popularity: item.popularity,
+			popularityCeiling: TRACK_POP_CEILING,
+			popularityCurve: 'linear',
+			credibility: credibility(q, item, fans)
+		})
+	})
+	// Due passate: la prima, senza follower, serve solo a scegliere di quali
+	// autori chiederli (sono chiamate, e non se ne fanno ottanta).
+	const byOrder = (a: { s: number }, b: { s: number }) => b.s - a.s
+	const NO_FANS = new Map<string, number>()
+	const shortlist = candidates.map((item) => rate(item, NO_FANS)).sort(byOrder)
+	const fans = await artistFans(
+		[...new Set(shortlist.slice(0, FANS_DEPTH).map((x) => x.item.artistId.slice(3)).filter(Boolean))],
+		pools
 	)
-		.map((item) => ({
-			item,
-			s: score(q, {
-				// il punteggio guarda la canzone, non l'edizione: "Let It Be
-				// (Remastered 2009)" e' la versione piu' ascoltata dei Beatles, e
-				// con l'etichetta nel confronto perdeva contro una cover
-				// intitolata "Let It Be" e basta
-				title: baseTitle(item.title),
-				artist: item.artist,
-				popularity: item.popularity,
-				popularityCeiling: TRACK_POP_CEILING,
-				popularityCurve: 'linear'
-			})
-		}))
-		.sort((a, b) => b.s - a.s)
+	const scoredTracks = shortlist.map((x) => rate(x.item, fans)).sort(byOrder)
 	const tracks = scoredTracks.map((x) => x.item)
 	const topEvidence = scoredTracks.slice(0, EVIDENCE_DEPTH)
 
@@ -830,7 +984,12 @@ async function runSearch(
 		if (!explains(artist.name)) continue
 		artists.offer(
 			artist,
-			score(q, { title: artist.name, popularity: artist.popularity, popularityCeiling: ARTIST_POP_CEILING })
+			score(q, {
+				title: artist.name,
+				popularity: credibleFans(artist.popularity),
+				popularityCeiling: ARTIST_POP_CEILING
+			}) *
+				(CREDIT_LIST.test(artist.name) ? CREDIT_LIST_PENALTY : 1)
 		)
 	}
 	// Nei risultati dei brani l'artista arriva gia' con la foto: la si tiene,
@@ -852,7 +1011,14 @@ async function runSearch(
 		if (!explains(albumText(raw))) return
 		// /search/album non restituisce nessun campo di popolarita\u0027: qui conta
 		// solo il testo, ed e\u0027 il motivo per cui da solo fa vincere le cover.
-		const text = Math.max(textScore(q, album.name), textScore(q, `${album.artist} ${album.name}`))
+		// Il nome dell'artista da solo vale quanto vale per un brano: cercando
+		// "santana" i suoi dischi devono battere "Taxi 5", che era primo perche'
+		// contiene una canzone intitolata "Santana".
+		const text = Math.max(
+			textScore(q, album.name),
+			textScore(q, `${album.artist} ${album.name}`),
+			textScore(q, album.artist) * 0.85
+		)
 		albums.offer(album, 0.7 * text + 0.3 * byDeezerOrder(position))
 	})
 	topEvidence.forEach(({ item: track, s }, position) => {
@@ -951,14 +1117,21 @@ async function runSearch(
 		.map((c) => ({ c, s: strength(c.text, popularity(c.fans, PLAYLIST_POP_CEILING)) }))
 		.sort((a, b) => b.s - a.s)[0]
 	const theme = !!best && best.s > nameStrength
+	if (process.env.DBG) console.error('DBG', q, 'nameStrength', nameStrength.toFixed(3), 'best', best?.s.toFixed(3), best?.c.item.name, 'text', best?.c.text.toFixed(3), 'fans', best?.c.fans)
 	// i brani servono solo della playlist che ha vinto, e solo se la query e' un tema
 	const seed = theme && best && want.tracks ? await playlistTracks(best.c.item.deezerId, want.tracks).catch(() => []) : []
 	if (seed.length)
-		topTracks = dedupe(
-			[...seed, ...topTracks],
-			songKey,
-			(t) => t.popularity ?? 0
-		).slice(0, want.tracks)
+		topTracks = collapseEditions([...seed, ...topTracks]).slice(0, want.tracks)
+
+	// Niente di credibile e una query lunga: puo' essere un verso. Si chiede di
+	// che canzone e' e la si cerca qui, con tutto il resto del ranking.
+	if (allowLyric && want.tracks && (scoredTracks[0]?.s ?? 0) < LYRIC_WEAK && norm(q).split(' ').length >= LYRIC_WORDS) {
+		const song = await lyricProbe(q)
+		const found = song
+			? await runSearch(song, { tracks: 3, artists: 0, albums: 0, playlists: 0 }, false).catch(() => undefined)
+			: undefined
+		if (found?.tracks.length) topTracks = collapseEditions([...found.tracks, ...topTracks]).slice(0, want.tracks)
+	}
 
 	const songKeys = new Set(topTracks.map(songKey))
 	// Edizioni diverse dello stesso album (remaster, deluxe, ristampe) collassano.

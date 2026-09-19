@@ -43,16 +43,15 @@ const CASES: [string, Kind, string, number, false?][] = [
 	['tedua', 'artist', 'Tedua', 0],
 	['lazza', 'artist', 'Lazza', 0],
 	// brani, anche storpiati
-	['bohemian rhapsody', 'track', 'Bohemian Rhapsody', 0],
-	['boemian rapsody', 'track', 'Bohemian Rhapsody', 0],
-	['smells like teen spirit', 'track', 'Smells Like Teen Spirit', 0],
-	['smels like tin spirit', 'track', 'Smells Like Teen Spirit', 0],
-	['blinding lights', 'track', 'Blinding Lights', 0],
-	['shape of you', 'track', 'Shape of You', 0],
-	['nuvole bianche', 'track', 'Nuvole Bianche', 0],
-	['hey jude', 'track', 'Hey Jude', 0],
-	['despacito', 'track', 'Despacito', 0],
-	['tran tran', 'track', 'Tran Tran', 0],
+	['bohemian rhapsody', 'track', 'Bohemian Rhapsody \u2014 Queen', 0],
+	['boemian rapsody', 'track', 'Bohemian Rhapsody \u2014 Queen', 0],
+	['smells like teen spirit', 'track', 'Smells Like Teen Spirit \u2014 Nirvana', 0],
+	['smels like tin spirit', 'track', 'Smells Like Teen Spirit \u2014 Nirvana', 0],
+	['blinding lights', 'track', 'Blinding Lights \u2014 The Weeknd', 0],
+	['shape of you', 'track', 'Shape of You \u2014 Ed Sheeran', 0],
+	['hey jude', 'track', 'Hey Jude \u2014 The Beatles', 0],
+	['despacito', 'track', 'Despacito \u2014 Luis Fonsi', 0],
+	['tran tran', 'track', 'Tran Tran \u2014 Sfera Ebbasta', 0],
 	['bella ciao', 'track', 'Bella Ciao', 0],
 	// artista + titolo
 	['queen bohemian rhapsody', 'track', 'Bohemian Rhapsody', 0],
@@ -85,8 +84,27 @@ const CASES: [string, Kind, string, number, false?][] = [
 	['the kolors pensare male', 'track', 'Pensare Male \u2014 The Kolors', 0],
 	['kanye west stronger', 'track', 'Stronger \u2014 Kanye West', 0],
 	['elodie tribale', 'track', 'Tribale \u2014 ELODIE', 0],
+	// il `rank` di Deezer misura l'incisione, non chi la firma: senza i follower
+	// dell'artista vincevano un omonimo recente, una cover o un pianista ignoto
+	['imagine', 'track', 'Imagine \u2014 John Lennon', 0],
+	['yesterday', 'track', 'Yesterday \u2014 The Beatles', 0],
+	['nuvole bianche', 'track', 'Nuvole Bianche \u2014 Ludovico Einaudi', 0],
+	['sinceramente', 'track', 'Sinceramente \u2014 Annalisa', 0],
+	['let it be', 'track', 'Let It Be \u2014 The Beatles', 0],
+	['hotel california', 'track', 'Hotel California \u2014 Eagles', 0],
+	['tuta gold', 'track', 'TUTA GOLD \u2014 Mahmood', 0],
+	// una parola in piu' nel titolo conta: "Mille fois" non e' "MILLE"
+	['mille', 'track', 'MILLE \u2014 Fedez', 0],
+	// un verso invece del titolo: Deezer non indicizza i testi
+	['hello darkness my old friend', 'track', 'Silence \u2014 Simon & Garfunkel', 0],
+	['is this the real life is this just fantasy', 'track', 'Bohemian Rhapsody \u2014 Queen', 0],
+	['cause baby you are a firework', 'track', 'Firework \u2014 Katy Perry', 0],
+	// l'autore del brano cercato, non una scheda vuota intitolata come il brano
+	['bohemian rhapsody', 'artist', 'Queen', 0],
 	// album
 	['discovery daft punk', 'album', 'Discovery', 0],
+	// l'artista cercato, non il disco che contiene una canzone intitolata cosi'
+	['santana', 'album', 'Supernatural', 0],
 	['dark side of the moon', 'album', 'The Dark Side of the Moon', 0],
 	['ok computer', 'album', 'OK Computer', 0],
 	['rumours fleetwood mac', 'album', 'Rumours', 0],
@@ -129,7 +147,10 @@ for (const [q, kind, want, maxPos, checkTheme] of CASES) {
 		kind === 'track' ? r.tracks : kind === 'artist' ? r.artists : kind === 'album' ? r.albums : r.playlists
 	// col nome dell'artista: una cover intitolata come l'originale non conta
 	const label = (x: (typeof list)[number]) => `${x.title ?? x.name ?? ''}${x.artist ? ` \u2014 ${x.artist}` : ''}`
-	const pos = list.findIndex((x) => fold(label(x)).includes(fold(want)))
+	// "Titolo \u2014 Artista": le due parti si cercano separatamente, cosi'
+	// un'etichetta di versione ("(Remastered 2010)") non fa fallire il caso
+	const wanted = want.split('\u2014').map((part) => fold(part.trim()))
+	const pos = list.findIndex((x) => wanted.every((part) => fold(label(x)).includes(part)))
 	const ok = pos >= 0 && pos <= maxPos && (checkTheme === false || r.theme === (kind === 'playlist'))
 	if (!ok) failed++
 	const top = list[0] ? label(list[0]) : '(vuoto)'

@@ -21,6 +21,14 @@ function tokens(s: string): string[] {
  *  confrontare due stringhe: non e' mai una chiave e non si mostra mai. */
 export function fold(s: string): string {
 	return norm(s)
+		// leet: "scuol4", "s!r!", "blun7" sono scritti cosi' apposta, e chi cerca
+		// scrive le lettere. La punteggiatura l'ha gia' tolta `norm`.
+		.replace(/4/g, 'a')
+		.replace(/0/g, 'o')
+		.replace(/1/g, 'i')
+		.replace(/3/g, 'e')
+		.replace(/5/g, 's')
+		.replace(/7/g, 't')
 		.replace(/ph/g, 'f')
 		.replace(/ck|q/g, 'k')
 		.replace(/z/g, 's')
@@ -77,6 +85,10 @@ export function similar(a: string, b: string): number {
 	return Math.max(ratio(a, b), ratio(fa, fb) * 0.95)
 }
 
+/** Quanto resta a un target fatto tutto di parole che la query non dice: e' un
+ *  freno, non un veto, perche' un titolo lungo puo' essere la risposta giusta. */
+const EXTRA_WORDS_FLOOR = 0.7
+
 /** 0..1: quanto `target` risponde a `query`. */
 export function textScore(query: string, target: string): number {
 	const q = norm(query)
@@ -91,27 +103,35 @@ export function textScore(query: string, target: string): number {
 	const sq = fold(q).replace(/ /g, '')
 	const st = fold(t).replace(/ /g, '')
 	if (sq && sq === st) return 0.95
-	let best = t.startsWith(q)
-		? 0.9 - Math.min(0.2, (t.length - q.length) / (t.length * 5))
-		: t.includes(q)
-			? 0.75
-			: 0
+	// Il target e' la query piu' una coda: quanto conta la coda. "Mille" dentro
+	// "Mille fois" e' meta' del titolo, "dark side of the moon" dentro "The Dark
+	// Side of the Moon" e' quasi tutto. Prima la penale era quasi la stessa nei
+	// due casi, e "Mille fois" di M. Pokora batteva "MILLE" di Fedez. Vale solo
+	// per la coda in fondo: la query in mezzo a un nome lungo e' un'altra cosa
+	// (una playlist "Rap Francais 90-2000 (NTM, IAM, 113, Fonky Family)" parla
+	// davvero di fonky), e li' basta il punteggio piu' basso di partenza.
+	const tail = (part: number, whole: number) => EXTRA_WORDS_FLOOR + (1 - EXTRA_WORDS_FLOOR) * (part / whole)
+	let best = t.startsWith(q) ? 0.9 * tail(q.length, t.length) : t.includes(q) ? 0.75 : 0
 	// sotto le 4 lettere un frammento e' dentro qualunque cosa ("zzz" si riduce
 	// a "s", e "potato salad" contiene una s)
 	if (sq.length >= 4 && st) {
-		if (st.startsWith(sq)) best = Math.max(best, 0.88 - Math.min(0.2, (st.length - sq.length) / (st.length * 5)))
+		if (st.startsWith(sq)) best = Math.max(best, 0.88 * tail(sq.length, st.length))
 		else if (st.includes(sq)) best = Math.max(best, 0.73)
 	}
 	const qt = tokens(q)
 	const tt = tokens(t)
 	if (qt.length && tt.length) {
-		// ogni parola della query si cerca la parola piu' somigliante nel target,
-		// penalizzata se il target dice molte piu' cose della query
+		// ogni parola della query si cerca la parola piu' somigliante nel target
 		const coverage = qt.reduce((sum, w) => sum + Math.max(0, ...tt.map((x) => similar(w, x))), 0) / qt.length
+		// e le parole del target che la query non dice tolgono qualcosa, in
+		// proporzione: una su sei ("The Dark Side of the Moon" per "dark side of
+		// the moon") non cambia niente, una su due si'. Prima era una penale
+		// fissa e minima, e "Mille fois" valeva quasi quanto "MILLE".
+		const precision = tt.filter((x) => qt.some((w) => similar(w, x) > 0)).length / tt.length
 		// 0,9 e non 0,7: una parola sola sbagliata di una lettera ("radiohed" per
 		// "Radiohead") e' quasi un'uguaglianza, e con il tetto basso perdeva
 		// contro un brano-esca intitolato esattamente come il refuso.
-		best = Math.max(best, 0.9 * coverage * (1 - Math.min(0.3, Math.max(0, tt.length - qt.length) / 20)))
+		best = Math.max(best, 0.9 * coverage * (EXTRA_WORDS_FLOOR + (1 - EXTRA_WORDS_FLOOR) * precision))
 	}
 	return best
 }
@@ -123,6 +143,18 @@ export function textScore(query: string, target: string): number {
  *  dal vivo si presentava come l'originale. */
 export function baseTitle(title: string): string {
 	return norm(title.replace(/[([].*$/, '')) || norm(title)
+}
+
+/** Un'incisione che si presenta come un'altra: karaoke, basi, tributi, versioni
+ *  "nello stile di". L'indice di Deezer ne e' pieno e portano il titolo esatto
+ *  dell'originale, quindi sul testo pareggiano sempre; il `rank` non le
+ *  distingue (un karaoke di un tormentone e' molto ascoltato). Contano meno,
+ *  a meno che non sia proprio quello che si cerca. */
+const IMITATION =
+	/\b(karaoke|origin(?:al|ally) performed|in the style of|made (?:famous|popular) by|tribute|backing track|instrumental|cover version|8[ -]?bit)\b/
+
+export function imitation(text: string): boolean {
+	return IMITATION.test(text.toLowerCase())
 }
 
 /** Quota di parole della query che un risultato deve ritrovare per contare. */
@@ -183,6 +215,10 @@ export type Scorable = {
 	popularity?: number
 	popularityCeiling?: number
 	popularityCurve?: 'log' | 'linear'
+	/** 0..1: quanto la popolarita' dichiarata e' credibile. Serve per i brani,
+	 *  dove il `rank` misura l'incisione e non chi la firma: una cover ignota
+	 *  puo' avere rank piu' alto dell'originale. Assente = 1, nessun dubbio. */
+	credibility?: number
 	exactBonus?: number
 }
 
@@ -194,7 +230,7 @@ export function score(query: string, item: Scorable): number {
 	const combined = item.artist ? textScore(query, `${item.artist} ${item.title}`) : 0
 	const artist = item.artist ? textScore(query, item.artist) : 0
 	const text = Math.max(title, combined, artist * 0.85)
-	const pop = popularity(item.popularity, item.popularityCeiling, item.popularityCurve)
+	const pop = popularity(item.popularity, item.popularityCeiling, item.popularityCurve) * (item.credibility ?? 1)
 	return 0.7 * text + 0.3 * pop + (item.exactBonus ?? 0)
 }
 

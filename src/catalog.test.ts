@@ -4,7 +4,20 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initDb } from './db.ts'
-import { cached, dedupe, evidence, parseId, remember, search, songKey, toDzPlaylist, toTrack, type CArtist } from './catalog.ts'
+import {
+	cached,
+	collapseEditions,
+	dedupe,
+	evidence,
+	parseId,
+	remember,
+	search,
+	songKey,
+	toDzPlaylist,
+	toTrack,
+	type CArtist,
+	type CTrack
+} from './catalog.ts'
 
 test('gli id Subsonic portano dentro l id Deezer', () => {
 	assert.deepEqual(parseId('tr-559711712'), { kind: 'track', deezerId: '559711712' })
@@ -109,4 +122,18 @@ test('il titolo mostrato dice qual e la versione, ma la canzone resta una', () =
 	assert.equal(live.title, 'Pensare Male (An Intimate Performance)')
 	assert.equal(songKey(live), songKey({ artist: 'ELODIE', title: 'Pensare Male' }))
 	assert.notEqual(songKey(live), songKey({ artist: 'The Kolors', title: 'Pensare Male' }))
+})
+
+test('le edizioni della stessa canzone collassano su quella nuda, con la popolarita migliore', () => {
+	const einaudi = (title: string, popularity: number): CTrack =>
+		toTrack({ id: popularity, title, rank: popularity, artist: { id: 1, name: 'Ludovico Einaudi' }, album: { id: 2, title: 'Le Onde' } })
+	const out = collapseEditions([
+		einaudi('Nuvole Bianche (Reimagined by Mercan Dede)', 405130),
+		einaudi('Nuvole Bianche', 255132),
+		einaudi('Nuvole Bianche (Live at the Royal Albert Hall)', 389487)
+	])
+	assert.equal(out.length, 1)
+	assert.equal(out[0]!.title, 'Nuvole Bianche')
+	// la canzone e' una: la fetta piu' ascoltata la misura meglio di quella nuda
+	assert.equal(out[0]!.popularity, 405130)
 })

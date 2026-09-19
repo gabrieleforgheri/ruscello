@@ -17,16 +17,24 @@ client Subsonic ──/rest/*──> Ruscello ──api.deezer.com──> metada
 - **Ricerca**: `search2`/`search3` interrogano Deezer in diretta. I risultati
   vengono riordinati con un ranking che mescola corrispondenza testuale e
   popolarità, così una query tipo `tyler potato salad` trova la traccia giusta
-  anche se non è la più ascoltata.
+  anche se non è la più ascoltata. La popolarità che Deezer dichiara (`rank`)
+  misura la singola incisione e non chi la firma, quindi pesa anche il seguito
+  dell'artista: se no, per `imagine` vinceva un omonimo del 2024 su John
+  Lennon. Se la query è una frase e Deezer non risponde niente di credibile,
+  può essere un verso: quale canzone sia lo dice il catalogo Apple (che i testi
+  li indicizza), e la canzone si cerca poi su Deezer. Il banco di prova sta in
+  `scripts/bench-search.ts` (`npm run bench:search`, va in rete).
 - **Id**: un id Subsonic contiene l'id Deezer (`tr-559711712`, `al-…`, `ar-…`).
   Ogni risultato di ricerca è quindi riproducibile subito, senza importarlo.
 - **Libreria**: non essendoci file, la libreria è quello che l'utente tocca.
   Preferiti, brani in playlist e ascolti fanno comparire i relativi album e
   artisti in `getArtists`, `getIndexes` e `getAlbumList2`. Finché è vuota, le
   liste ricadono sulle chart Deezer per non aprire su una schermata vuota.
-- **Testi**: i testi sincronizzati arrivano dai metadati Deezer ed escono sia
-  come `getLyrics` (testo piatto) sia come `getLyricsBySongId` (OpenSubsonic,
-  con i tempi riga per riga).
+- **Testi**: i testi sincronizzati arrivano dai metadati Deezer, e quando
+  Deezer non ha i tempi si chiedono a [LRCLIB](https://lrclib.net) (archivio
+  pubblico di file `.lrc`, senza chiave), scegliendo l'incisione che dura come
+  la nostra. Escono sia come `getLyrics` (testo piatto) sia come
+  `getLyricsBySongId` (OpenSubsonic, con i tempi riga per riga).
 
 ## Cosa finisce sul disco
 
