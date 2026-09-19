@@ -93,7 +93,7 @@
 
 	<section>
 		<h2>Utenti</h2>
-		<table><thead><tr><th>Utente</th><th>Ruolo</th><th></th></tr></thead><tbody id="users"></tbody></table>
+		<table><thead><tr><th>Utente</th><th>Identita&#768; SSO</th><th>Ruolo</th><th></th></tr></thead><tbody id="users"></tbody></table>
 		<form class="row" id="user-form">
 			<input name="username" placeholder="Nome utente" required>
 			<input name="password" placeholder="Password" required>
@@ -163,8 +163,10 @@ function render(state) {
 	$('#users').innerHTML = state.users.map((u) => `
 		<tr>
 			<td>${escapeHtml(u.username)}</td>
+			<td class="muted">${u.email ? escapeHtml(u.email) : 'non collegato'} &middot; ${u.app_passwords} credenziali</td>
 			<td class="muted">${u.is_admin ? 'amministratore' : 'utente'}</td>
 			<td style="text-align:right;white-space:nowrap">
+				<button class="ghost" data-email="${u.id}">Identita&#768;</button>
 				<button class="ghost" data-pw="${u.id}">Cambia password</button>
 				<button class="ghost" data-del-user="${u.id}">Elimina</button>
 			</td>
@@ -236,6 +238,10 @@ document.addEventListener('click', async (event) => {
 			await api(`/accounts/${el.dataset.delAccount}`, { method: 'DELETE' })
 		if (el.dataset.delUser && confirm('Eliminare questo utente?'))
 			await api(`/users/${el.dataset.delUser}`, { method: 'DELETE' })
+		if (el.dataset.email) {
+			const email = prompt('Email dell\'identita\u0300 SSO (vuoto = scollega)')
+			if (email !== null) await api(`/users/${el.dataset.email}/email`, { method: 'PUT', body: { email } })
+		}
 		if (el.dataset.pw) {
 			const password = prompt('Nuova password')
 			if (password) await api(`/users/${el.dataset.pw}/password`, { method: 'PUT', body: { password } })

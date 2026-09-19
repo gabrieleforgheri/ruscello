@@ -10,8 +10,10 @@ import {
 	listUsers,
 	setAccountEnabled,
 	setSetting,
+	setUserEmail,
 	setUserPassword,
 	userPassword,
+	listAppPasswords,
 	DEFAULT_SETTINGS
 } from './db.ts'
 import { checkArl, poolStatus, reloadPool } from './deezer.ts'
@@ -48,7 +50,16 @@ export function adminRouter(): Router {
 			settings: allSettings(),
 			defaults: DEFAULT_SETTINGS,
 			accounts: poolStatus(listAccounts()),
-			users: listUsers().map((u) => ({ id: u.id, username: u.username, is_admin: u.is_admin })),
+			users: listUsers().map((u) => ({
+				id: u.id,
+				username: u.username,
+				is_admin: u.is_admin,
+				// L'email e' il collegamento con l'identita' SSO, e il numero
+				// di credenziali dice se quell'utente si e' gia' spostato sui
+				// dispositivi o va ancora ri-appaiato.
+				email: u.email ?? null,
+				app_passwords: listAppPasswords(u.id).length
+			})),
 			cache: cache.stats()
 		})
 	})
@@ -122,6 +133,17 @@ export function adminRouter(): Router {
 			const { password } = req.body as { password?: string }
 			if (!password) throw new Error('Password mancante')
 			setUserPassword(Number(req.params.id), password)
+			res.json({ ok: true })
+		})
+	)
+
+	// Il ponte con l'SSO: authentik verifica l'email, il portale la asserisce,
+	// qui si dice a quale utente musica appartiene. Vuota = scollegato.
+	router.put(
+		'/api/users/:id/email',
+		wrap((req, res) => {
+			const email = String((req.body as { email?: string }).email ?? '').trim().toLowerCase()
+			setUserEmail(Number(req.params.id), email || null)
 			res.json({ ok: true })
 		})
 	)

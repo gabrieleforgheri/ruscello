@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto'
 import type { NextFunction, Request, Response } from 'express'
-import { getUser, userPassword, type User } from '../db.ts'
+import {
+	appPasswordPlain,
+	getUser,
+	listAppPasswords,
+	touchAppPassword,
+	type AppPassword,
+	type User
+} from '../db.ts'
 import { ERR, SubsonicError, sendError } from './response.ts'
 
 declare global {
@@ -19,6 +26,17 @@ function passwordFromQuery(raw: string): string {
 	return raw
 }
 
+/** Vera se questa credenziale soddisfa la richiesta, in una delle due forme
+ *  del protocollo. Nessuna scorciatoia su t+s: e' la forma che usano quasi
+ *  tutti i client, perche' evita di mandare la password a ogni chiamata. */
+function matches(candidata: string, q: Record<string, string | undefined>): boolean {
+	if (q.t && q.s) {
+		return createHash('md5').update(candidata + q.s).digest('hex').toLowerCase() === q.t.toLowerCase()
+	}
+	if (q.p) return passwordFromQuery(q.p) === candidata
+	throw new SubsonicError(ERR.MISSING_PARAM, 'Credenziali mancanti (p oppure t+s)')
+}
+
 export function authenticate(req: Request): User {
 	const q = req.query as Record<string, string | undefined>
 	const username = q.u
@@ -27,15 +45,18 @@ export function authenticate(req: Request): User {
 	const wrong = new SubsonicError(ERR.WRONG_CREDENTIALS, 'Utente o password errati')
 	if (!user) throw wrong
 
-	const actual = userPassword(user)
-	if (q.t && q.s) {
-		const expected = createHash('md5').update(actual + q.s).digest('hex')
-		if (expected.toLowerCase() !== q.t.toLowerCase()) throw wrong
-	} else if (q.p) {
-		if (passwordFromQuery(q.p) !== actual) throw wrong
-	} else {
-		throw new SubsonicError(ERR.MISSING_PARAM, 'Credenziali mancanti (p oppure t+s)')
+	// Non la password dell'utente: quella entra solo in /admin. Qui valgono le
+	// credenziali per-dispositivo, che si revocano una per una senza toccare
+	// gli altri dispositivi ne' l'accesso all'amministrazione.
+	let usata: AppPassword | undefined
+	for (const riga of listAppPasswords(user.id)) {
+		if (matches(appPasswordPlain(riga), q)) {
+			usata = riga
+			break
+		}
 	}
+	if (!usata) throw wrong
+	touchAppPassword(usata)
 	return user
 }
 

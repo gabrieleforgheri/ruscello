@@ -10,6 +10,7 @@ import { reloadPool } from './deezer.ts'
 import { subsonicRouter } from './subsonic/index.ts'
 import { adminRouter } from './admin.ts'
 import { webRouter } from './web.ts'
+import { portaleRouter } from './portale.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -53,6 +54,9 @@ else
 
 const admin = base()
 admin.use('/admin', adminRouter())
+// API del portale: montata solo se c'e' il token in ambiente (vedi portale.ts).
+const portale = portaleRouter()
+if (portale) admin.use('/portale', portale)
 admin.use('/admin', express.static(join(here, 'public')))
 admin.get('/', (_req, res) => res.redirect('/admin/'))
 
@@ -63,4 +67,5 @@ api.listen(port, () => {
 })
 admin.listen(adminPort, () => {
 	console.log(`  amministrazione:           porta ${adminPort}, /admin/`)
+	if (portale) console.log(`  API del portale:           porta ${adminPort}, /portale/`)
 })

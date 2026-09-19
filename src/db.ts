@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { decrypt, encrypt } from './secrets.ts'
@@ -9,6 +10,17 @@ export type User = {
 	password_enc: string
 	is_admin: number
 	created_at: number
+	/** L'identita' SSO collegata. Nullo finche' nessuno l'ha mappata. */
+	email: string | null
+}
+
+export type AppPassword = {
+	id: number
+	user_id: number
+	label: string
+	password_enc: string
+	created_at: number
+	last_used_at: number | null
 }
 
 export type Account = {
@@ -47,6 +59,22 @@ CREATE TABLE IF NOT EXISTS users (
   is_admin INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
+
+-- Una credenziale per dispositivo. Subsonic non sa fare OIDC — manda u= e
+-- p=/t+s a ogni richiesta, e un client sul telefono non ha un browser in cui
+-- completare un'autorizzazione — quindi l'unica credenziale revocabile
+-- possibile e' questa: per-dispositivo, emessa dal portale, verificata qui.
+-- Cifrata e non hashata per la stessa ragione di users.password_enc: da un
+-- hash, md5(password+salt) non e' verificabile. Vedi secrets.ts.
+CREATE TABLE IF NOT EXISTS app_passwords (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  label TEXT NOT NULL,
+  password_enc TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS app_passwords_user ON app_passwords(user_id);
 
 CREATE TABLE IF NOT EXISTS accounts (
   id INTEGER PRIMARY KEY,
@@ -119,7 +147,37 @@ export function initDb(dataDir: string): DatabaseSync {
 	// migrazione) si aspetta invece di fallire subito con "database is locked".
 	db.exec('PRAGMA busy_timeout = 5000')
 	db.exec(SCHEMA)
+	migrate()
 	return db
+}
+
+/** Le due modifiche che `CREATE TABLE IF NOT EXISTS` non sa fare da se'. */
+function migrate() {
+	// L'email e' il ponte con l'identita' SSO: authentik la verifica, il
+	// portale la asserisce, qui dice a quale utente musica appartiene. UNIQUE
+	// con un indice e non nella colonna, perche' ALTER TABLE non sa aggiungere
+	// un vincolo; in SQLite un indice unico accetta piu' NULL, e i NULL qui
+	// sono gli utenti non ancora mappati.
+	const colonne = db.prepare('PRAGMA table_info(users)').all() as { name: string }[]
+	if (!colonne.some((c) => c.name === 'email'))
+		db.exec('ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE')
+	db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)')
+
+	// La password di oggi diventa una app password chiamata "prima del
+	// portale": nessun client si accorge di niente, e ognuno la revoca quando
+	// ha finito di ri-appaiare le sue app.
+	//
+	// UNA VOLTA SOLA, e il flag non e' pigrizia: senza, il primo utente che
+	// revoca tutte le proprie credenziali se le vedrebbe tornare al riavvio
+	// successivo — cioe' una revoca che non revoca.
+	if (getSetting('appPasswordsSeeded') !== 'si') {
+		db.prepare(
+			`INSERT INTO app_passwords (user_id, label, password_enc, created_at)
+			 SELECT id, ?, password_enc, ? FROM users
+			 WHERE id NOT IN (SELECT user_id FROM app_passwords)`
+		).run('prima del portale', Date.now())
+		setSetting('appPasswordsSeeded', 'si')
+	}
 }
 
 export function getDb(): DatabaseSync {
@@ -202,6 +260,15 @@ export function setUserPassword(id: number, password: string) {
 	getDb().prepare('UPDATE users SET password_enc = ? WHERE id = ?').run(encrypt(password), id)
 }
 
+export function getUserByEmail(email: string): User | undefined {
+	return getDb().prepare('SELECT * FROM users WHERE email = ?').get(email) as User | undefined
+}
+
+/** Collega un utente musica a un'identita' SSO. `null` scollega. */
+export function setUserEmail(id: number, email: string | null) {
+	getDb().prepare('UPDATE users SET email = ? WHERE id = ?').run(email, id)
+}
+
 export function deleteUser(id: number) {
 	transaction(() => {
 		const d = getDb()
@@ -210,6 +277,44 @@ export function deleteUser(id: number) {
 		d.prepare('DELETE FROM plays WHERE user_id = ?').run(id)
 		d.prepare('DELETE FROM ratings WHERE user_id = ?').run(id)
 	})
+}
+
+/* ---------- app password ---------- */
+
+export function listAppPasswords(userId: number): AppPassword[] {
+	return getDb()
+		.prepare('SELECT * FROM app_passwords WHERE user_id = ? ORDER BY created_at')
+		.all(userId) as AppPassword[]
+}
+
+/** Genera, salva e restituisce la password IN CHIARO: e' l'unico momento in
+ *  cui esiste fuori dal database, e il portale la mostra una volta sola. */
+export function createAppPassword(userId: number, label: string): { id: number; password: string } {
+	const password = randomBytes(12).toString('base64url')
+	const info = getDb()
+		.prepare('INSERT INTO app_passwords (user_id, label, password_enc, created_at) VALUES (?, ?, ?, ?)')
+		.run(userId, label, encrypt(password), Date.now())
+	return { id: Number(info.lastInsertRowid), password }
+}
+
+export function deleteAppPassword(id: number, userId: number): boolean {
+	const info = getDb()
+		.prepare('DELETE FROM app_passwords WHERE id = ? AND user_id = ?')
+		.run(id, userId)
+	return Number(info.changes) > 0
+}
+
+export function appPasswordPlain(row: AppPassword): string {
+	return decrypt(row.password_enc)
+}
+
+/** L'ultimo uso serve a rispondere "quale dispositivo e' ancora vivo?" nel
+ *  portale. Non al minuto: i client Subsonic chiamano in continuazione, e una
+ *  scrittura per richiesta sarebbe rumore su disco per un dato che si guarda
+ *  una volta al mese. */
+export function touchAppPassword(row: AppPassword, now = Date.now()) {
+	if (row.last_used_at && now - row.last_used_at < 60_000) return
+	getDb().prepare('UPDATE app_passwords SET last_used_at = ? WHERE id = ?').run(now, row.id)
 }
 
 /* ---------- accounts ---------- */
