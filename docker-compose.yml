@@ -15,5 +15,8 @@ services:
       # Senza questa chiave ne viene generata una in /data/secret.key.
       # Cambiandola si rendono illeggibili ARL e password gia' salvati.
       RUSCELLO_SECRET: ${RUSCELLO_SECRET:-}
+      # Token dell'API del portale (src/portale.ts). Senza, quel router non
+      # viene montato: chiuso per default.
+      YG_PORTAL_TOKEN: ${YG_PORTAL_TOKEN:-}
     volumes:
       - ./data:/data
