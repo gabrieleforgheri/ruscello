@@ -73,11 +73,18 @@ const CASES: [string, Kind, string, number, false?][] = [
 	['vasco rossi albachiara', 'track', 'Albachiara', 0],
 	['lucio dalla caruso', 'track', 'Caruso', 0],
 	['imagine dragons believer', 'track', 'Believer', 0],
-	['kanye west stronger', 'track', 'Stronger', 0],
 	['sfera ebbasta tran tran', 'track', 'Tran Tran', 0],
 	['salmo 90min', 'track', '90MIN', 0],
 	['bad bunny titi me pregunto', 'track', 'Me Pregunt', 0],
 	['nirvana come as you are', 'track', 'Come as You Are', 0],
+	// la ricerca a testo libero di Deezer perde l'originale: "pensare male" dava
+	// cinque cover e una versione natalizia dal vivo, "kanye west stronger" otto
+	// imitazioni e nemmeno un brano di Kanye West
+	['pensare male', 'track', 'Pensare Male \u2014 The Kolors', 0],
+	['pensare male elodie', 'track', 'Pensare Male \u2014 The Kolors', 2],
+	['the kolors pensare male', 'track', 'Pensare Male \u2014 The Kolors', 0],
+	['kanye west stronger', 'track', 'Stronger \u2014 Kanye West', 0],
+	['elodie tribale', 'track', 'Tribale \u2014 ELODIE', 0],
 	// album
 	['discovery daft punk', 'album', 'Discovery', 0],
 	['dark side of the moon', 'album', 'The Dark Side of the Moon', 0],
@@ -120,11 +127,12 @@ for (const [q, kind, want, maxPos, checkTheme] of CASES) {
 	times.push(ms)
 	const list: { name?: string; title?: string; artist?: string }[] =
 		kind === 'track' ? r.tracks : kind === 'artist' ? r.artists : kind === 'album' ? r.albums : r.playlists
-	const label = (x: (typeof list)[number]) => x.title ?? x.name ?? ''
+	// col nome dell'artista: una cover intitolata come l'originale non conta
+	const label = (x: (typeof list)[number]) => `${x.title ?? x.name ?? ''}${x.artist ? ` \u2014 ${x.artist}` : ''}`
 	const pos = list.findIndex((x) => fold(label(x)).includes(fold(want)))
 	const ok = pos >= 0 && pos <= maxPos && (checkTheme === false || r.theme === (kind === 'playlist'))
 	if (!ok) failed++
-	const top = list[0] ? `${label(list[0])}${list[0].artist ? ` — ${list[0].artist}` : ''}` : '(vuoto)'
+	const top = list[0] ? label(list[0]) : '(vuoto)'
 	console.log(
 		`${ok ? 'OK' : 'KO'}  ${q.padEnd(25)} ${kind.padEnd(8)} pos=${String(pos).padStart(2)} ${r.theme ? 'TEMA' : '    '} ${String(ms).padStart(5)}ms  1°: ${top.slice(0, 60)}`
 	)

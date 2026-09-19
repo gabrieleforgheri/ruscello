@@ -116,6 +116,15 @@ export function textScore(query: string, target: string): number {
 	return best
 }
 
+/** Il titolo senza l'etichetta di versione: "Pensare Male (Live @ San Siro)",
+ *  "Pensare Male (An Intimate Performance)" e "Pensare Male" sono la stessa
+ *  canzone, e in un elenco di risultati ne basta una (la piu' ascoltata).
+ *  Il titolo mostrato resta pero' quello intero: senza, una versione natalizia
+ *  dal vivo si presentava come l'originale. */
+export function baseTitle(title: string): string {
+	return norm(title.replace(/[([].*$/, '')) || norm(title)
+}
+
 /** Quota di parole della query che un risultato deve ritrovare per contare. */
 export const MIN_COVERAGE = 0.66
 

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getDb, getSetting, transaction } from './db.ts'
 import { trackArtists } from './deezer.ts'
-import { byDeezerOrder, coverage, MIN_COVERAGE, norm, popularity, score, similar, textScore } from './rank.ts'
+import { baseTitle, byDeezerOrder, coverage, MIN_COVERAGE, norm, popularity, score, similar, textScore } from './rank.ts'
 
 /* ---------- id Subsonic <-> id Deezer ----------
  * Gli id Subsonic sono stringhe opache: ci mettiamo dentro il tipo e l'id
@@ -224,7 +224,9 @@ export function toTrack(raw: Raw, parentAlbum?: Raw, parentArtist?: Raw): CTrack
 		id: trackId(raw.id),
 		kind: 'track',
 		deezerId: String(raw.id),
-		title: raw.title_short || raw.title || 'Sconosciuto',
+		// il titolo intero, etichetta di versione compresa: `title_short` la toglie,
+		// e "Pensare Male (An Intimate Performance)" si presentava come l'originale
+		title: raw.title || raw.title_short || 'Sconosciuto',
 		artist: artist?.name ?? 'Sconosciuto',
 		artistId: artist?.id ? artistId(artist.id) : '',
 		album: album?.title ?? 'Sconosciuto',
@@ -543,6 +545,87 @@ function mergePools(exact: Pools, fuzzy: Pools): Pools {
 	}
 }
 
+/* ---------- passata di frase sul titolo ----------
+ * La ricerca a testo libero di Deezer unisce le parole in OR e ordina a modo
+ * suo: certi brani, anche famosissimi, non compaiono affatto. Cercando
+ * "pensare male" l'originale dei Kolors (rank 331.000) non c'era, e al suo
+ * posto uscivano cinque cover e una versione natalizia dal vivo; con
+ * `track:"pensare male"` e' il primo risultato.
+ *
+ * La frase giusta da cercare ce la dicono proprio le cover: un karaoke, una
+ * versione al piano o un live portano il titolo esatto dell'originale, che e'
+ * l'unica cosa che Deezer non ha restituito. Si prende quindi il titolo del
+ * brano piu' somigliante alla query, senza etichetta di versione. */
+
+/** Sotto questa somiglianza il brano migliore non c'entra con la query, e il
+ *  suo titolo non e' la frase che si sta cercando. */
+const PHRASE_MIN_TEXT = 0.5
+
+const trackText = (t: Raw) => `${t.title || t.title_short || ''} ${t.artist?.name ?? ''} ${t.album?.title ?? ''}`
+
+function titlePhrase(q: string, pools: Pools): string | undefined {
+	const typed = norm(q).split(' ').filter(Boolean)
+	const best = pools.tracks
+		.map((t) => ({ phrase: baseTitle(String(t.title ?? t.title_short ?? '')), s: textScore(q, trackText(t)) }))
+		.sort((a, b) => b.s - a.s)[0]
+	if (!best || best.s < PHRASE_MIN_TEXT) return undefined
+	const words = best.phrase.split(' ').filter(Boolean)
+	// Una parola sola non e' una frase: la ricerca normale la trova gia', e
+	// "fonk" o "jazz" non pagano nessuna chiamata in piu'. E dev'essere roba che
+	// l'utente ha scritto davvero, se no si va a cercare un'altra canzone.
+	if (words.length < 2 || !words.every((w) => typed.some((x) => similar(w, x) >= 0.9))) return undefined
+	return words.join(' ')
+}
+
+async function phraseProbe(phrase: string): Promise<Pools> {
+	const res = await dz<{ data: Raw[] }>(`/search?q=${encodeURIComponent(`track:"${phrase}"`)}&limit=100`).catch(() => ({
+		data: [] as Raw[]
+	}))
+	return { ...EMPTY_POOLS, tracks: res.data ?? [] }
+}
+
+/* ---------- il catalogo dell'artista nominato ----------
+ * L'altra meta' dello stesso guaio: quando la query nomina un artista e fra i
+ * brani trovati non ce n'e' uno suo, Deezer ha risposto male. "kanye west
+ * stronger" dava otto imitazioni ("Stronger Kanye West" di Aiden Yoo, karaoke,
+ * versioni 8-bit) e nemmeno un brano di Kanye West, che sta tranquillamente
+ * fra i suoi piu' ascoltati. Chi sia l'artista lo sappiamo gia' senza
+ * chiederlo: e' l'autore degli album trovati, che Deezer indicizza per artista
+ * + titolo anche quando sui brani sbaglia. */
+
+function namedArtist(q: string, pools: Pools): Raw | undefined {
+	const typed = norm(q).split(' ').filter(Boolean)
+	const words = (name: string) => norm(name).split(' ').filter(Boolean)
+	const isName = (a: string, b: string) => similar(a, b) >= 0.9
+	/** Le parole della query che il nome dice, vuoto se non lo dice tutto. */
+	const said = (name: string) => {
+		const w = words(name)
+		return w.length && w.every((x) => typed.some((y) => isName(x, y))) ? w : []
+	}
+	const best = [...pools.artists, ...pools.albums.map((a) => a.artist), ...pools.tracks.map((t) => t.artist)]
+		.filter((a): a is Raw => !!a?.id)
+		.map((a) => ({ a, said: said(String(a.name ?? '')) }))
+		.filter((x) => x.said.length)
+		.sort((x, y) => y.said.length - x.said.length)[0]
+	// se la query e' solo il suo nome la ricerca normale basta gia'
+	if (!best || best.said.length >= typed.length) return undefined
+	// il resto della query e' il titolo: se un suo brano si chiama cosi', Deezer
+	// ha risposto bene. Averne uno qualsiasi non basta: cercando "kanye west
+	// stronger" arrivava "Blood On The Leaves", e "Stronger" no.
+	const title = typed.filter((w) => !best.said.some((x) => isName(x, w))).join(' ')
+	const his = (t: Raw) => String(t.artist?.id) === String(best.a.id)
+	if (pools.tracks.some((t) => his(t) && coverage(title, String(t.title ?? '')) === 1)) return undefined
+	return best.a
+}
+
+/** I suoi brani piu' ascoltati. Non `/search?q=nome`, che e' la stessa ricerca
+ *  che ha appena fallito: per Kanye West restituisce cento brani senza
+ *  "Stronger" dentro. */
+async function artistProbe(artist: Raw): Promise<Pools> {
+	const res = await dz<{ data: Raw[] }>(`/artist/${artist.id}/top?limit=100`).catch(() => ({ data: [] as Raw[] }))
+	return { ...EMPTY_POOLS, tracks: res.data ?? [] }
+}
+
 /* ---------- ancora: un artista vero dentro la query ----------
  * Deezer cerca in OR: quando non trova brani con tutte le parole restituisce
  * quelli che ne hanno una, e non sempre la parola giusta. "cuola thasup" (una
@@ -600,6 +683,12 @@ const SECOND_HAND = 0.95
 const EVIDENCE_DEPTH = 20
 export const evidence = (position: number) =>
 	1 - (1 - EVIDENCE_FLOOR) * Math.min(1, position / EVIDENCE_DEPTH)
+
+/** Due risultati sono la stessa canzone quando hanno lo stesso autore e lo
+ *  stesso titolo a meno dell'etichetta di versione: fra "Pensare Male" e
+ *  "Pensare Male (Live @ San Siro 2025)" di ELODIE ne resta una, la piu'
+ *  ascoltata. */
+export const songKey = (t: { artist: string; title: string }) => `${norm(t.artist)}|${baseTitle(t.title)}`
 
 /** Tiene un solo elemento per chiave, quello col punteggio piu' alto. */
 export function dedupe<T>(items: T[], key: (item: T) => string, weight: (item: T) => number): T[] {
@@ -675,13 +764,18 @@ async function runSearch(
 		const fq = fuzzyQuery(q)
 		if (fq && fq !== q) pools = mergePools(pools, await probe(fq, want).catch(() => EMPTY_POOLS))
 	}
+	if (want.tracks) {
+		const phrase = titlePhrase(q, pools)
+		if (phrase) pools = mergePools(pools, await phraseProbe(phrase))
+		const artist = namedArtist(q, pools)
+		if (artist) pools = mergePools(pools, await artistProbe(artist))
+	}
 
 	/* Un risultato entra se ritrova i 2/3 delle parole cercate: toglie il rumore.
 	 * Se nessun candidato ci arriva, si cerca un'ancora; se c'e', la soglia
 	 * scende a quanto copre il migliore ma ogni risultato deve nominare
 	 * l'artista ancora. Senza ancora e senza candidati buoni, meglio poco che
 	 * rumore. */
-	const trackText = (t: Raw) => `${t.title_short || t.title || ''} ${t.artist?.name ?? ''} ${t.album?.title ?? ''}`
 	const albumText = (a: Raw) => `${a.artist?.name ?? ''} ${a.title ?? ''}`
 	const bestCoverage = () =>
 		Math.max(
@@ -706,13 +800,17 @@ async function runSearch(
 	// --- tracce: la stessa canzone torna su piu' pubblicazioni, ne resta una ---
 	const scoredTracks = dedupe(
 		pools.tracks.filter((t) => explains(trackText(t))).map((t) => toTrack(t)),
-		(t) => `${norm(t.artist)}|${norm(t.title)}`,
+		songKey,
 		(t) => t.popularity ?? 0
 	)
 		.map((item) => ({
 			item,
 			s: score(q, {
-				title: item.title,
+				// il punteggio guarda la canzone, non l'edizione: "Let It Be
+				// (Remastered 2009)" e' la versione piu' ascoltata dei Beatles, e
+				// con l'etichetta nel confronto perdeva contro una cover
+				// intitolata "Let It Be" e basta
+				title: baseTitle(item.title),
 				artist: item.artist,
 				popularity: item.popularity,
 				popularityCeiling: TRACK_POP_CEILING,
@@ -793,7 +891,7 @@ async function runSearch(
 		),
 		...topEvidence.map(({ item }) =>
 			strength(
-				Math.max(textScore(q, item.title), textScore(q, `${item.artist} ${item.title}`)),
+				Math.max(textScore(q, baseTitle(item.title)), textScore(q, `${item.artist} ${baseTitle(item.title)}`)),
 				popularity(item.popularity, TRACK_POP_CEILING, 'linear')
 			)
 		)
@@ -858,11 +956,11 @@ async function runSearch(
 	if (seed.length)
 		topTracks = dedupe(
 			[...seed, ...topTracks],
-			(t) => `${norm(t.artist)}|${norm(t.title)}`,
+			songKey,
 			(t) => t.popularity ?? 0
 		).slice(0, want.tracks)
 
-	const songKeys = new Set(topTracks.map((t) => `${norm(t.title)}|${norm(t.artist)}`))
+	const songKeys = new Set(topTracks.map(songKey))
 	// Edizioni diverse dello stesso album (remaster, deluxe, ristampe) collassano.
 	const result: SearchResult = {
 		tracks: topTracks,
@@ -874,7 +972,7 @@ async function runSearch(
 		// riproduce subito, e dall'album ci si arriva comunque. Un album vero con
 		// la traccia omonima ("Thriller") ha piu' di due brani e resta.
 		albums: dedupe(albums.ranked(), (c) => `${norm(c.item.name)}|${norm(c.item.artist)}`, (c) => c.relevance)
-			.filter((c) => !(c.item.trackCount !== undefined && c.item.trackCount <= 2 && songKeys.has(`${norm(c.item.name)}|${norm(c.item.artist)}`)))
+			.filter((c) => !(c.item.trackCount !== undefined && c.item.trackCount <= 2 && songKeys.has(songKey({ artist: c.item.artist, title: c.item.name }))))
 			.sort((a, b) => b.relevance - a.relevance)
 			.slice(0, want.albums)
 			.map((c) => c.item)

@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initDb } from './db.ts'
-import { cached, dedupe, evidence, parseId, remember, search, toDzPlaylist, toTrack, type CArtist } from './catalog.ts'
+import { cached, dedupe, evidence, parseId, remember, search, songKey, toDzPlaylist, toTrack, type CArtist } from './catalog.ts'
 
 test('gli id Subsonic portano dentro l id Deezer', () => {
 	assert.deepEqual(parseId('tr-559711712'), { kind: 'track', deezerId: '559711712' })
@@ -94,4 +94,19 @@ test('una ricerca superata non consuma quota: nessuna chiamata a Deezer', async 
 	} finally {
 		globalThis.fetch = realFetch
 	}
+})
+
+test('il titolo mostrato dice qual e la versione, ma la canzone resta una', () => {
+	// `title_short` toglieva l'etichetta, e la versione natalizia dal vivo si
+	// presentava come l'originale
+	const live = toTrack({
+		id: 1,
+		title: 'Pensare Male (An Intimate Performance)',
+		title_short: 'Pensare Male',
+		artist: { id: 9, name: 'ELODIE' },
+		album: { id: 7, title: 'This Is Elodie (X Christmas)' }
+	})
+	assert.equal(live.title, 'Pensare Male (An Intimate Performance)')
+	assert.equal(songKey(live), songKey({ artist: 'ELODIE', title: 'Pensare Male' }))
+	assert.notEqual(songKey(live), songKey({ artist: 'The Kolors', title: 'Pensare Male' }))
 })

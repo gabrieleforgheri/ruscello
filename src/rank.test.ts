@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { explains, norm, popularity, rank, textScore } from './rank.ts'
+import { baseTitle, explains, norm, popularity, rank, textScore } from './rank.ts'
 
 test('norm toglie accenti e punteggiatura', () => {
 	assert.equal(norm('Beyoncé - Déjà Vu!'), 'beyonce deja vu')
@@ -57,4 +57,13 @@ test('un risultato conta solo se spiega la maggior parte della query', () => {
 	assert.ok(explains('lo-fi', 'lofi hip-hop'))
 	assert.ok(explains('dephe mode', 'Depeche Mode'))
 	assert.ok(explains('queen bohemian rhapsody', 'Bohemian Rhapsody Queen A Night at the Opera'))
+})
+
+test('il titolo senza etichetta di versione e la stessa canzone', () => {
+	assert.equal(baseTitle('Pensare Male (An Intimate Performance)'), 'pensare male')
+	assert.equal(baseTitle('Pensare Male (Live @ San Siro 2025)'), 'pensare male')
+	assert.equal(baseTitle('Hey Jude [Remastered 2015]'), 'hey jude')
+	assert.equal(baseTitle('Pensare Male'), 'pensare male')
+	// un titolo tutto fra parentesi resta se stesso, non diventa vuoto
+	assert.equal(baseTitle('(Sittin\' On) The Dock of the Bay'), 'sittin on the dock of the bay')
 })
