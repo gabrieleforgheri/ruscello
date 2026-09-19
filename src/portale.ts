@@ -1,10 +1,16 @@
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import {
 	createAppPassword,
+	createUser,
 	deleteAppPassword,
+	deleteAppPasswordsOf,
+	usersWithEmail,
+	getUser,
 	getUserByEmail,
 	listAppPasswords,
+	setUserEmail,
 	type User
 } from './db.ts'
 
@@ -36,15 +42,49 @@ function tokenValido(atteso: string, header: string | undefined): boolean {
 	return a.length === b.length && timingSafeEqual(a, b)
 }
 
-/** L'utente musica dietro un'identita' SSO. Nessuna creazione automatica: se
- *  l'email non combacia con nessuno deve fallire a voce alta, non fabbricare
- *  un secondo account con la libreria vuota accanto a quello vero. */
+/* L'utente musica dietro un'identita' SSO.
+ *
+ * CHI HA L'ACCESSO SU AUTHENTIK HA UN ACCOUNT MUSICA, punto: l'autorizzazione
+ * la decide il gruppo `svc-musica`, e il portale la verifica prima di
+ * chiamare. Fare aspettare qualcuno che e' gia' stato autorizzato, perche'
+ * manca una riga in una tabella, sarebbe burocrazia nostra.
+ *
+ * Tre casi, in quest'ordine:
+ *   1. c'e' un utente con questa email -> e' lui, senza domande;
+ *   2. c'e' un utente con lo STESSO USERNAME dell'SSO e nessuna email -> e'
+ *      la stessa persona prima che esistesse l'SSO (gli 8 account nati da
+ *      Navidrome si chiamano come su authentik), e collegarlo gli restituisce
+ *      playlist, preferiti e ascolti invece di dargli una libreria vuota
+ *      accanto alla sua;
+ *   3. nessuno dei due -> account nuovo.
+ *
+ * Il caso 2 e' anche il solo punto in cui si puo' sbagliare persona, ed e' il
+ * motivo per cui gli account che esistevano prima vanno mappati a mano una
+ * volta sola: dopo, resta solo il caso 1.
+ *
+ * La password del conto di un utente creato qui e' casuale e non la vede
+ * nessuno: serve solo al Basic di /admin, dove questi utenti non entrano. I
+ * client usano le app password.
+ */
 function utente(req: Request): User {
-	const email = String(req.query.email ?? (req.body as Record<string, unknown>)?.email ?? '').trim()
+	const dati = (req.body ?? {}) as Record<string, unknown>
+	const email = String(req.query.email ?? dati.email ?? '').trim().toLowerCase()
+	const username = String(req.query.username ?? dati.username ?? '').trim()
 	if (!email) throw new Error('email mancante')
-	const u = getUserByEmail(email)
-	if (!u) throw new Error('nessun utente musica per questa email')
-	return u
+
+	const perEmail = getUserByEmail(email)
+	if (perEmail) return perEmail
+	if (!username) throw new Error('nessun utente musica per questa email')
+
+	const perUsername = getUser(username)
+	if (perUsername) {
+		if (perUsername.email) throw new Error('username gia\' collegato a un\'altra identita\'')
+		setUserEmail(perUsername.id, email)
+		return { ...perUsername, email }
+	}
+	const nuovo = createUser(username, randomBytes(24).toString('base64url'), false)
+	setUserEmail(nuovo.id, email)
+	return { ...nuovo, email }
 }
 
 export function portaleRouter(token = process.env.YG_PORTAL_TOKEN): Router | undefined {
@@ -105,6 +145,42 @@ export function portaleRouter(token = process.env.YG_PORTAL_TOKEN): Router | und
 			// bug nel portale revocherebbe le credenziali di qualcun altro.
 			const tolta = deleteAppPassword(Number(req.params.id), u.id)
 			res.status(tolta ? 200 : 404).json({ ok: tolta })
+		})
+	)
+
+	/* Chi non e' piu' autorizzato non deve piu' entrare.
+	 *
+	 * Togliere qualcuno da `svc-musica` su authentik gli toglie la tile nel
+	 * portale, ma le credenziali gia' emesse continuerebbero a funzionare per
+	 * sempre: i client Subsonic non hanno una sessione da invalidare, e
+	 * Ruscello non parla OIDC, quindi non puo' accorgersene da solo. Qualcuno
+	 * gli deve dire chi c'e' ancora, ed e' questa chiamata.
+	 *
+	 * Revoca solo le credenziali, non l'utente: playlist, preferiti e ascolti
+	 * restano dove sono, perche' un accesso tolto per sbaglio si rida' senza
+	 * aver perso niente. E tocca solo gli utenti collegati a un'identita':
+	 * i conti nati prima del portale non li conosce authentik, e cancellargli
+	 * le credenziali vorrebbe dire spegnere la musica a chi non c'entra. */
+	router.post(
+		'/sincronizza',
+		wrap((req, res) => {
+			const autorizzate = new Set(
+				(((req.body as { emails?: unknown }).emails ?? []) as string[]).map((e) =>
+					String(e).trim().toLowerCase()
+				)
+			)
+			// Una lista vuota e' quasi sempre una query andata storta, non "non
+			// e' piu' autorizzato nessuno": rifiutare costa un messaggio,
+			// eseguire costa la musica a tutti.
+			if (autorizzate.size === 0) throw new Error('lista vuota: non revoco niente')
+
+			const revocati: { username: string; credenziali: number }[] = []
+			for (const u of usersWithEmail()) {
+				if (autorizzate.has(String(u.email).toLowerCase())) continue
+				const quante = deleteAppPasswordsOf(u.id)
+				if (quante > 0) revocati.push({ username: u.username, credenziali: quante })
+			}
+			res.json({ autorizzati: autorizzate.size, revocati })
 		})
 	)
 

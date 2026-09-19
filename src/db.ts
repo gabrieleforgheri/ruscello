@@ -304,6 +304,16 @@ export function deleteAppPassword(id: number, userId: number): boolean {
 	return Number(info.changes) > 0
 }
 
+/** Gli utenti collegati a un'identita' SSO. Gli altri (nessuna email) sono i
+ *  conti nati prima del portale, che nessuna sincronizzazione deve toccare. */
+export function usersWithEmail(): User[] {
+	return getDb().prepare('SELECT * FROM users WHERE email IS NOT NULL').all() as User[]
+}
+
+export function deleteAppPasswordsOf(userId: number): number {
+	return Number(getDb().prepare('DELETE FROM app_passwords WHERE user_id = ?').run(userId).changes)
+}
+
 export function appPasswordPlain(row: AppPassword): string {
 	return decrypt(row.password_enc)
 }
