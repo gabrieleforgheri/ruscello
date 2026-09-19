@@ -9,7 +9,8 @@ import * as catalog from '../catalog.ts'
 import * as library from '../library.ts'
 import * as cache from '../cache.ts'
 import * as download from '../download.ts'
-import { defaultQuality, fetchStream, fetchTrack } from '../deezer.ts'
+import { defaultQuality, fetchStream } from '../deezer.ts'
+import { lyricsFor, type Lrc } from '../lyrics.ts'
 import { requestedQuality, type Quality } from '../quality.ts'
 import { getSetting } from '../db.ts'
 import * as playlists from '../playlists.ts'
@@ -736,20 +737,17 @@ async function coverArt(req: Request, res: Response) {
 	res.end()
 }
 
-type Lrc = { lines: { text: string; startTimeMs?: number }[]; synced: boolean }
+const NO_LYRICS: Lrc = { lines: [], synced: false }
 
-async function lyricsFor(deezerId: string): Promise<Lrc> {
-	const track = await fetchTrack(deezerId)
-	const lines = track.lyrics?.lines ?? []
-	return { lines, synced: lines.some((l) => l.startTimeMs !== undefined) }
-}
+const lyrics = (track: catalog.CTrack) => lyricsFor(track).catch(() => NO_LYRICS)
 
 async function lyricsById(req: Request, res: Response) {
 	const id = required(req, 'id')
 	const parsed = catalog.parseId(id)
 	if (parsed?.kind !== 'track') throw notFound('Brano non trovato')
 	const track = await catalog.getTrack(id)
-	const lrc = await lyricsFor(parsed.deezerId).catch(() => ({ lines: [], synced: false }) as Lrc)
+	if (!track) throw notFound('Brano non trovato')
+	const lrc = await lyrics(track)
 	if (!lrc.lines.length) {
 		send(req, res, { lyricsList: {} })
 		return
@@ -758,8 +756,8 @@ async function lyricsById(req: Request, res: Response) {
 		lyricsList: {
 			structuredLyrics: [
 				{
-					displayArtist: track?.artist,
-					displayTitle: track?.title,
+					displayArtist: track.artist,
+					displayTitle: track.title,
 					lang: 'xxx',
 					offset: 0,
 					synced: lrc.synced,
@@ -778,7 +776,7 @@ async function lyricsByName(req: Request, res: Response) {
 		send(req, res, { lyrics: {} })
 		return
 	}
-	const lrc = await lyricsFor(hit.deezerId).catch(() => ({ lines: [], synced: false }) as Lrc)
+	const lrc = await lyrics(hit)
 	send(req, res, {
 		lyrics: {
 			artist: hit.artist,
