@@ -14,6 +14,7 @@ import { lyricsFor, type Lrc } from '../lyrics.ts'
 import { requestedQuality, type Quality } from '../quality.ts'
 import { getSetting } from '../db.ts'
 import * as playlists from '../playlists.ts'
+import * as listens from '../listens.ts'
 
 const IGNORED_ARTICLES = 'The El La Los Las Le Les Il Lo I Gli'
 
@@ -460,6 +461,7 @@ export function subsonicRouter(): Router {
 			if (str(req, 'submission') === 'false') continue
 			await catalog.getTrack(id).catch(() => undefined)
 			library.recordPlay(req.user!.id, id)
+			listens.scrobbled(req.user!.id, id, num(req, 'time'), str(req, 'c'))
 		}
 		send(req, res)
 	})
@@ -661,16 +663,33 @@ function serveFile(req: Request, res: Response, file: cache.Cached) {
 	createReadStream(file.path).pipe(res)
 }
 
+/** Dietro Cloudflare e NPM l'indirizzo del socket e' quello del proxy. */
+const clientIp = (req: Request) =>
+	String(req.headers['cf-connecting-ip'] ?? '') ||
+	String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() ||
+	req.socket.remoteAddress
+
 async function streamTrack(req: Request, res: Response) {
 	const id = required(req, 'id')
 	const parsed = catalog.parseId(id)
 	if (parsed?.kind !== 'track') throw notFound('Brano non trovato')
-	await catalog.getTrack(id).catch(() => undefined) // tiene i metadati in cache per la libreria
+	const track = await catalog.getTrack(id).catch(() => undefined) // tiene i metadati in cache per la libreria
 
 	// La qualita' la sceglie il client con format/maxBitRate; se non chiede
 	// niente vale la predefinita del server.
 	const quality = requestedQuality(str(req, 'format'), num(req, 'maxBitRate'), defaultQuality())
 	const key = cache.token(parsed.deezerId, quality)
+	// per "in ascolto ora" e per gli ascolti dei client che non fanno scrobble
+	const heard = (ext: string, from: 'cache' | 'deezer') => {
+		if (track)
+			listens.streamed(req.user!, track, {
+				client: str(req, 'c'),
+				device: req.device,
+				quality: ext === 'flac' ? 'flac' : quality === 'flac' ? 'mp3_320' : quality,
+				from,
+				ip: clientIp(req)
+			})
+	}
 
 	// finche' la risposta e' aperta la traccia non puo' essere spazzata via
 	cache.acquire(key)
@@ -678,12 +697,14 @@ async function streamTrack(req: Request, res: Response) {
 
 	const hit = cache.find(parsed.deezerId, quality, true)
 	if (hit) {
+		heard(hit.ext, 'cache')
 		serveFile(req, res, hit)
 		return
 	}
 
 	// Traccia fredda: si serve dal download in corso, senza aspettare che finisca.
 	const dl = await download.begin(parsed.deezerId, quality)
+	heard(dl.ext, 'deezer')
 	res.setHeader('Content-Type', cache.mimeFor(dl.ext))
 
 	if (dl.size === undefined) {

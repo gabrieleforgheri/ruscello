@@ -54,6 +54,13 @@
 
 <main>
 	<section>
+		<h2>Ascolti <a href="ascolti.html" style="float:right;text-transform:none;letter-spacing:0;color:var(--accent);font-weight:500">Statistiche complete →</a></h2>
+		<div id="playing"></div>
+		<table><thead><tr><th>Utente</th><th>Ultimo ascolto</th><th style="text-align:right">7 giorni</th><th style="text-align:right">Totale</th></tr></thead>
+		<tbody id="listeners"></tbody></table>
+	</section>
+
+	<section>
 		<h2>Account Deezer</h2>
 		<table><thead><tr><th>Nome</th><th>Stato</th><th>Paese</th><th>Sessione</th><th></th></tr></thead>
 		<tbody id="accounts"></tbody></table>
@@ -253,6 +260,32 @@ document.addEventListener('click', async (event) => {
 })
 
 refresh()
+
+/* ---------- ascolti: si aggiorna da solo ---------- */
+
+const ago = (ms) => {
+	const s = (Date.now() - ms) / 1000
+	return s < 60 ? 'adesso' : s < 3600 ? `${Math.floor(s / 60)} min fa` : s < 86400 ? `${Math.floor(s / 3600)} h fa` : `${Math.floor(s / 86400)} g fa`
+}
+async function listening() {
+	try {
+		const res = await fetch('/admin/api/stats/live')
+		if (!res.ok) return
+		const { playing, users } = await res.json()
+		$('#playing').innerHTML = playing.length
+			? playing.map((p) => `<p style="margin:0 0 8px">&#9654; <b>${escapeHtml(p.username)}</b> ascolta <b>${escapeHtml(p.title)}</b> <span class="muted">di ${escapeHtml(p.artist)} &middot; ${escapeHtml(p.client ?? '')}</span></p>`).join('')
+			: '<p class="muted" style="margin:0 0 8px">Nessuno sta ascoltando.</p>'
+		$('#listeners').innerHTML = users.map((u) => `
+			<tr>
+				<td><a href="ascolti.html#/u/${u.userId}" style="color:inherit">${escapeHtml(u.username)}</a></td>
+				<td class="muted">${u.last ? `${escapeHtml(u.last.title)} &middot; ${escapeHtml(u.last.artist)} <span style="font-size:12px">(${ago(u.last.at)})</span>` : '&mdash;'}</td>
+				<td style="text-align:right">${u.week}</td>
+				<td style="text-align:right">${u.listens}</td>
+			</tr>`).join('')
+	} catch {}
+}
+listening()
+setInterval(listening, 10_000)
 </script>
 </body>
 </html>

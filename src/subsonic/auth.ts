@@ -15,6 +15,8 @@ declare global {
 	namespace Express {
 		interface Request {
 			user?: User
+			/** L'etichetta della app password usata: dice da quale dispositivo. */
+			device?: string
 		}
 	}
 }
@@ -57,6 +59,7 @@ export function authenticate(req: Request): User {
 	}
 	if (!usata) throw wrong
 	touchAppPassword(usata)
+	req.device = usata.label
 	return user
 }
 

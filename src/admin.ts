@@ -18,6 +18,8 @@ import {
 } from './db.ts'
 import { checkArl, poolStatus, reloadPool } from './deezer.ts'
 import * as cache from './cache.ts'
+import * as stats from './stats.ts'
+import { nowPlaying } from './listens.ts'
 
 /** Autenticazione dell'area admin: HTTP Basic sugli utenti con flag admin.
  *  Nessuna sessione da gestire, ci pensa il browser. */
@@ -154,6 +156,50 @@ export function adminRouter(): Router {
 			if (listUsers().length <= 1) throw new Error('Non puoi eliminare l ultimo utente')
 			deleteUser(Number(req.params.id))
 			res.json({ ok: true })
+		})
+	)
+
+	/* ---------- ascolti: solo lettura ---------- */
+
+	const range = (req: Request): stats.Range => {
+		const r = String(req.query.range ?? '30d')
+		return r in stats.RANGES ? (r as stats.Range) : '30d'
+	}
+
+	router.get('/api/stats/live', (_req, res) => {
+		res.json({ now: Date.now(), playing: nowPlaying(), users: stats.summary() })
+	})
+
+	router.get('/api/stats/server', (req, res) => {
+		res.json(stats.report(undefined, range(req)))
+	})
+
+	router.get(
+		'/api/stats/user/:id',
+		wrap((req, res) => {
+			const user = listUsers().find((u) => u.id === Number(req.params.id))
+			if (!user) throw new Error('Utente inesistente')
+			res.json({ user: { id: user.id, username: user.username }, ...stats.report(user.id, range(req)) })
+		})
+	)
+
+	for (const kind of ['artist', 'album'] as const)
+		router.get(`/api/stats/${kind}/:id`, (req, res) => {
+			res.json(stats.entity(kind, String(req.params.id), range(req)))
+		})
+
+	router.get(
+		'/api/stats/export/:id.:format',
+		wrap((req, res) => {
+			const user = listUsers().find((u) => u.id === Number(req.params.id))
+			if (!user) throw new Error('Utente inesistente')
+			const rows = stats.exportRows(user.id)
+			const name = `ascolti-${user.username}-${new Date().toISOString().slice(0, 10)}`
+			if (req.params.format === 'csv') {
+				res.type('text/csv').attachment(`${name}.csv`).send(stats.toCsv(rows))
+			} else {
+				res.attachment(`${name}.json`).json(rows)
+			}
 		})
 	)
 

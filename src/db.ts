@@ -120,6 +120,22 @@ CREATE TABLE IF NOT EXISTS plays (
   PRIMARY KEY (user_id, entity_id)
 );
 
+-- Un evento per ascolto: plays tiene solo il totale e l'ultima volta, che
+-- basta ai client ma non a dire quando si e' ascoltato cosa. source dice da
+-- dove arriva: scrobble del client, stream senza scrobble, i totali di plays
+-- ricostruiti (tutti datati all'ultimo ascolto) o lo storico di Maloja.
+CREATE TABLE IF NOT EXISTS listens (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  entity_id TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  client TEXT,
+  quality TEXT,
+  source TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS listens_user_at ON listens(user_id, at);
+CREATE INDEX IF NOT EXISTS listens_entity ON listens(entity_id);
+
 CREATE TABLE IF NOT EXISTS playlists (
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL,
@@ -177,6 +193,24 @@ function migrate() {
 			 WHERE id NOT IN (SELECT user_id FROM app_passwords)`
 		).run('prima del portale', Date.now())
 		setSetting('appPasswordsSeeded', 'si')
+	}
+
+	// Lo storico parte dai totali: N ascolti di un brano diventano N eventi,
+	// tutti al suo ultimo ascolto, perche' le altre date non sono mai state
+	// salvate. Classifiche e totali tornano, l'andamento prima di oggi no.
+	// Una volta sola, come sopra: rifarlo raddoppierebbe tutto.
+	if (getSetting('listensSeeded') !== 'si') {
+		transaction(() => {
+			db.exec(
+				`WITH RECURSIVE n(user_id, entity_id, at, k) AS (
+				   SELECT user_id, entity_id, last_played, play_count FROM plays
+				   WHERE play_count > 0 AND entity_id LIKE 'tr-%'
+				   UNION ALL SELECT user_id, entity_id, at, k - 1 FROM n WHERE k > 1)
+				 INSERT INTO listens (user_id, entity_id, at, source)
+				 SELECT user_id, entity_id, at, 'plays' FROM n`
+			)
+			setSetting('listensSeeded', 'si')
+		})
 	}
 }
 
@@ -275,6 +309,7 @@ export function deleteUser(id: number) {
 		d.prepare('DELETE FROM users WHERE id = ?').run(id)
 		d.prepare('DELETE FROM stars WHERE user_id = ?').run(id)
 		d.prepare('DELETE FROM plays WHERE user_id = ?').run(id)
+		d.prepare('DELETE FROM listens WHERE user_id = ?').run(id)
 		d.prepare('DELETE FROM ratings WHERE user_id = ?').run(id)
 	})
 }
