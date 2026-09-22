@@ -31,7 +31,7 @@ const SOURCE = { scrobble: 'scrobble', stream: 'stream', maloja: 'Maloja', plays
 const RANGE_LABEL = { '7d': 'ultimi 7 giorni', '30d': 'ultimi 30 giorni', '365d': 'ultimi 12 mesi', all: 'da sempre' }
 
 export async function statsApi(path) {
-	const res = await fetch('/admin/api/stats' + path)
+	const res = await fetch('api/stats' + path)
 	const data = await res.json().catch(() => ({}))
 	if (!res.ok) throw new Error(data.error ?? res.statusText)
 	return data
@@ -193,7 +193,7 @@ function report(r, userId, nm) {
 	return `
 		<section><h2>${userId === undefined ? 'Tutto il server' : esc(nm.get(userId))}, ${RANGE_LABEL[r.range]}</h2>
 			${tiles(r.overview)}
-			${userId !== undefined ? `<p class="small" style="margin:12px 0 0">Esporta tutti gli ascolti: <a class="accent" href="/admin/api/stats/export/${userId}.csv">CSV</a> · <a class="accent" href="/admin/api/stats/export/${userId}.json">JSON</a></p>` : ''}
+			${userId !== undefined ? `<p class="small" style="margin:12px 0 0">Esporta tutti gli ascolti: <a class="accent" href="api/stats/export/${userId}.csv">CSV</a> · <a class="accent" href="api/stats/export/${userId}.json">JSON</a></p>` : ''}
 		</section>
 		<section><h2>Andamento</h2>${pulseChart(r.pulse)}</section>
 		${tops(r.top)}

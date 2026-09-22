@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { decrypt, encrypt } from './secrets.ts'
 import { getUser, userPassword } from './db.ts'
@@ -18,7 +18,12 @@ import { getUser, userPassword } from './db.ts'
  *  Emergenza: con OIDC configurato, HTTP Basic vale ancora ma solo da
  *  loopback (`docker exec ruscello wget ...` dalla VPS). Se authentik e' giu'
  *  e serve il browser, si tolgono le OIDC_* dal .env e si riavvia: senza OIDC
- *  l'admin torna a Basic come prima. */
+ *  l'admin torna a Basic come prima.
+ *
+ *  Dal sito (yrb4g.com/ruscello): il sito ha gia' autenticato l'utente e
+ *  controllato il gruppo, e inoltra le richieste presentando YG_ADMIN_TOKEN.
+ *  E' un token suo, diverso da YG_PORTAL_TOKEN: chi ha quello puo' gestire
+ *  app password, non leggere gli ARL. */
 
 const COOKIE = 'ruscello_admin'
 const FLOW = 'ruscello_oidc'
@@ -48,7 +53,7 @@ function discover(issuer: string): Promise<Discovery> {
 	return discovery
 }
 
-export type Session = { sub: string; name: string; email?: string; exp: number; via: 'sso' | 'basic' }
+export type Session = { sub: string; name: string; email?: string; exp: number; via: 'sso' | 'basic' | 'portale' }
 
 function cookies(req: Request): Record<string, string> {
 	const out: Record<string, string> = {}
@@ -102,10 +107,28 @@ function basicUser(req: Request) {
 	return user && user.is_admin === 1 && userPassword(user) === rest.join(':') ? user : undefined
 }
 
+/** Il sito, se presenta il suo token. Corto o uguale a quello del portale:
+ *  spento, perche' sarebbe una configurazione sbagliata e non un accesso. */
+function fromSite(req: Request) {
+	const expected = process.env.YG_ADMIN_TOKEN ?? ''
+	if (expected.length < 32 || expected === process.env.YG_PORTAL_TOKEN) return false
+	const a = Buffer.from(req.get('x-yg-admin-token') ?? '')
+	const b = Buffer.from(expected)
+	return a.length === b.length && timingSafeEqual(a, b)
+}
+
 /** Chi sta usando l'admin, o niente. */
 export function currentAdmin(req: Request): Session | undefined {
 	const session = sealed<Session>(req, COOKIE)
 	if (session) return session
+	if (fromSite(req)) {
+		// chi e' lo dice il sito, che l'ha autenticato: serve solo a mostrarlo
+		let name = 'yrb4g.com'
+		try {
+			name = decodeURIComponent(req.get('x-yg-utente') ?? '').slice(0, 100) || name
+		} catch {}
+		return { sub: `portale:${name}`, name, exp: Date.now() + 60_000, via: 'portale' }
+	}
 	if (!oidcEnabled() || isLoopback(req)) {
 		const user = basicUser(req)
 		if (user) return { sub: `local:${user.id}`, name: user.username, exp: Date.now() + 60_000, via: 'basic' }

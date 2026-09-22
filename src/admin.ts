@@ -67,7 +67,10 @@ export function adminRouter(): Router {
 
 	router.get('/api/me', (_req, res) => {
 		const { name, email, via } = res.locals.admin
-		res.json({ name, email, via })
+		// relativo alla pagina: /admin/ dalla mesh, /ruscello/ dal sito, che
+		// intercetta "esci" e chiude la sua sessione
+		const logout = via === 'sso' ? 'auth/logout' : via === 'portale' ? 'esci' : undefined
+		res.json({ name, email, via, logout })
 	})
 
 	router.get('/api/state', (_req, res) => {

@@ -166,7 +166,8 @@ const toast = (msg, bad) => {
 }
 
 async function api(path, options = {}) {
-	const res = await fetch('/admin/api' + path, {
+	// relativo: la pagina vive in /admin/ sulla mesh e in /ruscello/ sul sito
+	const res = await fetch('api' + path, {
 		headers: { 'content-type': 'application/json' },
 		...options,
 		body: options.body ? JSON.stringify(options.body) : undefined
@@ -444,7 +445,7 @@ document.addEventListener('click', async (event) => {
 })
 
 api('/me').then((me) => {
-	$('#me').innerHTML = `${esc(me.name)}${me.via === 'sso' ? ' · <a href="/admin/auth/logout">Esci</a>' : ''}`
+	$('#me').innerHTML = `${esc(me.name)}${me.logout ? ` · <a href="${esc(me.logout)}">Esci</a>` : ''}`
 }).catch(() => {})
 show()
 </script>

@@ -18,6 +18,9 @@ services:
       # Token dell'API del portale (src/portale.ts). Senza, quel router non
       # viene montato: chiuso per default.
       YG_PORTAL_TOKEN: ${YG_PORTAL_TOKEN:-}
+      # Token con cui il sito apre l'admin intero a chi e' in svc-ruscello-admin
+      # (yrb4g.com/ruscello, vedi src/oidc.ts). Vuoto = spento.
+      YG_ADMIN_TOKEN: ${YG_ADMIN_TOKEN:-}
       # Indirizzo pubblico dell'API (es. https://music.example.com): la home
       # dell'admin controlla che risponda da fuori. Vuoto = nessun controllo.
       PUBLIC_URL: ${PUBLIC_URL:-}

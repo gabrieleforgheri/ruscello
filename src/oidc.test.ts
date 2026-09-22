@@ -93,6 +93,22 @@ test('il ritorno dopo il login non esce dall\'admin', async () => {
 	assert.equal((await login({}, '//evil.example')).headers.get('location'), '/admin/')
 })
 
+test('il sito entra con il suo token, e solo con quello', async () => {
+	const site = (token: string) =>
+		fetch(`${base}/admin/api/state`, { headers: { 'x-yg-admin-token': token, 'x-yg-utente': encodeURIComponent('Gab <g@x>') } })
+	process.env.YG_ADMIN_TOKEN = 'a'.repeat(40)
+	process.env.YG_PORTAL_TOKEN = 'p'.repeat(40)
+	assert.equal((await site('a'.repeat(40))).status, 200)
+	assert.equal((await site('a'.repeat(39) + 'b')).status, 401)
+	assert.equal((await site('p'.repeat(40))).status, 401) // il token delle app password non apre l'admin
+	process.env.YG_PORTAL_TOKEN = 'a'.repeat(40) // stesso token per tutti e due: spento
+	assert.equal((await site('a'.repeat(40))).status, 401)
+	process.env.YG_ADMIN_TOKEN = 'corto'
+	assert.equal((await site('corto')).status, 401)
+	delete process.env.YG_ADMIN_TOKEN
+	delete process.env.YG_PORTAL_TOKEN
+})
+
 test('un cookie alterato non apre niente', async () => {
 	assert.equal((await get('/admin/api/state', 'ruscello_admin=AAAA.BBBB.CCCC')).status, 401)
 })
