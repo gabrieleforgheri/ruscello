@@ -11,6 +11,7 @@ import { subsonicRouter } from './subsonic/index.ts'
 import { adminRouter } from './admin.ts'
 import { webRouter } from './web.ts'
 import { portaleRouter } from './portale.ts'
+import { authRouter } from './oidc.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -53,6 +54,8 @@ else
 	})
 
 const admin = base()
+// il login con authentik sta fuori dal controllo di accesso: e' da li' che si entra
+admin.use('/admin/auth', authRouter())
 admin.use('/admin', adminRouter())
 // API del portale: montata solo se c'e' il token in ambiente (vedi portale.ts).
 const portale = portaleRouter()

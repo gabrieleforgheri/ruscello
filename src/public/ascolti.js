@@ -1,106 +1,20 @@
-<!doctype html>
-<html lang="it">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ruscello — Ascolti</title>
-<style>
-	:root {
-		color-scheme: light dark;
-		--bg: #f6f7f9; --card: #fff; --fg: #15181d; --muted: #6b7280;
-		--line: #e3e6ea; --accent: #2563eb; --ok: #15803d; --bad: #b91c1c; --cell: #eef0f3;
-	}
-	@media (prefers-color-scheme: dark) {
-		:root { --bg: #0f1115; --card: #171a21; --fg: #e8eaed; --muted: #9aa1ad;
-			--line: #262b35; --accent: #60a5fa; --ok: #4ade80; --bad: #f87171; --cell: #1f232b; }
-	}
-	* { box-sizing: border-box }
-	body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, sans-serif }
-	a { color: inherit; text-decoration: none }
-	a:hover { color: var(--accent) }
-	header { padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2 }
-	header div.bar { max-width: 1100px; margin: 0 auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
-	h1 { margin: 0; font-size: 18px; margin-right: auto }
-	h1 a.back { color: var(--muted); font-weight: 400; font-size: 14px; margin-right: 8px }
-	main { max-width: 1100px; margin: 0 auto; padding: 16px }
-	section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; min-width: 0 }
-	h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600 }
-	h3.title { margin: 0; font-size: 24px }
-	select, button { font: inherit; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--fg) }
-	.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden }
-	.seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); cursor: pointer }
-	.seg button.on { background: var(--accent); color: #fff }
-	.muted { color: var(--muted) } .small { font-size: 13px }
-	.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px }
-	.cols > section { margin-bottom: 0 }
-	.stack { display: grid; gap: 16px; margin-bottom: 16px }
-	.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px }
-	.tile b { display: block; font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2 }
-	.tile span { font-size: 12px; color: var(--muted) }
-	ol.rank { list-style: none; margin: 0; padding: 0 }
-	ol.rank li { display: grid; grid-template-columns: 22px 40px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line) }
-	ol.rank li:last-child { border-bottom: 0 }
-	ol.rank .n { color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums }
-	ol.rank .what { min-width: 0 }
-	ol.rank .what div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-	ol.rank .meter { height: 3px; background: var(--accent); border-radius: 2px; margin-top: 3px; opacity: .7 }
-	ol.rank .count { font-variant-numeric: tabular-nums; font-size: 14px; text-align: right }
-	img.cover, span.cover { width: 40px; height: 40px; border-radius: 5px; object-fit: cover; background: var(--cell); display: block }
-	img.cover.round, span.cover.round { border-radius: 50% }
-	img.big { width: 120px; height: 120px; border-radius: 10px; object-fit: cover; background: var(--cell) }
-	table { width: 100%; border-collapse: collapse; font-size: 14px }
-	th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); vertical-align: middle }
-	th { color: var(--muted); font-weight: 500; font-size: 12px }
-	td.num, th.num { text-align: right; font-variant-numeric: tabular-nums }
-	tr:last-child td { border-bottom: 0 }
-	.live { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px }
-	.np { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 9px }
-	.np img, .np span.cover { width: 64px; height: 64px }
-	.np .who { font-size: 12px; color: var(--accent); font-weight: 600 }
-	.np .prog { height: 4px; background: var(--cell); border-radius: 2px; margin: 6px 0 4px; overflow: hidden }
-	.np .prog i { display: block; height: 100%; background: var(--accent); border-radius: 2px }
-	.chip { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--muted); margin-right: 4px; white-space: nowrap }
-	svg { display: block; width: 100%; height: auto; overflow: visible }
-	svg text { fill: var(--muted); font-size: 10px }
-	svg .bar { fill: var(--accent) }
-	svg .bar:hover { opacity: .75 }
-	svg .grid { stroke: var(--line) }
-	.cal { overflow-x: auto }
-	.cal svg { min-width: 720px }
-	.entity { display: flex; gap: 18px; align-items: center; flex-wrap: wrap }
-	.empty { color: var(--muted); font-size: 14px; padding: 8px 0 }
-	details summary { cursor: pointer; color: var(--muted); font-size: 13px }
-	@media (max-width: 520px) { h1 { width: 100% } .tile b { font-size: 22px } }
-</style>
-</head>
-<body>
-<header><div class="bar">
-	<h1><a class="back" href="/admin/">← Amministrazione</a> Ascolti</h1>
-	<select id="who" aria-label="Utente"></select>
-	<div class="seg" id="range" role="group" aria-label="Periodo">
-		<button data-r="7d">7 giorni</button><button data-r="30d">30 giorni</button><button data-r="365d">12 mesi</button><button data-r="all">Sempre</button>
-	</div>
-</div></header>
+/* Statistiche degli ascolti: la vista "Statistiche" dell'admin e le schede
+ * "in ascolto ora" che usa anche la home. Tutto lo stato sta nell'hash,
+ * #/statistiche[/u|artist|album/<id>]?r=<periodo>, cosi' ogni vista ha un
+ * indirizzo. */
 
-<main>
-	<section id="live-box"><h2>In ascolto ora</h2><div id="live" class="live"></div></section>
-	<div id="view"></div>
-</main>
-
-<script type="module">
-const $ = (s) => document.querySelector(s)
-const esc = (s) => String(s ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c])
+export const esc = (s) => String(s ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c])
 const nf = new Intl.NumberFormat('it-IT')
-const num = (n) => nf.format(n ?? 0)
+export const num = (n) => nf.format(n ?? 0)
 const TZ = 'Europe/Rome'
 const dt = new Intl.DateTimeFormat('it-IT', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 const dshort = new Intl.DateTimeFormat('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'short' })
 const dlong = new Intl.DateTimeFormat('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })
 const mlong = new Intl.DateTimeFormat('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' })
 const day = (s) => new Date(s.length === 7 ? `${s}-01T00:00:00Z` : `${s}T00:00:00Z`)
-const hours = (min) => min >= 120 ? `${num(Math.round(min / 60))} h` : `${num(min)} min`
+export const hours = (min) => min >= 120 ? `${num(Math.round(min / 60))} h` : `${num(min)} min`
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-function ago(ms) {
+export function ago(ms) {
 	const s = (Date.now() - ms) / 1000
 	if (s < 60) return 'adesso'
 	if (s < 3600) return `${Math.floor(s / 60)} min fa`
@@ -116,30 +30,31 @@ const QUALITY = { flac: 'FLAC', mp3_320: 'MP3 320', mp3_128: 'MP3 128' }
 const SOURCE = { scrobble: 'scrobble', stream: 'stream', maloja: 'Maloja', plays: 'senza data' }
 const RANGE_LABEL = { '7d': 'ultimi 7 giorni', '30d': 'ultimi 30 giorni', '365d': 'ultimi 12 mesi', all: 'da sempre' }
 
-async function api(path) {
+export async function statsApi(path) {
 	const res = await fetch('/admin/api/stats' + path)
 	const data = await res.json().catch(() => ({}))
 	if (!res.ok) throw new Error(data.error ?? res.statusText)
 	return data
 }
 
-/* ---------- stato: tutto nell'hash, cosi' ogni vista ha un indirizzo ---------- */
+/* ---------- indirizzi ---------- */
 
-function route() {
+/** #/statistiche/u/3?r=30d -> { kind: 'u', id: '3', range: '30d' } */
+export function statsRoute() {
 	const [path, query] = location.hash.slice(1).split('?')
-	const parts = (path || '/').split('/').filter(Boolean)
+	const parts = path.split('/').filter(Boolean).slice(1)
 	const range = new URLSearchParams(query).get('r') || (parts[0] === 'artist' || parts[0] === 'album' ? 'all' : '30d')
 	return { kind: parts[0] || 'server', id: parts[1], range }
 }
-const go = (kind, id, range = route().range) =>
-	location.hash = `#/${kind === 'server' ? '' : `${kind}/${encodeURIComponent(id)}`}?r=${range}`
-const link = (kind, id, text) => id ? `<a href="#/${kind}/${encodeURIComponent(id)}?r=${route().range}">${text}</a>` : text
+const href = (kind, id, range = statsRoute().range) =>
+	`#/statistiche${kind === 'server' ? '' : `/${kind}/${encodeURIComponent(id)}`}?r=${range}`
+const link = (kind, id, text) => id ? `<a href="${href(kind, id)}">${text}</a>` : text
 
 /* ---------- grafici: una serie, una tinta, tooltip nativo ---------- */
 
-function bars(data, { label, value = (d) => d.listens, tip, h = 140, every = 1 }) {
+export function bars(data, { label, value = (d) => d.listens, tip, h = 140, every = 1, W = 1000 }) {
 	if (!data.length) return '<div class="empty">Nessun ascolto nel periodo.</div>'
-	const W = 1000, pad = 22, max = Math.max(1, ...data.map(value))
+	const pad = 22, max = Math.max(1, ...data.map(value))
 	const bw = W / data.length, gap = Math.min(2, bw * 0.2)
 	const ticks = [max, Math.round(max / 2)].filter((v, i, a) => v > 0 && a.indexOf(v) === i)
 	return `<svg viewBox="0 0 ${W} ${h + pad}" role="img" aria-label="grafico">
@@ -155,11 +70,12 @@ function bars(data, { label, value = (d) => d.listens, tip, h = 140, every = 1 }
 	</svg>`
 }
 
-function pulseChart(p) {
+/** `W` e' la larghezza del disegno: piu' stretto, testo piu' grande in un riquadro piccolo. */
+export function pulseChart(p, h, W) {
 	const fmt = p.step === 'month' ? (d) => mlong.format(day(d.bucket)) : p.step === 'week' ? (d) => `settimana del ${dlong.format(day(d.bucket))}` : (d) => dlong.format(day(d.bucket))
 	const lab = p.step === 'month' ? (d) => day(d.bucket).toLocaleDateString('it-IT', { month: 'short', timeZone: 'UTC' }) : (d) => dshort.format(day(d.bucket))
 	return bars(p.data, {
-		label: lab, every: Math.ceil(p.data.length / 12),
+		label: lab, every: Math.ceil(p.data.length / 12), h, W,
 		tip: (d) => `${fmt(d)}: ${num(d.listens)} ascolti, ${hours(d.minutes)}`
 	})
 }
@@ -184,13 +100,12 @@ function calendarChart(days) {
 
 /* ---------- pezzi ---------- */
 
-const tiles = (o, extra = '') => `<div class="tiles">
+const tiles = (o) => `<div class="tiles">
 	<div class="tile"><b>${num(o.listens)}</b><span>ascolti</span></div>
 	<div class="tile"><b>${hours(o.minutes)}</b><span>di musica</span></div>
 	<div class="tile"><b>${num(o.tracks)}</b><span>brani</span></div>
 	<div class="tile"><b>${num(o.artists)}</b><span>artisti</span></div>
 	<div class="tile"><b>${num(o.albums)}</b><span>album</span></div>
-	${extra}
 </div>
 ${o.undated ? `<p class="muted small" style="margin:10px 0 0">${num(o.undated)} ascolti arrivano dai totali di prima dello storico: contano in "Sempre", ma senza data non entrano nei periodi e nei grafici.</p>` : ''}`
 
@@ -209,13 +124,13 @@ function rankList(items, kind) {
 	</li>`).join('')}</ol>`
 }
 
-const tops = (t) => `<div class="cols" style="margin-bottom:16px">
+const tops = (t) => `<div class="cols">
 	<section><h2>Brani</h2>${rankList(t.tracks, 'track')}</section>
 	<section><h2>Artisti</h2>${rankList(t.artists, 'artist')}</section>
 	<section><h2>Album</h2>${rankList(t.albums, 'album')}</section>
 </div>`
 
-function recentTable(rows, names) {
+export function recentTable(rows, names) {
 	if (!rows.length) return '<div class="empty">Nessun ascolto.</div>'
 	return `<table><tbody>${rows.map((r) => `<tr>
 		<td style="width:48px">${cover(r.cover)}</td>
@@ -240,7 +155,7 @@ function numberOnes(n) {
 
 function clockCharts(c) {
 	const WD = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica']
-	return `<div class="cols" style="margin-bottom:16px">
+	return `<div class="cols">
 		<section><h2>Ore del giorno</h2>${bars(c.hours.map((v, h) => ({ h, listens: v })), { label: (d) => d.h, every: 3, h: 110, tip: (d) => `${d.h}:00–${d.h}:59: ${num(d.listens)} ascolti` })}</section>
 		<section><h2>Giorni della settimana</h2>${bars(c.weekdays.map((v, i) => ({ i, listens: v })), { label: (d) => WD[d.i].slice(0, 3), h: 110, tip: (d) => `${WD[d.i]}: ${num(d.listens)} ascolti` })}</section>
 	</div>`
@@ -257,7 +172,7 @@ function milestonesList(ms, names) {
 
 function devicesBox(d) {
 	const list = (rows, label = (x) => x) => rows.length ? `<table><tbody>${rows.map((r) => `<tr><td>${esc(label(r.name))}</td><td class="num">${num(r.listens)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">—</div>'
-	return `<div class="cols" style="margin-bottom:16px">
+	return `<div class="cols">
 		<section><h2>Client</h2>${list(d.clients)}</section>
 		<section><h2>Qualità</h2>${list(d.qualities, (q) => QUALITY[q] ?? q)}</section>
 		<section><h2>Da dove arriva l'ascolto</h2>${list(d.sources, (s) => SOURCE[s] ?? s)}
@@ -267,38 +182,33 @@ function devicesBox(d) {
 
 /* ---------- viste ---------- */
 
-let users = []
-const names = () => new Map(users.map((u) => [u.userId, u.username]))
-
-function report(r, userId) {
-	const nm = names()
+function report(r, userId, nm) {
 	const people = userId === undefined
-		? `<section><h2>Utenti, ${RANGE_LABEL.all}</h2><table><thead><tr><th>Utente</th><th class="num">ascolti</th><th class="num">musica</th><th class="num">artisti</th><th>artista preferito</th><th class="num">ultimo</th></tr></thead><tbody>
+		? `<section><h2>Utenti, ${RANGE_LABEL.all}</h2><div class="scroll"><table><thead><tr><th>Utente</th><th class="num">ascolti</th><th class="num">musica</th><th class="num">artisti</th><th>artista preferito</th><th class="num">ultimo</th></tr></thead><tbody>
 			${r.people.map((p) => `<tr><td>${link('u', p.userId, esc(p.username))}</td><td class="num">${num(p.listens)}</td><td class="num">${hours(p.minutes)}</td><td class="num">${num(p.artists)}</td><td>${esc(p.topArtist ?? '—')}</td><td class="num small muted">${p.last ? ago(p.last) : '—'}</td></tr>`).join('')}
-			</tbody></table></section>`
+			</tbody></table></div></section>`
 		: `<section><h2>In comune con gli altri</h2>${r.people.length ? `<table><thead><tr><th>Utente</th><th class="num">affinità</th><th>artisti in comune</th></tr></thead><tbody>
 			${r.people.map((p) => `<tr><td>${link('u', p.userId, esc(p.username))}</td><td class="num">${p.affinity}%</td><td class="small">${p.shared.map((a) => link('artist', a.id, esc(a.name))).join(', ') || '<span class="muted">nessuno</span>'}</td></tr>`).join('')}
 			</tbody></table><p class="muted small">Affinità: quota di artisti in comune fra i 50 più ascoltati di ciascuno.</p>` : '<div class="empty">Nessun altro ascoltatore.</div>'}</section>`
 	return `
 		<section><h2>${userId === undefined ? 'Tutto il server' : esc(nm.get(userId))}, ${RANGE_LABEL[r.range]}</h2>
 			${tiles(r.overview)}
-			${userId !== undefined ? `<p class="small" style="margin:12px 0 0">Esporta tutti gli ascolti: <a href="/admin/api/stats/export/${userId}.csv" style="color:var(--accent)">CSV</a> · <a href="/admin/api/stats/export/${userId}.json" style="color:var(--accent)">JSON</a></p>` : ''}
+			${userId !== undefined ? `<p class="small" style="margin:12px 0 0">Esporta tutti gli ascolti: <a class="accent" href="/admin/api/stats/export/${userId}.csv">CSV</a> · <a class="accent" href="/admin/api/stats/export/${userId}.json">JSON</a></p>` : ''}
 		</section>
 		<section><h2>Andamento</h2>${pulseChart(r.pulse)}</section>
 		${tops(r.top)}
 		<section><h2>Ultimo anno</h2>${calendarChart(r.calendar)}</section>
 		${clockCharts(r.clock)}
 		${numberOnes(r.numberOnes)}
-		<div style="height:16px"></div>
 		${devicesBox(r.devices)}
-		<div class="cols" style="margin-bottom:16px">
+		<div class="cols">
 			<section><h2>Ultimi ascolti</h2>${recentTable(r.recent, userId === undefined ? nm : null)}</section>
 			<section><h2>Traguardi</h2>${milestonesList(r.milestones, userId === undefined ? nm : null)}</section>
 		</div>
 		${people}`
 }
 
-function entityView(e) {
+function entityView(e, nm) {
 	const listeners = e.listeners.length ? `<table><thead><tr><th>Utente</th><th class="num">ascolti</th>${e.kind === 'artist' ? '<th class="num">settimane al n.1</th>' : ''}</tr></thead><tbody>
 		${e.listeners.map((l) => `<tr><td>${link('u', l.userId, esc(l.username))}</td><td class="num">${num(l.listens)}</td>${e.kind === 'artist' ? `<td class="num">${num(l.weeksAtOne)}</td>` : ''}</tr>`).join('')}</tbody></table>` : '<div class="empty">Nessuno nel periodo.</div>'
 	return `
@@ -313,90 +223,52 @@ function entityView(e) {
 			</div>
 		</div></section>
 		<section><h2>Andamento, ${RANGE_LABEL[e.range]}</h2>${pulseChart({ step: { '7d': 'day', '30d': 'day', '365d': 'week', all: 'month' }[e.range], data: e.pulse })}</section>
-		<div class="cols" style="margin-bottom:16px">
+		<div class="cols">
 			<section><h2>Chi lo ascolta</h2>${listeners}</section>
 			<section><h2>Brani</h2>${rankList(e.top.tracks, 'track')}</section>
 			${e.kind === 'artist' ? `<section><h2>Album</h2>${rankList(e.top.albums, 'album')}</section>` : ''}
 		</div>
-		<section><h2>Ultimi ascolti</h2>${recentTable(e.recent, names())}</section>`
+		<section><h2>Ultimi ascolti</h2>${recentTable(e.recent, nm)}</section>`
 }
 
-/* ---------- in ascolto ora: ogni 10 secondi ---------- */
-
-let playing = []
-function renderLive() {
-	const r = route()
-	const list = playing.filter((p) => r.kind !== 'u' || String(p.userId) === r.id)
-	$('#live-box').hidden = r.kind === 'artist' || r.kind === 'album'
-	$('#live').innerHTML = list.length ? list.map((p) => {
+/** Le schede "in ascolto ora". L'avanzamento e' stimato dall'ora dello stream. */
+export function liveCards(list) {
+	if (!list.length) return '<div class="empty">Nessuno sta ascoltando.</div>'
+	return `<div class="live">${list.map((p) => {
 		const elapsed = Math.min(p.duration, Math.round((Date.now() - p.start) / 1000))
-		return `<div class="np">
+		return `<div class="np" data-start="${p.start}" data-duration="${p.duration}">
 			${p.cover ? `<img class="cover" src="${esc(thumb(p.cover, 120))}" alt="">` : '<span class="cover"></span>'}
 			<div style="min-width:0">
 				<div class="who">${link('u', p.userId, esc(p.username))}</div>
-				<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(p.title)}</b></div>
-				<div class="muted small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${link('artist', p.artistId, esc(p.artist))} — ${link('album', p.albumId, esc(p.album))}</div>
+				<div class="ellipsis"><b>${esc(p.title)}</b></div>
+				<div class="muted small ellipsis">${link('artist', p.artistId, esc(p.artist))} — ${link('album', p.albumId, esc(p.album))}</div>
 				<div class="prog"><i style="width:${(elapsed / p.duration) * 100}%"></i></div>
 				<div class="small muted">${mmss(elapsed)} / ${mmss(p.duration)} (stima)
 					${p.client ? `<span class="chip">${esc(p.client)}</span>` : ''}${p.device ? `<span class="chip" title="credenziale">${esc(p.device)}</span>` : ''}
 					<span class="chip">${QUALITY[p.quality] ?? esc(p.quality)}</span><span class="chip">${p.from === 'cache' ? 'dalla cache' : 'da Deezer'}</span>
 					${p.ip ? `<span class="chip">${esc(p.ip)}</span>` : ''}</div>
 			</div></div>`
-	}).join('') : '<div class="empty">Nessuno sta ascoltando.</div>'
+	}).join('')}</div>`
 }
 
-async function pollLive() {
-	try {
-		const data = await api('/live')
-		playing = data.playing
-		const first = !users.length
-		users = data.users
-		if (first) fillUsers()
-		renderLive()
-	} catch (err) {
-		$('#live').innerHTML = `<div class="empty">${esc(err.message)}</div>`
-	}
-}
-// l'avanzamento scorre ogni secondo senza chiedere niente al server
-setInterval(renderLive, 1000)
-setInterval(pollLive, 10_000)
-
-/* ---------- navigazione ---------- */
-
-function fillUsers() {
-	const r = route()
-	$('#who').innerHTML = `<option value="">Tutto il server</option>` +
-		users.slice().sort((a, b) => a.username.localeCompare(b.username)).map((u) => `<option value="${u.userId}">${esc(u.username)} (${num(u.listens)})</option>`).join('')
-	$('#who').value = r.kind === 'u' ? r.id : ''
+/** La vista "Statistiche": barra con utente e periodo, poi il resto. */
+export function statsToolbar(users) {
+	const r = statsRoute()
+	const options = users.slice().sort((a, b) => a.username.localeCompare(b.username))
+		.map((u) => `<option value="${u.userId}" ${r.kind === 'u' && String(u.userId) === r.id ? 'selected' : ''}>${esc(u.username)} (${num(u.listens)})</option>`).join('')
+	return `<div class="toolbar">
+		<select id="stats-who" aria-label="Utente"><option value="">Tutto il server</option>${options}</select>
+		<div class="seg" role="group" aria-label="Periodo">${Object.entries({ '7d': '7 giorni', '30d': '30 giorni', '365d': '12 mesi', all: 'Sempre' })
+			.map(([k, v]) => `<a class="${k === r.range ? 'on' : ''}" href="${href(r.kind, r.id, k)}">${v}</a>`).join('')}</div>
+	</div>`
 }
 
-let loading = 0
-async function load() {
-	const r = route(), mine = ++loading
-	$('#who').value = r.kind === 'u' ? r.id : ''
-	for (const b of document.querySelectorAll('#range button')) b.classList.toggle('on', b.dataset.r === r.range)
-	renderLive()
-	try {
-		const html = r.kind === 'u' ? report(await api(`/user/${r.id}?range=${r.range}`), Number(r.id))
-			: r.kind === 'artist' || r.kind === 'album' ? entityView(await api(`/${r.kind}/${encodeURIComponent(r.id)}?range=${r.range}`))
-			: report(await api(`/server?range=${r.range}`))
-		if (mine === loading) $('#view').innerHTML = html
-	} catch (err) {
-		if (mine === loading) $('#view').innerHTML = `<section class="empty">${esc(err.message)}</section>`
-	}
+export async function statsView(users) {
+	const r = statsRoute()
+	const nm = new Map(users.map((u) => [u.userId, u.username]))
+	if (r.kind === 'u') return report(await statsApi(`/user/${r.id}?range=${r.range}`), Number(r.id), nm)
+	if (r.kind === 'artist' || r.kind === 'album') return entityView(await statsApi(`/${r.kind}/${encodeURIComponent(r.id)}?range=${r.range}`), nm)
+	return report(await statsApi(`/server?range=${r.range}`), undefined, nm)
 }
 
-$('#who').addEventListener('change', (e) => go(e.target.value ? 'u' : 'server', e.target.value))
-$('#range').addEventListener('click', (e) => {
-	const b = e.target.closest('button[data-r]')
-	if (b) { const r = route(); go(r.kind, r.id, b.dataset.r) }
-})
-addEventListener('hashchange', () => { load(); scrollTo(0, 0) })
-// le classifiche cambiano piano: ogni minuto basta, e solo se la scheda e' visibile
-setInterval(() => { if (!document.hidden) load() }, 60_000)
-
-await pollLive()
-load()
-</script>
-</body>
-</html>
+export const statsHref = href

@@ -1,4 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express'
+import { readFileSync } from 'node:fs'
 import {
 	addAccount,
 	allSettings,
@@ -17,35 +18,57 @@ import {
 	DEFAULT_SETTINGS
 } from './db.ts'
 import { checkArl, poolStatus, reloadPool } from './deezer.ts'
+import { requireAdmin } from './oidc.ts'
 import * as cache from './cache.ts'
 import * as stats from './stats.ts'
 import { nowPlaying } from './listens.ts'
-
-/** Autenticazione dell'area admin: HTTP Basic sugli utenti con flag admin.
- *  Nessuna sessione da gestire, ci pensa il browser. */
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
-	const header = req.headers.authorization ?? ''
-	const [scheme, encoded] = header.split(' ')
-	if (scheme === 'Basic' && encoded) {
-		const [username, ...rest] = Buffer.from(encoded, 'base64').toString('utf8').split(':')
-		const user = username ? getUser(username) : undefined
-		if (user && user.is_admin === 1 && userPassword(user) === rest.join(':')) {
-			req.user = user
-			next()
-			return
-		}
-	}
-	res.setHeader('WWW-Authenticate', 'Basic realm="Ruscello"')
-	res.status(401).json({ error: 'Credenziali amministratore richieste' })
-}
 
 const wrap =
 	(fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response) =>
 		Promise.resolve(fn(req, res)).catch((err: Error) => res.status(400).json({ error: err.message }))
 
+/** Il commit in esecuzione: `git archive` lo scrive in version.txt (vedi
+ *  .gitattributes). In un checkout resta il segnaposto, cioe' sviluppo. */
+const VERSION = (() => {
+	const raw = readFileSync(new URL('./version.txt', import.meta.url), 'utf8').trim()
+	return raw.startsWith('$Format') ? 'sviluppo' : raw
+})()
+
+/** Una chiamata verso l'esterno, con tempo di risposta e tetto di 5 secondi. */
+async function probe(url: string, ok: (res: globalThis.Response, body: string) => boolean) {
+	const start = Date.now()
+	try {
+		const res = await fetch(url, { signal: AbortSignal.timeout(5000), headers: { 'User-Agent': 'ruscello' } })
+		const body = await res.text()
+		return { ok: ok(res, body), ms: Date.now() - start, code: res.status }
+	} catch (err) {
+		return { ok: false, ms: Date.now() - start, error: (err as Error).message }
+	}
+}
+
+// Lo stato si guarda da una pagina che si aggiorna da sola: senza memoria
+// ogni scheda aperta farebbe due chiamate in uscita ogni 10 secondi.
+let checked: { at: number; deezer: Awaited<ReturnType<typeof probe>>; public?: Awaited<ReturnType<typeof probe>> } | undefined
+async function outside() {
+	if (checked && Date.now() - checked.at < 60_000) return checked
+	const publicUrl = process.env.PUBLIC_URL?.replace(/\/+$/, '')
+	const [deezer, pub] = await Promise.all([
+		probe('https://api.deezer.com/infos', (res, body) => res.ok && body.startsWith('{') && !body.includes('"error"')),
+		// senza credenziali risponde con un errore Subsonic: basta che risponda lui
+		publicUrl ? probe(`${publicUrl}/rest/ping?f=json`, (res, body) => res.ok && body.includes('subsonic-response')) : undefined
+	])
+	checked = { at: Date.now(), deezer, public: pub }
+	return checked
+}
+
 export function adminRouter(): Router {
 	const router = Router()
 	router.use(requireAdmin)
+
+	router.get('/api/me', (_req, res) => {
+		const { name, email, via } = res.locals.admin
+		res.json({ name, email, via })
+	})
 
 	router.get('/api/state', (_req, res) => {
 		res.json({
@@ -65,6 +88,22 @@ export function adminRouter(): Router {
 			cache: cache.stats()
 		})
 	})
+
+	router.get(
+		'/api/status',
+		wrap(async (_req, res) => {
+			const accounts = poolStatus(listAccounts())
+			const out = await outside()
+			res.json({
+				version: VERSION,
+				uptime: Math.round(process.uptime()),
+				accounts: { total: accounts.filter((a) => a.enabled).length, live: accounts.filter((a) => a.live).length },
+				deezer: out.deezer,
+				public: out.public ? { url: process.env.PUBLIC_URL, ...out.public } : null,
+				checkedAt: out.at
+			})
+		})
+	)
 
 	router.put(
 		'/api/settings',

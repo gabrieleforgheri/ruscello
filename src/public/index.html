@@ -3,127 +3,158 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ruscello — Amministrazione</title>
+<title>Ruscello — yrb4g's hosting</title>
 <style>
 	:root {
 		color-scheme: light dark;
 		--bg: #f6f7f9; --card: #fff; --fg: #15181d; --muted: #6b7280;
-		--line: #e3e6ea; --accent: #2563eb; --ok: #15803d; --bad: #b91c1c;
+		--line: #e3e6ea; --accent: #2563eb; --ok: #15803d; --bad: #b91c1c; --cell: #eef0f3;
+		--side: 232px; --rail: 60px;
 	}
 	@media (prefers-color-scheme: dark) {
 		:root { --bg: #0f1115; --card: #171a21; --fg: #e8eaed; --muted: #9aa1ad;
-			--line: #262b35; --accent: #60a5fa; --ok: #4ade80; --bad: #f87171; }
+			--line: #262b35; --accent: #60a5fa; --ok: #4ade80; --bad: #f87171; --cell: #1f232b; }
 	}
 	* { box-sizing: border-box }
 	body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, sans-serif }
-	header { padding: 24px 16px; border-bottom: 1px solid var(--line); background: var(--card) }
-	header div { max-width: 880px; margin: 0 auto }
-	h1 { margin: 0; font-size: 20px }
-	header p { margin: 4px 0 0; color: var(--muted); font-size: 13px }
-	main { max-width: 880px; margin: 0 auto; padding: 16px }
-	section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px }
-	h2 { margin: 0 0 12px; font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted) }
+	a { color: inherit; text-decoration: none }
+	a:hover, a.accent { color: var(--accent) }
+
+	/* intestazione del sito */
+	.site { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px;
+		background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5 }
+	.site .brand { font-weight: 700; letter-spacing: .01em; font-size: 17px; white-space: nowrap }
+	.site .right { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--muted); min-width: 0 }
+	.site .right .me { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+	.site .right a.domain { color: var(--fg); font-weight: 600; white-space: nowrap }
+
+	/* barra laterale */
+	.shell { display: flex; min-height: calc(100vh - 56px) }
+	aside { width: var(--side); flex: none; border-right: 1px solid var(--line); background: var(--card);
+		position: sticky; top: 56px; height: calc(100vh - 56px); overflow-y: auto; transition: width .15s; z-index: 4 }
+	aside .top { display: flex; align-items: center; gap: 10px; padding: 12px; border-bottom: 1px solid var(--line) }
+	aside .top button { width: 36px; height: 36px; flex: none; display: grid; place-items: center; padding: 0;
+		background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; cursor: pointer }
+	aside .top b { font-size: 16px; white-space: nowrap; overflow: hidden }
+	aside nav { padding: 8px }
+	aside nav a { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; color: var(--muted);
+		white-space: nowrap; overflow: hidden; margin-bottom: 2px }
+	aside nav a:hover { background: var(--bg); color: var(--fg) }
+	aside nav a.on { background: var(--accent); color: #fff }
+	aside svg { flex: none; width: 20px; height: 20px; overflow: hidden }
+	body.rail aside { width: var(--rail) }
+	body.rail aside .top b, body.rail aside nav a span { display: none }
+	.backdrop { display: none }
+	@media (max-width: 760px) {
+		body:not(.rail) aside { position: fixed; left: 0; top: 56px; box-shadow: 0 10px 30px rgba(0,0,0,.25) }
+		body:not(.rail) .backdrop { display: block; position: fixed; inset: 56px 0 0 0; background: rgba(0,0,0,.35); z-index: 3 }
+		body:not(.rail) .shell main { margin-left: var(--rail) }
+		.site .right .me { display: none }
+	}
+
+	main { flex: 1; min-width: 0; padding: 20px 16px; max-width: 1140px }
+	h1.page { margin: 0 0 16px; font-size: 22px }
+	section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; min-width: 0 }
+	h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600 }
+	h3.title { margin: 0; font-size: 24px }
 	table { width: 100%; border-collapse: collapse; font-size: 14px }
-	th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line) }
+	th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: middle }
 	th { color: var(--muted); font-weight: 500; font-size: 12px }
+	td.num, th.num { text-align: right; font-variant-numeric: tabular-nums }
 	tr:last-child td { border-bottom: 0 }
-	input, select, button { font: inherit; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line);
-		background: var(--bg); color: var(--fg) }
+	.scroll { overflow-x: auto }
+	input, select, button { font: inherit; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--fg) }
 	button { background: var(--accent); color: #fff; border-color: transparent; cursor: pointer }
 	button.ghost { background: transparent; color: var(--muted); border-color: var(--line) }
 	button:disabled { opacity: .5; cursor: default }
 	form.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px }
 	form.row input { flex: 1; min-width: 140px }
 	label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted) }
-	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px }
+	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px }
 	.field { display: flex; flex-direction: column; gap: 4px }
 	.field span { font-size: 12px; color: var(--muted) }
-	.ok { color: var(--ok) } .bad { color: var(--bad) }
-	.muted { color: var(--muted) }
-	#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; background: var(--fg);
+	.ok { color: var(--ok) } .bad { color: var(--bad) } .muted { color: var(--muted) } .small { font-size: 13px }
+	.actions { text-align: right; white-space: nowrap }
+	code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 13px }
+	#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; background: var(--fg); z-index: 10;
 		color: var(--bg); padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none }
 	#toast.show { opacity: 1 }
-	code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 13px }
+
+	/* home */
+	.status-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap }
+	.badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 18px; padding: 2px 12px; border-radius: 999px; border: 2px solid currentColor }
+	.checks { list-style: none; margin: 0; padding: 0 }
+	.checks li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap }
+	.checks li:last-child { border-bottom: 0 }
+	.checks .v { text-align: right; font-variant-numeric: tabular-nums; margin-left: auto }
+	.meter-bar { height: 8px; background: var(--cell); border-radius: 4px; overflow: hidden; margin: 8px 0 }
+	.meter-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px }
+
+	/* statistiche (vedi ascolti.js) */
+	.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px }
+	.toolbar select { padding: 6px 10px }
+	.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: var(--card) }
+	.seg a { padding: 6px 12px; color: var(--muted); font-size: 14px }
+	.seg a.on { background: var(--accent); color: #fff }
+	.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; margin-bottom: 16px }
+	.cols > section { margin-bottom: 0 }
+	.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px }
+	.tile b { display: block; font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2 }
+	.tile span { font-size: 12px; color: var(--muted) }
+	ol.rank { list-style: none; margin: 0; padding: 0 }
+	ol.rank li { display: grid; grid-template-columns: 22px 40px 1fr auto; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line) }
+	ol.rank li:last-child { border-bottom: 0 }
+	ol.rank .n { color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums }
+	ol.rank .what { min-width: 0 }
+	ol.rank .what div, .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+	ol.rank .meter { height: 3px; background: var(--accent); border-radius: 2px; margin-top: 3px; opacity: .7 }
+	ol.rank .count { font-variant-numeric: tabular-nums; font-size: 14px; text-align: right }
+	img.cover, span.cover { width: 40px; height: 40px; border-radius: 5px; object-fit: cover; background: var(--cell); display: block }
+	img.cover.round, span.cover.round { border-radius: 50% }
+	img.big { width: 120px; height: 120px; border-radius: 10px; object-fit: cover; background: var(--cell) }
+	.live { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px }
+	.np { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 9px }
+	.np img, .np span.cover { width: 64px; height: 64px }
+	.np .who { font-size: 12px; color: var(--accent); font-weight: 600 }
+	.np .prog { height: 4px; background: var(--cell); border-radius: 2px; margin: 6px 0 4px; overflow: hidden }
+	.np .prog i { display: block; height: 100%; background: var(--accent); border-radius: 2px }
+	.chip { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--muted); margin-right: 4px; white-space: nowrap }
+	main svg { display: block; width: 100%; height: auto; overflow: visible }
+	svg text { fill: var(--muted); font-size: 10px }
+	svg .bar { fill: var(--accent) }
+	svg .bar:hover { opacity: .75 }
+	svg .grid { stroke: var(--line) }
+	.cal { overflow-x: auto }
+	.cal svg { min-width: 720px }
+	.entity { display: flex; gap: 18px; align-items: center; flex-wrap: wrap }
+	.empty { color: var(--muted); font-size: 14px; padding: 8px 0 }
 </style>
 </head>
 <body>
-<header><div>
-	<h1>Ruscello</h1>
-	<p>Server compatibile Subsonic/Navidrome che riproduce in streaming da Deezer, senza libreria locale.</p>
-</div></header>
+<header class="site">
+	<span class="brand">yrb4g's hosting</span>
+	<div class="right"><span class="me" id="me"></span><a class="domain" href="https://yrb4g.com">yrb4g.com</a></div>
+</header>
 
-<main>
-	<section>
-		<h2>Ascolti <a href="ascolti.html" style="float:right;text-transform:none;letter-spacing:0;color:var(--accent);font-weight:500">Statistiche complete →</a></h2>
-		<div id="playing"></div>
-		<table><thead><tr><th>Utente</th><th>Ultimo ascolto</th><th style="text-align:right">7 giorni</th><th style="text-align:right">Totale</th></tr></thead>
-		<tbody id="listeners"></tbody></table>
-	</section>
-
-	<section>
-		<h2>Account Deezer</h2>
-		<table><thead><tr><th>Nome</th><th>Stato</th><th>Paese</th><th>Sessione</th><th></th></tr></thead>
-		<tbody id="accounts"></tbody></table>
-		<form class="row" id="account-form">
-			<input name="name" placeholder="Nome (facoltativo)">
-			<input name="arl" placeholder="Cookie ARL" required style="flex:2">
-			<button>Aggiungi</button>
-			<button type="button" class="ghost" id="recheck">Riverifica</button>
-		</form>
-		<p class="muted" style="font-size:13px">L'ARL si trova nei cookie di deezer.com dopo il login (<code>arl</code>). Viene verificato subito e salvato cifrato.</p>
-	</section>
-
-	<section>
-		<h2>Impostazioni</h2>
-		<form id="settings-form">
-			<div class="grid">
-				<label class="field"><span>Nome del server</span><input name="serverName"></label>
-				<label class="field"><span>Qualita predefinita (il client puo scegliere la sua)</span>
-					<select name="preferredQuality">
-						<option value="mp3_320">MP3 320 kbps — ~11 MB a brano</option>
-						<option value="flac">FLAC senza perdita — ~37 MB a brano</option>
-						<option value="mp3_128">MP3 128 kbps — ~4,6 MB a brano</option>
-					</select></label>
-				<label class="field"><span>Uso degli account</span>
-					<select name="accountStrategy">
-						<option value="round-robin">Round robin</option>
-						<option value="first-available">Sempre il primo disponibile</option>
-					</select></label>
-				<label class="field"><span>Tetto della cache audio (MB)</span><input name="cacheMaxMb" type="number" min="50"></label>
-				<label class="field"><span>Scadenza della cache (minuti, 0 = nessuna)</span><input name="cacheTtlMinutes" type="number" min="0"></label>
-				<label class="field"><span>Risultati di ricerca per tipo</span><input name="searchLimit" type="number" min="5" max="100"></label>
-				<label class="field"><span>Lingua dei generi (Accept-Language verso Deezer)</span><input name="language" placeholder="it"></label>
-			</div>
-			<div class="row"><button>Salva</button></div>
-		</form>
-	</section>
-
-	<section>
-		<h2>Utenti</h2>
-		<table><thead><tr><th>Utente</th><th>Identita&#768; SSO</th><th>Ruolo</th><th></th></tr></thead><tbody id="users"></tbody></table>
-		<form class="row" id="user-form">
-			<input name="username" placeholder="Nome utente" required>
-			<input name="password" placeholder="Password" required>
-			<label class="check"><input type="checkbox" name="isAdmin"> amministratore</label>
-			<button>Crea</button>
-		</form>
-	</section>
-
-	<section>
-		<h2>Qualita</h2>
-		<p class="muted" style="font-size:13px">I client Subsonic che hanno un'impostazione di qualita' (spesso distinta fra Wi-Fi e rete mobile) la mandano a ogni riproduzione con <code>format</code> e <code>maxBitRate</code>, e viene rispettata: <code>raw</code> o nessun limite danno il FLAC, un tetto a 320 da' MP3 320, sotto i 320 da' MP3 128. Nessuna ricodifica — e' Deezer stesso a fornire i tre formati. La scelta qui sopra vale per i client che non chiedono niente.</p>
-	</section>
-
-	<section>
-		<h2>Cache</h2>
-		<p id="cache" class="muted"></p>
-		<button class="ghost" id="clear-cache">Svuota la cache</button>
-	</section>
-</main>
+<div class="shell">
+	<aside>
+		<div class="top">
+			<button id="menu" aria-label="Apri o chiudi il menu" aria-expanded="true">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+			</button>
+			<b>Ruscello</b>
+		</div>
+		<nav id="nav"></nav>
+	</aside>
+	<div class="backdrop" id="backdrop"></div>
+	<main id="page"></main>
+</div>
 
 <div id="toast"></div>
 
 <script type="module">
+import { esc, num, hours, ago, liveCards, pulseChart, statsToolbar, statsView, statsHref } from './ascolti.js'
+
 const $ = (sel) => document.querySelector(sel)
 const toast = (msg, bad) => {
 	const el = $('#toast')
@@ -141,54 +172,214 @@ async function api(path, options = {}) {
 		body: options.body ? JSON.stringify(options.body) : undefined
 	})
 	const data = await res.json().catch(() => ({}))
+	// sessione scaduta: si passa dal login e si torna qui
+	if (res.status === 401 && data.login) location.href = `${data.login}?next=${encodeURIComponent(location.pathname + location.hash)}`
 	if (!res.ok) throw new Error(data.error ?? res.statusText)
 	return data
 }
-
 const mb = (bytes) => (bytes / 1024 / 1024).toFixed(1) + ' MB'
+const uptime = (s) => s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(s / 86400)} g ${Math.floor((s % 86400) / 3600)} h`
 
-function render(state) {
-	$('#accounts').innerHTML = state.accounts.length
-		? state.accounts.map((a) => `
-			<tr>
-				<td>${escapeHtml(a.name)}</td>
-				<td class="${a.status.startsWith('ok') ? 'ok' : 'bad'}">${escapeHtml(a.status)}</td>
-				<td>${a.country ?? '—'}</td>
-				<td>${a.live ? 'attiva' : a.enabled ? 'non connesso' : 'disabilitato'}</td>
-				<td style="text-align:right;white-space:nowrap">
-					<button class="ghost" data-toggle="${a.id}" data-enabled="${a.enabled ? '' : '1'}">${a.enabled ? 'Disabilita' : 'Abilita'}</button>
-					<button class="ghost" data-del-account="${a.id}">Elimina</button>
-				</td>
-			</tr>`).join('')
-		: '<tr><td colspan="5" class="muted">Nessun account: senza almeno un ARL valido non si riproduce nulla.</td></tr>'
+/* ---------- menu ---------- */
 
-	for (const [key, value] of Object.entries(state.settings)) {
-		const field = $(`#settings-form [name="${key}"]`)
-		if (field) field.value = value
-	}
+const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
+const PAGES = [
+	['home', 'Home', icon('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>')],
+	['account', 'Account Deezer', icon('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>')],
+	['utenti', 'Utenti', icon('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.6 3.5 5.2"/>')],
+	['statistiche', 'Statistiche', icon('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>')],
+	['impostazioni', 'Impostazioni', icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>')]
+]
+const current = () => location.hash.slice(2).split(/[/?]/)[0] || 'home'
+$('#nav').innerHTML = PAGES.map(([id, label, svg]) =>
+	`<a href="#/${id}" data-page="${id}" title="${label}">${svg}<span>${label}</span></a>`).join('')
 
-	$('#users').innerHTML = state.users.map((u) => `
-		<tr>
-			<td>${escapeHtml(u.username)}</td>
-			<td class="muted">${u.email ? escapeHtml(u.email) : 'non collegato'} &middot; ${u.app_passwords} credenziali</td>
-			<td class="muted">${u.is_admin ? 'amministratore' : 'utente'}</td>
-			<td style="text-align:right;white-space:nowrap">
-				<button class="ghost" data-email="${u.id}">Identita&#768;</button>
-				<button class="ghost" data-pw="${u.id}">Cambia password</button>
-				<button class="ghost" data-del-user="${u.id}">Elimina</button>
-			</td>
-		</tr>`).join('')
+// barra ridotta: ricordata in questo browser; sul telefono parte ridotta
+const small = matchMedia('(max-width: 760px)')
+let rail = small.matches
+try { if (!small.matches && localStorage.getItem('rail') === '1') rail = true } catch {}
+const setRail = (on, remember) => {
+	rail = on
+	document.body.classList.toggle('rail', on)
+	$('#menu').setAttribute('aria-expanded', String(!on))
+	if (remember && !small.matches) try { localStorage.setItem('rail', on ? '1' : '0') } catch {}
+}
+setRail(rail)
+$('#menu').addEventListener('click', () => setRail(!rail, true))
+$('#backdrop').addEventListener('click', () => setRail(true))
 
-	const ttl = Number(state.settings.cacheTtlMinutes)
-	$('#cache').textContent = `${state.cache.files} tracce in cache, ${mb(state.cache.bytes)} occupati su ${state.settings.cacheMaxMb} MB. `
-		+ (ttl === 0
-			? 'Sopra il tetto viene buttata la traccia usata meno di recente.'
-			: `Le tracce vengono cancellate dopo ${ttl} minuti dall'ultimo ascolto, e comunque sopra il tetto.`)
+/* ---------- pagine ---------- */
+
+let state, users = []
+
+async function home() {
+	const [status, live, week] = await Promise.all([api('/status'), api('/stats/live'), api('/stats/server?range=7d')])
+	users = live.users
+	const up = status.accounts.live > 0 && status.deezer.ok && (!status.public || status.public.ok)
+	const mark = (ok) => ok ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>'
+	const today = week.pulse.data.at(-1) ?? { listens: 0, minutes: 0 }
+	const cache = state.cache, cap = Number(state.settings.cacheMaxMb) * 1024 * 1024
+	return `<h1 class="page">Home</h1>
+		<section>
+			<div class="status-head"><h2 style="margin:0">Stato</h2>
+				<span class="badge ${up ? 'ok' : 'bad'}">${up ? 'UP ✓' : 'PROBLEMI ✗'}</span></div>
+			<ul class="checks">
+				<li><span>Account Deezer</span><span class="v">${status.accounts.live} su ${status.accounts.total} connessi ${mark(status.accounts.live > 0)}</span></li>
+				<li><span>API Deezer <span class="muted small">(ricerca e metadati)</span></span><span class="v">${status.deezer.ok ? `${status.deezer.ms} ms` : esc(status.deezer.error ?? `HTTP ${status.deezer.code}`)} ${mark(status.deezer.ok)}</span></li>
+				<li><span>API pubblica ${status.public ? `<span class="muted small">${esc(status.public.url)}</span>` : ''}</span><span class="v">${status.public
+					? `${status.public.ok ? `${status.public.ms} ms` : esc(status.public.error ?? `HTTP ${status.public.code}`)} ${mark(status.public.ok)}`
+					: '<span class="muted">non configurata (PUBLIC_URL)</span>'}</span></li>
+				<li><span>Acceso da</span><span class="v">${uptime(status.uptime)}</span></li>
+				<li><span>Versione</span><span class="v"><code>${esc(status.version)}</code></span></li>
+			</ul>
+			<p class="muted small" style="margin:8px 0 0">Controlli esterni di ${ago(status.checkedAt)}, ripetuti al massimo una volta al minuto.</p>
+		</section>
+		<section><h2>Ascoltatori attuali</h2>${liveCards(live.playing)}</section>
+		<div class="cols">
+			<section><h2>Ascolti</h2>
+				<div class="tiles">
+					<div class="tile"><b>${num(today.listens)}</b><span>oggi · ${hours(today.minutes)}</span></div>
+					<div class="tile"><b>${num(week.overview.listens)}</b><span>ultimi 7 giorni · ${hours(week.overview.minutes)}</span></div>
+				</div>
+				<div style="margin-top:12px">${pulseChart(week.pulse, 110, 460)}</div>
+				<p class="small" style="margin:8px 0 0"><a class="accent" href="${statsHref('server', null, '7d')}">Tutte le statistiche →</a></p>
+			</section>
+			<section><h2>Cache</h2>
+				<div class="tiles">
+					<div class="tile"><b>${num(cache.files)}</b><span>tracce</span></div>
+					<div class="tile"><b>${mb(cache.bytes)}</b><span>su ${num(Number(state.settings.cacheMaxMb))} MB</span></div>
+				</div>
+				<div class="meter-bar"><i style="width:${Math.min(100, (cache.bytes / cap) * 100)}%"></i></div>
+				<p class="small" style="margin:0"><a class="accent" href="#/impostazioni">Impostazioni della cache →</a></p>
+			</section>
+		</div>`
 }
 
-const escapeHtml = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c])
+function accounts() {
+	return `<h1 class="page">Account Deezer</h1>
+		<section>
+			<div class="scroll"><table><thead><tr><th>Nome</th><th>Stato</th><th>Paese</th><th>Sessione</th><th></th></tr></thead>
+			<tbody>${state.accounts.length ? state.accounts.map((a) => `
+				<tr>
+					<td>${esc(a.name)}</td>
+					<td class="${a.status.startsWith('ok') ? 'ok' : 'bad'}">${esc(a.status)}</td>
+					<td>${a.country ?? '—'}</td>
+					<td>${a.live ? 'attiva' : a.enabled ? 'non connesso' : 'disabilitato'}</td>
+					<td class="actions">
+						<button class="ghost" data-toggle="${a.id}" data-enabled="${a.enabled ? '' : '1'}">${a.enabled ? 'Disabilita' : 'Abilita'}</button>
+						<button class="ghost" data-del-account="${a.id}">Elimina</button>
+					</td>
+				</tr>`).join('') : '<tr><td colspan="5" class="muted">Nessun account: senza almeno un ARL valido non si riproduce nulla.</td></tr>'}</tbody></table></div>
+			<form class="row" id="account-form">
+				<input name="name" placeholder="Nome (facoltativo)">
+				<input name="arl" placeholder="Cookie ARL" required style="flex:2">
+				<button>Aggiungi</button>
+				<button type="button" class="ghost" id="recheck">Riverifica</button>
+			</form>
+			<p class="muted small">L'ARL si trova nei cookie di deezer.com dopo il login (<code>arl</code>). Viene verificato subito e salvato cifrato.</p>
+		</section>`
+}
 
-const refresh = () => api('/state').then(render).catch((e) => toast(e.message, true))
+function people() {
+	const stats = new Map(users.map((u) => [u.userId, u]))
+	return `<h1 class="page">Utenti</h1>
+		<section>
+			<div class="scroll"><table><thead><tr><th>Utente</th><th>Identità SSO</th><th>Ruolo</th><th class="num">Ascolti</th><th></th></tr></thead>
+			<tbody>${state.users.map((u) => `
+				<tr>
+					<td><a href="${statsHref('u', u.id, '30d')}">${esc(u.username)}</a></td>
+					<td class="muted">${u.email ? esc(u.email) : 'non collegato'} &middot; ${u.app_passwords} credenziali</td>
+					<td class="muted">${u.is_admin ? 'amministratore' : 'utente'}</td>
+					<td class="num">${num(stats.get(u.id)?.listens ?? 0)}</td>
+					<td class="actions">
+						<button class="ghost" data-email="${u.id}">Identità</button>
+						<button class="ghost" data-pw="${u.id}">Cambia password</button>
+						<button class="ghost" data-del-user="${u.id}">Elimina</button>
+					</td>
+				</tr>`).join('')}</tbody></table></div>
+			<form class="row" id="user-form">
+				<input name="username" placeholder="Nome utente" required>
+				<input name="password" placeholder="Password" required>
+				<label class="check"><input type="checkbox" name="isAdmin"> amministratore</label>
+				<button>Crea</button>
+			</form>
+		</section>`
+}
+
+function settings() {
+	const s = state.settings, ttl = Number(s.cacheTtlMinutes)
+	const sel = (name, options) => `<select name="${name}">${options.map(([v, l]) => `<option value="${v}" ${s[name] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+	return `<h1 class="page">Impostazioni</h1>
+		<section>
+			<form id="settings-form">
+				<h2>Server</h2>
+				<div class="grid">
+					<label class="field"><span>Nome del server</span><input name="serverName" value="${esc(s.serverName)}"></label>
+					<label class="field"><span>Uso degli account</span>${sel('accountStrategy', [['round-robin', 'Round robin'], ['first-available', 'Sempre il primo disponibile']])}</label>
+					<label class="field"><span>Risultati di ricerca per tipo</span><input name="searchLimit" type="number" min="5" max="100" value="${esc(s.searchLimit)}"></label>
+					<label class="field"><span>Lingua dei generi (Accept-Language verso Deezer)</span><input name="language" placeholder="it" value="${esc(s.language)}"></label>
+				</div>
+				<h2 style="margin-top:20px">Qualità</h2>
+				<div class="grid">
+					<label class="field"><span>Qualità predefinita (il client può scegliere la sua)</span>${sel('preferredQuality', [['mp3_320', 'MP3 320 kbps — ~11 MB a brano'], ['flac', 'FLAC senza perdita — ~37 MB a brano'], ['mp3_128', 'MP3 128 kbps — ~4,6 MB a brano']])}</label>
+				</div>
+				<p class="muted small">I client Subsonic che hanno un'impostazione di qualità (spesso distinta fra Wi-Fi e rete mobile) la mandano a ogni riproduzione con <code>format</code> e <code>maxBitRate</code>, e viene rispettata: <code>raw</code> o nessun limite danno il FLAC, un tetto a 320 dà MP3 320, sotto i 320 dà MP3 128. Nessuna ricodifica — è Deezer stesso a fornire i tre formati. La scelta qui sopra vale per i client che non chiedono niente.</p>
+				<h2 style="margin-top:20px">Cache</h2>
+				<div class="grid">
+					<label class="field"><span>Tetto della cache audio (MB)</span><input name="cacheMaxMb" type="number" min="50" value="${esc(s.cacheMaxMb)}"></label>
+					<label class="field"><span>Scadenza della cache (minuti, 0 = nessuna)</span><input name="cacheTtlMinutes" type="number" min="0" value="${esc(s.cacheTtlMinutes)}"></label>
+				</div>
+				<div style="margin-top:12px"><button>Salva</button></div>
+			</form>
+		</section>
+		<section>
+			<h2>Stato della cache</h2>
+			<p class="muted">${state.cache.files} tracce in cache, ${mb(state.cache.bytes)} occupati su ${esc(s.cacheMaxMb)} MB. ${ttl === 0
+				? 'Sopra il tetto viene buttata la traccia usata meno di recente.'
+				: `Le tracce vengono cancellate dopo ${ttl} minuti dall'ultimo ascolto, e comunque sopra il tetto.`}</p>
+			<button class="ghost" id="clear-cache">Svuota la cache</button>
+		</section>`
+}
+
+async function stats() {
+	if (!users.length) users = (await api('/stats/live')).users
+	return `<h1 class="page">Statistiche</h1>${statsToolbar(users)}${await statsView(users)}`
+}
+
+const RENDER = { home, account: accounts, utenti: people, statistiche: stats, impostazioni: settings }
+
+let loading = 0
+async function show({ quiet } = {}) {
+	const page = RENDER[current()] ? current() : 'home'
+	for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.dataset.page === page)
+	const mine = ++loading
+	try {
+		if (!state || !quiet || page === 'home') state = await api('/state')
+		const html = await RENDER[page]()
+		if (mine === loading) $('#page').innerHTML = html
+	} catch (err) {
+		if (mine === loading) $('#page').innerHTML = `<section class="bad">${esc(err.message)}</section>`
+	}
+}
+
+addEventListener('hashchange', () => {
+	if (small.matches) setRail(true)
+	show()
+	scrollTo(0, 0)
+})
+// Solo le pagine che si guardano: Home ogni 10 secondi, Statistiche ogni
+// minuto. Le pagine con i moduli no, se no si cancella quello che si scrive.
+setInterval(() => { if (!document.hidden && current() === 'home') show({ quiet: true }) }, 10_000)
+setInterval(() => { if (!document.hidden && current() === 'statistiche') show({ quiet: true }) }, 60_000)
+// l'avanzamento di chi ascolta scorre ogni secondo senza chiedere niente
+setInterval(() => {
+	for (const card of document.querySelectorAll('.np[data-start]')) {
+		const i = card.querySelector('.prog i')
+		if (i) i.style.width = `${Math.min(100, (Date.now() - Number(card.dataset.start)) / 10 / Number(card.dataset.duration))}%`
+	}
+}, 1000)
+
+/* ---------- azioni ---------- */
 
 const guard = (fn) => async (event) => {
 	event.preventDefault()
@@ -196,7 +387,7 @@ const guard = (fn) => async (event) => {
 	button.disabled = true
 	try {
 		await fn(event)
-		await refresh()
+		await show()
 	} catch (err) {
 		toast(err.message, true)
 	} finally {
@@ -204,41 +395,34 @@ const guard = (fn) => async (event) => {
 	}
 }
 
-$('#account-form').addEventListener('submit', guard(async (e) => {
-	const form = new FormData(e.target)
-	await api('/accounts', { method: 'POST', body: { name: form.get('name'), arl: form.get('arl') } })
-	e.target.reset()
-	toast('Account aggiunto')
-}))
+const FORMS = {
+	'account-form': async (e) => {
+		const form = new FormData(e.target)
+		await api('/accounts', { method: 'POST', body: { name: form.get('name'), arl: form.get('arl') } })
+		toast('Account aggiunto')
+	},
+	'settings-form': async (e) => {
+		await api('/settings', { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) })
+		toast('Impostazioni salvate')
+	},
+	'user-form': async (e) => {
+		const form = new FormData(e.target)
+		await api('/users', { method: 'POST', body: { username: form.get('username'), password: form.get('password'), isAdmin: form.get('isAdmin') === 'on' } })
+		toast('Utente creato')
+	}
+}
+document.addEventListener('submit', (e) => { if (FORMS[e.target.id]) guard(FORMS[e.target.id])(e) })
 
-$('#recheck').addEventListener('click', guard(async () => {
-	await api('/accounts/check', { method: 'POST' })
-	toast('Account riverificati')
-}))
-
-$('#settings-form').addEventListener('submit', guard(async (e) => {
-	await api('/settings', { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) })
-	toast('Impostazioni salvate')
-}))
-
-$('#user-form').addEventListener('submit', guard(async (e) => {
-	const form = new FormData(e.target)
-	await api('/users', { method: 'POST', body: {
-		username: form.get('username'), password: form.get('password'), isAdmin: form.get('isAdmin') === 'on'
-	} })
-	e.target.reset()
-	toast('Utente creato')
-}))
-
-$('#clear-cache').addEventListener('click', guard(async () => {
-	await api('/cache', { method: 'DELETE' })
-	toast('Cache svuotata')
-}))
+document.addEventListener('change', (e) => {
+	if (e.target.id === 'stats-who') location.hash = statsHref(e.target.value ? 'u' : 'server', e.target.value)
+})
 
 document.addEventListener('click', async (event) => {
-	const el = event.target.closest('button[data-toggle], button[data-del-account], button[data-del-user], button[data-pw]')
+	const el = event.target.closest('#recheck, #clear-cache, button[data-toggle], button[data-del-account], button[data-del-user], button[data-pw], button[data-email]')
 	if (!el) return
 	try {
+		if (el.id === 'recheck') { await api('/accounts/check', { method: 'POST' }); toast('Account riverificati') }
+		if (el.id === 'clear-cache') { await api('/cache', { method: 'DELETE' }); toast('Cache svuotata') }
 		if (el.dataset.toggle)
 			await api(`/accounts/${el.dataset.toggle}/enabled`, { method: 'POST', body: { enabled: !!el.dataset.enabled } })
 		if (el.dataset.delAccount && confirm('Eliminare questo account Deezer?'))
@@ -246,46 +430,23 @@ document.addEventListener('click', async (event) => {
 		if (el.dataset.delUser && confirm('Eliminare questo utente?'))
 			await api(`/users/${el.dataset.delUser}`, { method: 'DELETE' })
 		if (el.dataset.email) {
-			const email = prompt('Email dell\'identita\u0300 SSO (vuoto = scollega)')
+			const email = prompt('Email dell\'identità SSO (vuoto = scollega)')
 			if (email !== null) await api(`/users/${el.dataset.email}/email`, { method: 'PUT', body: { email } })
 		}
 		if (el.dataset.pw) {
 			const password = prompt('Nuova password')
 			if (password) await api(`/users/${el.dataset.pw}/password`, { method: 'PUT', body: { password } })
 		}
-		await refresh()
+		await show()
 	} catch (err) {
 		toast(err.message, true)
 	}
 })
 
-refresh()
-
-/* ---------- ascolti: si aggiorna da solo ---------- */
-
-const ago = (ms) => {
-	const s = (Date.now() - ms) / 1000
-	return s < 60 ? 'adesso' : s < 3600 ? `${Math.floor(s / 60)} min fa` : s < 86400 ? `${Math.floor(s / 3600)} h fa` : `${Math.floor(s / 86400)} g fa`
-}
-async function listening() {
-	try {
-		const res = await fetch('/admin/api/stats/live')
-		if (!res.ok) return
-		const { playing, users } = await res.json()
-		$('#playing').innerHTML = playing.length
-			? playing.map((p) => `<p style="margin:0 0 8px">&#9654; <b>${escapeHtml(p.username)}</b> ascolta <b>${escapeHtml(p.title)}</b> <span class="muted">di ${escapeHtml(p.artist)} &middot; ${escapeHtml(p.client ?? '')}</span></p>`).join('')
-			: '<p class="muted" style="margin:0 0 8px">Nessuno sta ascoltando.</p>'
-		$('#listeners').innerHTML = users.map((u) => `
-			<tr>
-				<td><a href="ascolti.html#/u/${u.userId}" style="color:inherit">${escapeHtml(u.username)}</a></td>
-				<td class="muted">${u.last ? `${escapeHtml(u.last.title)} &middot; ${escapeHtml(u.last.artist)} <span style="font-size:12px">(${ago(u.last.at)})</span>` : '&mdash;'}</td>
-				<td style="text-align:right">${u.week}</td>
-				<td style="text-align:right">${u.listens}</td>
-			</tr>`).join('')
-	} catch {}
-}
-listening()
-setInterval(listening, 10_000)
+api('/me').then((me) => {
+	$('#me').innerHTML = `${esc(me.name)}${me.via === 'sso' ? ' · <a href="/admin/auth/logout">Esci</a>' : ''}`
+}).catch(() => {})
+show()
 </script>
 </body>
 </html>

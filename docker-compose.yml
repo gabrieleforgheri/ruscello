@@ -18,5 +18,14 @@ services:
       # Token dell'API del portale (src/portale.ts). Senza, quel router non
       # viene montato: chiuso per default.
       YG_PORTAL_TOKEN: ${YG_PORTAL_TOKEN:-}
+      # Indirizzo pubblico dell'API (es. https://music.example.com): la home
+      # dell'admin controlla che risponda da fuori. Vuoto = nessun controllo.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      # Login dell'admin con OIDC (authentik). Senza, l'admin resta su HTTP
+      # Basic; con, Basic vale solo da loopback (vedi src/oidc.ts).
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_GROUP: ${OIDC_GROUP:-svc-ruscello-admin}
     volumes:
       - ./data:/data
