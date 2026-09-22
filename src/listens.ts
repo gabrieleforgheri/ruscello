@@ -29,6 +29,8 @@ export type Live = {
 	quality: string
 	from: 'cache' | 'deezer'
 	ip?: string
+	/** Secondi gia' ascoltati quando e' partito da qui: una ripresa a meta'. */
+	offset: number
 	scrobbled: boolean
 	settled: boolean
 	timer?: NodeJS.Timeout
@@ -77,7 +79,12 @@ function settle(l: Live, now: number) {
 
 /** Ogni `stream`. Le richieste successive dello stesso brano (Range, seek)
  *  non sono un nuovo ascolto. */
-export function streamed(user: { id: number; username: string }, track: CTrack, info: Heard, now = Date.now()) {
+export function streamed(
+	user: { id: number; username: string },
+	track: CTrack,
+	{ offset = 0, ...info }: Heard & { offset?: number },
+	now = Date.now()
+) {
 	const mine = heard.get(user.id) ?? new Map<string, Heard>()
 	mine.delete(track.id) // reinserito in fondo: l'ordine della Map e' l'eta'
 	mine.set(track.id, info)
@@ -92,7 +99,7 @@ export function streamed(user: { id: number; username: string }, track: CTrack, 
 	// lo stesso brano, dopo una pausa piu' lunga del brano: il client lo
 	// riprende senza annunciarlo di nuovo. Un brano diverso e' un precaricamento.
 	if (announcers.has(key(user.id, info.client)) && cur?.trackId !== track.id) return
-	begin(user, track, info, now)
+	begin(user, track, info, now, offset)
 }
 
 /** Ogni `scrobble` con submission=false: questo brano e' partito adesso. */
@@ -111,7 +118,7 @@ export function announced(
 	begin(user, track, info, now)
 }
 
-function begin(user: { id: number; username: string }, track: CTrack, info: Heard, now: number) {
+function begin(user: { id: number; username: string }, track: CTrack, info: Heard, now: number, offset = 0) {
 	const cur = live.get(user.id)
 	if (cur) settle(cur, now)
 	const next: Live = {
@@ -121,6 +128,7 @@ function begin(user: { id: number; username: string }, track: CTrack, info: Hear
 		start: now,
 		duration: track.duration || FALLBACK_DURATION,
 		...info,
+		offset: Math.min(offset, track.duration || FALLBACK_DURATION),
 		scrobbled: false,
 		settled: false
 	}
@@ -143,8 +151,10 @@ export function scrobbled(userId: number, trackId: string, time: number | undefi
  *  sa se l'ha messo in pausa: l'avanzamento e' una stima. */
 export function nowPlaying(now = Date.now()) {
 	return [...live.values()]
-		.filter((l) => now - l.start < l.duration * 1000 + GRACE)
+		.filter((l) => now - l.start + l.offset * 1000 < l.duration * 1000 + GRACE)
 		.map((l) => {
+			// solo per mostrare: gli ascolti contano da quando e' partito davvero
+			const start = l.start - l.offset * 1000
 			const t = cached<CTrack>(l.trackId, true)
 			return {
 				userId: l.userId,
@@ -156,9 +166,9 @@ export function nowPlaying(now = Date.now()) {
 				album: t?.album ?? '',
 				albumId: t?.albumId,
 				cover: t?.cover ?? (t?.albumId ? cached<CAlbum>(t.albumId, true)?.cover : undefined),
-				start: l.start,
+				start,
 				duration: l.duration,
-				elapsed: Math.min(l.duration, Math.round((now - l.start) / 1000)),
+				elapsed: Math.min(l.duration, Math.round((now - start) / 1000)),
 				client: l.client,
 				device: l.device,
 				quality: l.quality,

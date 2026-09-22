@@ -89,6 +89,16 @@ test('chi manda "sto riproducendo" non passa al brano precaricato', () => {
 	assert.equal(nowPlaying(2_001_000)[0]?.trackId, 'tr-2')
 })
 
+test('un brano ripreso a meta\' si vede a meta\'', () => {
+	clear()
+	streamed(user, A, { ...info, offset: 100 }, 1_000_000)
+	const [p] = nowPlaying(1_010_000)
+	assert.equal(p?.elapsed, 110)
+	assert.equal(p?.start, 900_000)
+	// finisce 100 s prima del brano intero
+	assert.equal(nowPlaying(1_000_000 + 100_000 + 31_000).length, 0)
+})
+
 test('con lo scrobble conta lo scrobble, non lo stream', () => {
 	clear()
 	streamed(user, A, { ...info, client: 'bravo' }, 0)
