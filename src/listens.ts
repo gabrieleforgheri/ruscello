@@ -9,7 +9,14 @@ import { cached, withArtists, type CAlbum, type CTrack } from './catalog.ts'
  *  almeno meta' della sua durata o 4 minuti, la regola di last.fm. Un client
  *  che ha fatto scrobble almeno una volta e' uno che li manda: i suoi stream
  *  non contano mai da soli, altrimenti un brano saltato diventerebbe un
- *  ascolto. */
+ *  ascolto.
+ *
+ *  Chi sta ascoltando cosa lo dice lo scrobble "sto riproducendo"
+ *  (submission=false), quando il client lo manda: Feishin e molti altri
+ *  scaricano in anticipo il brano dopo per non lasciare pause, e dagli stream
+ *  sembrava che si stesse gia' ascoltando quello. Per i client che lo mandano
+ *  gli stream servono solo a sapere qualita', cache e IP; per gli altri resta
+ *  lo stream a decidere. */
 
 export type Live = {
 	userId: number
@@ -31,6 +38,12 @@ export type Live = {
 // quali client fanno scrobble; lo storico vero e' in `listens`.
 const live = new Map<number, Live>()
 const scrobblers = new Set<string>()
+/** Client che mandano "sto riproducendo": per loro lo stream non cambia brano. */
+const announcers = new Set<string>()
+type Heard = Pick<Live, 'client' | 'device' | 'quality' | 'from' | 'ip'>
+/** Gli ultimi stream di ogni utente, per brano: da li' qualita' e IP. */
+const heard = new Map<number, Map<string, Heard>>()
+const HEARD_MAX = 10
 const GRACE = 30_000
 const FALLBACK_DURATION = 240
 
@@ -64,17 +77,40 @@ function settle(l: Live, now: number) {
 
 /** Ogni `stream`. Le richieste successive dello stesso brano (Range, seek)
  *  non sono un nuovo ascolto. */
-export function streamed(
-	user: { id: number; username: string },
-	track: CTrack,
-	info: Pick<Live, 'client' | 'device' | 'quality' | 'from' | 'ip'>,
-	now = Date.now()
-) {
+export function streamed(user: { id: number; username: string }, track: CTrack, info: Heard, now = Date.now()) {
+	const mine = heard.get(user.id) ?? new Map<string, Heard>()
+	mine.delete(track.id) // reinserito in fondo: l'ordine della Map e' l'eta'
+	mine.set(track.id, info)
+	if (mine.size > HEARD_MAX) mine.delete(mine.keys().next().value!)
+	heard.set(user.id, mine)
+
 	const cur = live.get(user.id)
 	if (cur && cur.trackId === track.id && now - cur.start < cur.duration * 1000) {
-		cur.ip = info.ip
+		Object.assign(cur, info) // un Range, o lo stream arrivato dopo l'annuncio
 		return
 	}
+	if (announcers.has(key(user.id, info.client))) return // e' un precaricamento
+	begin(user, track, info, now)
+}
+
+/** Ogni `scrobble` con submission=false: questo brano e' partito adesso. */
+export function announced(
+	user: { id: number; username: string },
+	track: CTrack,
+	client: string | undefined,
+	device: string | undefined,
+	now = Date.now()
+) {
+	announcers.add(key(user.id, client))
+	const cur = live.get(user.id)
+	// lo stesso annuncio ripetuto a brano in corso non lo fa ripartire
+	if (cur && cur.trackId === track.id && now - cur.start < cur.duration * 1000) return
+	const info = heard.get(user.id)?.get(track.id) ?? { client, device, quality: '', from: 'cache' as const }
+	begin(user, track, info, now)
+}
+
+function begin(user: { id: number; username: string }, track: CTrack, info: Heard, now: number) {
+	const cur = live.get(user.id)
 	if (cur) settle(cur, now)
 	const next: Live = {
 		userId: user.id,
@@ -98,7 +134,7 @@ export function scrobbled(userId: number, trackId: string, time: number | undefi
 	const cur = live.get(userId)
 	if (cur?.trackId === trackId) cur.scrobbled = true
 	const at = time && time > 0 && time <= now + 60_000 ? time : now
-	recordListen(userId, trackId, at, 'scrobble', client, cur?.trackId === trackId ? cur.quality : undefined)
+	recordListen(userId, trackId, at, 'scrobble', client, heard.get(userId)?.get(trackId)?.quality || undefined)
 }
 
 /** Chi ha chiesto un brano che, a quest'ora, starebbe ancora suonando. Non si
@@ -135,4 +171,6 @@ export function _reset() {
 	for (const l of live.values()) clearTimeout(l.timer)
 	live.clear()
 	scrobblers.clear()
+	announcers.clear()
+	heard.clear()
 }

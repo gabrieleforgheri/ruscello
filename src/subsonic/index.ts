@@ -458,7 +458,12 @@ export function subsonicRouter(): Router {
 
 	on('scrobble', async (req, res) => {
 		for (const id of many(req, 'id')) {
-			if (str(req, 'submission') === 'false') continue
+			if (str(req, 'submission') === 'false') {
+				// "sto riproducendo": non e' un ascolto, ma dice quale brano suona
+				const track = await catalog.getTrack(id).catch(() => undefined)
+				if (track) listens.announced(req.user!, track, str(req, 'c'), req.device)
+				continue
+			}
 			await catalog.getTrack(id).catch(() => undefined)
 			library.recordPlay(req.user!.id, id)
 			listens.scrobbled(req.user!.id, id, num(req, 'time'), str(req, 'c'))

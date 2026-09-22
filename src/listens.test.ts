@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { initSecrets } from './secrets.ts'
 import { createUser, getDb, initDb } from './db.ts'
 import { remember, type CTrack } from './catalog.ts'
-import { _reset, nowPlaying, scrobbled, streamed } from './listens.ts'
+import { _reset, announced, nowPlaying, scrobbled, streamed } from './listens.ts'
 import * as stats from './stats.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-listens-'))
@@ -68,6 +68,20 @@ test('un brano saltato non conta, e nemmeno un seek', () => {
 	streamed(user, B, { ...info, client: 'muto' }, 60_000)
 	assert.equal(count('stream'), 0)
 	assert.equal(nowPlaying(61_000)[0]?.trackId, 'tr-2')
+})
+
+test('chi manda "sto riproducendo" non passa al brano precaricato', () => {
+	// Feishin: stream di A, annuncio di A, e a meta' lo stream di B in anticipo
+	clear()
+	streamed(user, A, { ...info, client: 'Feishin', quality: 'flac' }, 0)
+	announced(user, A, 'Feishin', undefined, 1_000)
+	streamed(user, B, { ...info, client: 'Feishin', quality: 'mp3_320' }, 90_000)
+	assert.equal(nowPlaying(95_000)[0]?.trackId, 'tr-1')
+	assert.equal(nowPlaying(95_000)[0]?.quality, 'flac')
+	// quando B parte davvero lo dice l'annuncio, con la qualita' del suo stream
+	announced(user, B, 'Feishin', undefined, 200_000)
+	assert.equal(nowPlaying(201_000)[0]?.trackId, 'tr-2')
+	assert.equal(nowPlaying(201_000)[0]?.quality, 'mp3_320')
 })
 
 test('con lo scrobble conta lo scrobble, non lo stream', () => {
