@@ -60,7 +60,7 @@ test('senza sessione una pagina va al login, una chiamata API riceve 401 senza f
 	const page = await get('/admin/', '', 'text/html')
 	assert.equal(page.status, 302)
 	assert.match(page.headers.get('location')!, /^\/admin\/auth\/login\?next=/)
-	const api = await get('/admin/api/state')
+	const api = await get('/admin/api/state', '', '*/*') // come il fetch della pagina
 	assert.equal(api.status, 401)
 	assert.equal(api.headers.get('www-authenticate'), null)
 })

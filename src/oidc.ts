@@ -127,7 +127,8 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
 	}
 	// Una pagina va al login; una chiamata API riceve 401 senza
 	// WWW-Authenticate, cosi' il browser non apre la sua finestra.
-	if (req.method === 'GET' && req.accepts(['html', 'json']) === 'html') {
+	// (Non dall'Accept: fetch manda */*, e sembrerebbe una pagina.)
+	if (req.method === 'GET' && !req.path.startsWith('/api/')) {
 		res.redirect(`/admin/auth/login?next=${encodeURIComponent(req.originalUrl)}`)
 		return
 	}
