@@ -82,6 +82,11 @@ test('chi manda "sto riproducendo" non passa al brano precaricato', () => {
 	announced(user, B, 'Feishin', undefined, 200_000)
 	assert.equal(nowPlaying(201_000)[0]?.trackId, 'tr-2')
 	assert.equal(nowPlaying(201_000)[0]?.quality, 'mp3_320')
+	// messo in pausa a lungo e ripreso: torna in ascolto senza un nuovo annuncio,
+	// e il brano dopo richiesto insieme resta un precaricamento
+	streamed(user, B, { ...info, client: 'Feishin', quality: 'mp3_320' }, 2_000_000)
+	streamed(user, A, { ...info, client: 'Feishin', quality: 'flac' }, 2_000_000)
+	assert.equal(nowPlaying(2_001_000)[0]?.trackId, 'tr-2')
 })
 
 test('con lo scrobble conta lo scrobble, non lo stream', () => {

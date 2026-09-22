@@ -89,7 +89,9 @@ export function streamed(user: { id: number; username: string }, track: CTrack, 
 		Object.assign(cur, info) // un Range, o lo stream arrivato dopo l'annuncio
 		return
 	}
-	if (announcers.has(key(user.id, info.client))) return // e' un precaricamento
+	// lo stesso brano, dopo una pausa piu' lunga del brano: il client lo
+	// riprende senza annunciarlo di nuovo. Un brano diverso e' un precaricamento.
+	if (announcers.has(key(user.id, info.client)) && cur?.trackId !== track.id) return
 	begin(user, track, info, now)
 }
 
