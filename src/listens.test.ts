@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { initSecrets } from './secrets.ts'
-import { createUser, getDb, initDb } from './db.ts'
+import { createUser, getDb, initDb, setSetting } from './db.ts'
 import { remember, type CTrack } from './catalog.ts'
-import { _reset, announced, nowPlaying, scrobbled, streamed } from './listens.ts'
+import { _reset, announced, nowPlaying, recordListen, reported, streamed } from './listens.ts'
 import * as stats from './stats.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-listens-'))
@@ -99,20 +99,50 @@ test('un brano ripreso a meta\' si vede a meta\'', () => {
 	assert.equal(nowPlaying(1_000_000 + 100_000 + 31_000).length, 0)
 })
 
-test('con lo scrobble conta lo scrobble, non lo stream', () => {
+test('ogni client con la stessa regola: conta quanto ha suonato, non lo scrobble', () => {
+	// Arpeggi: annuncio, stream precaricato del brano dopo, niente scrobble finale
 	clear()
-	streamed(user, A, { ...info, client: 'bravo' }, 0)
-	scrobbled(user.id, 'tr-1', undefined, 'bravo', 100_000)
-	streamed(user, B, { ...info, client: 'bravo' }, 200_000)
-	// e da adesso i suoi stream non contano da soli: B saltato dopo 150 s
-	streamed(user, A, { ...info, client: 'bravo' }, 350_000)
-	assert.equal(count('scrobble'), 1)
+	announced(user, A, 'Arpeggi', undefined, 0)
+	streamed(user, B, { ...info, client: 'Arpeggi' }, 5_000)
+	announced(user, B, 'Arpeggi', undefined, 100_000) // A e' andato avanti 100 s
+	announced(user, A, 'Arpeggi', undefined, 130_000) // B saltato dopo 30 s
+	assert.equal(count('stream'), 1)
+	assert.equal(nowPlaying(131_000)[0]?.trackId, 'tr-1')
+})
+
+test('con reportPlayback le pause non contano, e la ripresa continua lo stesso ascolto', () => {
+	clear()
+	announced(user, A, 'Arpeggi', undefined, 0)
+	reported(user, A, 39_000, 'paused', 'Arpeggi', undefined, 39_000)
+	assert.equal(nowPlaying(40_000).length, 0) // in pausa non e' "in ascolto ora"
+	// dieci minuti dopo riprende: 39 s gia' sentiti piu' 70 s fanno meta'
+	reported(user, A, 39_000, 'playing', 'Arpeggi', undefined, 600_000)
+	assert.equal(nowPlaying(610_000)[0]?.elapsed, 49)
+	reported(user, A, 100_000, 'stopped', 'Arpeggi', undefined, 661_000)
+	assert.equal(count('stream'), 1)
+	// fermo dopo 39 s e basta: non conta
+	clear()
+	reported(user, B, 0, 'playing', 'Arpeggi', undefined, 0)
+	reported(user, B, 39_000, 'stopped', 'Arpeggi', undefined, 39_000)
 	assert.equal(count('stream'), 0)
+})
+
+test('la soglia si cambia dalle impostazioni', () => {
+	clear()
+	setSetting('scrobbleAfterPercent', '90')
+	streamed(user, A, { ...info, client: 'muto' }, 0)
+	streamed(user, B, { ...info, client: 'muto' }, 150_000) // 75% di 200 s: poco
+	assert.equal(count('stream'), 0)
+	setSetting('scrobbleAfterMinutes', '1')
+	streamed(user, A, { ...info, client: 'muto' }, 211_000) // B 61 s: basta il minuto
+	assert.equal(count('stream'), 1)
+	setSetting('scrobbleAfterPercent', '50')
+	setSetting('scrobbleAfterMinutes', '4')
 })
 
 test('un featuring conta per tutti e due gli artisti', () => {
 	clear()
-	scrobbled(user.id, 'tr-2', 1_700_000_000_000, 'bravo', 1_700_000_000_000)
+	recordListen(user.id, 'tr-2', 1_700_000_000_000, 'stream')
 	const artists = stats.top(stats.load(user.id).filter((l) => l.dated), 'artist')
 	assert.deepEqual(artists.map((a) => [a.name, a.listens]).sort(), [['Salmo', 1], ['Sfera Ebbasta', 1]])
 })
@@ -120,11 +150,32 @@ test('un featuring conta per tutti e due gli artisti', () => {
 test('gli ascolti ricostruiti contano in "sempre", non in un periodo', () => {
 	clear()
 	getDb().exec(`UPDATE listens SET at = ${Date.now()} WHERE source = 'plays'`)
-	scrobbled(user.id, 'tr-2', undefined, 'bravo')
+	recordListen(user.id, 'tr-2', Date.now(), 'stream')
 	const all = stats.load(user.id)
 	assert.equal(stats.within(all, 'all').length, 4)
 	assert.equal(stats.within(all, '7d').length, 1)
 	assert.equal(stats.recent(all).length, 2) // i tre ricostruiti diventano uno
+})
+
+test('periodi: oggi per ora, e uno scelto fra due date', () => {
+	const now = Date.UTC(2026, 8, 22, 12) // le 14 a Roma
+	assert.deepEqual(stats.period('today', now), { range: 'today', from: '2026-09-22', to: '2026-09-22', step: 'hour' })
+	// le date al contrario si raddrizzano, e la grana segue la lunghezza
+	assert.equal(stats.period('2026-09-10..2026-09-01', now)?.range, '2026-09-01..2026-09-10')
+	assert.equal(stats.period('2026-09-01..2026-09-10', now)?.step, 'day')
+	assert.equal(stats.period('2025-01-01..2026-09-10', now)?.step, 'week')
+	assert.equal(stats.period('2026-02-31..2026-03-01', now), undefined) // un giorno che non esiste
+	assert.equal(stats.period('boh', now), undefined)
+
+	const at = (iso: string) => ({ at: Date.parse(iso), dated: true, ...stats.local(Date.parse(iso)), track: { duration: 60 } }) as stats.Listen
+	const ls = [at('2026-09-21T22:30:00Z'), at('2026-09-22T08:10:00Z'), at('2026-09-22T08:50:00Z'), at('2026-08-01T10:00:00Z')]
+	// le 22:30 UTC del 21 sono gia' il 22 a Roma
+	const today = stats.within(ls, stats.period('today', now)!, now)
+	assert.equal(today.length, 3)
+	const hours = stats.pulse(today, 'hour', '2026-09-22', '2026-09-22')
+	assert.equal(hours.length, 24)
+	assert.deepEqual(hours.filter((h) => h.listens).map((h) => [h.bucket, h.listens]), [['2026-09-22 00', 1], ['2026-09-22 10', 2]])
+	assert.equal(stats.within(ls, '2026-08-01..2026-08-31', now).length, 1)
 })
 
 test('settimane da lunedi\', giorni nel fuso di Roma', () => {

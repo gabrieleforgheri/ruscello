@@ -1,3 +1,5 @@
+import { param } from './db.ts'
+
 /** Ranking della ricerca: mescola quanto il testo combacia con quanto l'item
  *  e' popolare, come fanno i servizi di streaming. Deezer restituisce gia' un
  *  ordine suo, ma unisce male query tipo "artista + titolo": qui riordiniamo. */
@@ -63,7 +65,6 @@ export function editDistance(a: string, b: string): number {
 }
 
 /** Sotto questa somiglianza sono due parole diverse, non una sbagliata. */
-const SAME_WORD = 0.72
 
 function ratio(a: string, b: string): number {
 	const len = Math.max(a.length, b.length)
@@ -71,7 +72,7 @@ function ratio(a: string, b: string): number {
 	// parole corte: un refuso su tre lettere cambia la parola ("sun" e "son")
 	if (len < 4) return a === b ? 1 : 0
 	const sim = 1 - editDistance(a, b) / len
-	return sim >= SAME_WORD ? sim : 0
+	return sim >= param('sameWord') ? sim : 0
 }
 
 /** 0..1: quanto due parole sono la stessa parola, refusi compresi. */
@@ -87,7 +88,6 @@ export function similar(a: string, b: string): number {
 
 /** Quanto resta a un target fatto tutto di parole che la query non dice: e' un
  *  freno, non un veto, perche' un titolo lungo puo' essere la risposta giusta. */
-const EXTRA_WORDS_FLOOR = 0.7
 
 /** 0..1: quanto `target` risponde a `query`. */
 export function textScore(query: string, target: string): number {
@@ -110,7 +110,7 @@ export function textScore(query: string, target: string): number {
 	// per la coda in fondo: la query in mezzo a un nome lungo e' un'altra cosa
 	// (una playlist "Rap Francais 90-2000 (NTM, IAM, 113, Fonky Family)" parla
 	// davvero di fonky), e li' basta il punteggio piu' basso di partenza.
-	const tail = (part: number, whole: number) => EXTRA_WORDS_FLOOR + (1 - EXTRA_WORDS_FLOOR) * (part / whole)
+	const tail = (part: number, whole: number) => param('extraWordsFloor') + (1 - param('extraWordsFloor')) * (part / whole)
 	let best = t.startsWith(q) ? 0.9 * tail(q.length, t.length) : t.includes(q) ? 0.75 : 0
 	// sotto le 4 lettere un frammento e' dentro qualunque cosa ("zzz" si riduce
 	// a "s", e "potato salad" contiene una s)
@@ -131,7 +131,7 @@ export function textScore(query: string, target: string): number {
 		// 0,9 e non 0,7: una parola sola sbagliata di una lettera ("radiohed" per
 		// "Radiohead") e' quasi un'uguaglianza, e con il tetto basso perdeva
 		// contro un brano-esca intitolato esattamente come il refuso.
-		best = Math.max(best, 0.9 * coverage * (EXTRA_WORDS_FLOOR + (1 - EXTRA_WORDS_FLOOR) * precision))
+		best = Math.max(best, 0.9 * coverage * (param('extraWordsFloor') + (1 - param('extraWordsFloor')) * precision))
 	}
 	return best
 }
@@ -158,7 +158,6 @@ export function imitation(text: string): boolean {
 }
 
 /** Quota di parole della query che un risultato deve ritrovare per contare. */
-export const MIN_COVERAGE = 0.66
 
 /** Quanto un risultato "spiega" la query: la quota di parole cercate che
  *  ritrova, refusi ammessi, nei suoi campi (titolo, artista, album). Deezer,
@@ -175,7 +174,7 @@ export function coverage(query: string, target: string): number {
 	return qt.filter((w) => tt.some((x) => looselySame(w, x))).length / qt.length
 }
 
-export const explains = (query: string, target: string) => coverage(query, target) >= MIN_COVERAGE
+export const explains = (query: string, target: string) => coverage(query, target) >= param('minCoverage')
 
 /** Piu' larga di `similar`: qui non si ordina, si decide solo se una parola e'
  *  presente. "dephe" per "depeche" vale 0,71 e `similar` la scarta. Non oltre
@@ -229,9 +228,9 @@ export function score(query: string, item: Scorable): number {
 	const title = textScore(query, item.title)
 	const combined = item.artist ? textScore(query, `${item.artist} ${item.title}`) : 0
 	const artist = item.artist ? textScore(query, item.artist) : 0
-	const text = Math.max(title, combined, artist * 0.85)
+	const text = Math.max(title, combined, artist * param('artistMatchWeight'))
 	const pop = popularity(item.popularity, item.popularityCeiling, item.popularityCurve) * (item.credibility ?? 1)
-	return 0.7 * text + 0.3 * pop + (item.exactBonus ?? 0)
+	return param('textWeight') * text + (1 - param('textWeight')) * pop + (item.exactBonus ?? 0)
 }
 
 export function rank<T extends Scorable>(query: string, items: T[]): T[] {

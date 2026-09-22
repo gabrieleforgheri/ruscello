@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { decrypt, encrypt } from './secrets.ts'
+import { DEFAULT_SETTINGS } from './params.ts'
 
 export type User = {
 	id: number
@@ -157,6 +158,8 @@ CREATE TABLE IF NOT EXISTS playlist_tracks (
 export function initDb(dataDir: string): DatabaseSync {
 	mkdirSync(dataDir, { recursive: true })
 	db = new DatabaseSync(join(dataDir, 'ruscello.db'))
+	settingsMemo = undefined
+	numbers.clear()
 	db.exec('PRAGMA journal_mode = WAL')
 	db.exec('PRAGMA foreign_keys = ON')
 	// Se un altro processo sta scrivendo (uno script di manutenzione, una
@@ -238,35 +241,47 @@ export function transaction<T>(fn: () => T): T {
 
 /* ---------- settings ---------- */
 
-export const DEFAULT_SETTINGS = {
-	serverName: 'Ruscello',
-	accountStrategy: 'round-robin', // round-robin | first-available
-	preferredQuality: 'mp3_320', // flac | mp3_320 | mp3_128
-	cacheMaxMb: '2048',
-	cacheTtlMinutes: '0', // 0 = nessuna scadenza a tempo, conta solo il tetto in MB
-	searchLimit: '40',
-	language: 'it' // Accept-Language verso Deezer: decide la lingua dei generi
+export { DEFAULT_SETTINGS }
+
+// Una copia in memoria: la ricerca legge i suoi parametri migliaia di volte
+// per query. Si rifa' a ogni scrittura e a ogni initDb.
+let settingsMemo: Map<string, string> | undefined
+const numbers = new Map<string, number>()
+
+function settingsRows(): Map<string, string> {
+	if (settingsMemo) return settingsMemo
+	const rows = getDb().prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[]
+	settingsMemo = new Map(rows.map((r) => [r.key, r.value]))
+	return settingsMemo
 }
 
 export function getSetting(key: string): string {
-	const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(key) as
-		| { value: string }
-		| undefined
-	return row?.value ?? (DEFAULT_SETTINGS as Record<string, string>)[key] ?? ''
+	// senza database (i test delle funzioni pure) valgono i predefiniti
+	const value = db ? settingsRows().get(key) : undefined
+	return value ?? DEFAULT_SETTINGS[key] ?? ''
+}
+
+/** Un parametro numerico (vedi params.ts); se il valore salvato non e' un
+ *  numero vale il predefinito. */
+export function param(key: string): number {
+	let x = numbers.get(key)
+	if (x !== undefined) return x
+	x = Number(getSetting(key))
+	if (getSetting(key).trim() === '' || !Number.isFinite(x)) x = Number(DEFAULT_SETTINGS[key])
+	numbers.set(key, x)
+	return x
 }
 
 export function setSetting(key: string, value: string) {
 	getDb()
 		.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
 		.run(key, value)
+	settingsMemo = undefined
+	numbers.clear()
 }
 
 export function allSettings(): Record<string, string> {
-	const rows = getDb().prepare('SELECT key, value FROM settings').all() as {
-		key: string
-		value: string
-	}[]
-	return { ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.map((r) => [r.key, r.value])) }
+	return { ...DEFAULT_SETTINGS, ...Object.fromEntries(settingsRows()) }
 }
 
 /* ---------- users ---------- */

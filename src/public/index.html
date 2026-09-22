@@ -44,6 +44,10 @@
 	aside svg { flex: none; width: 20px; height: 20px; overflow: hidden }
 	body.rail aside { width: var(--rail) }
 	body.rail aside .top b, body.rail aside nav a span { display: none }
+	aside nav .sub a { padding: 6px 10px 6px 42px; font-size: 13px }
+	aside nav .sub a.on { background: var(--bg); color: var(--fg); font-weight: 600 }
+	body.rail aside nav .sub { display: none }
+	.field small { font-size: 12px; color: var(--muted) }
 	.backdrop { display: none }
 	@media (max-width: 760px) {
 		body:not(.rail) aside { position: fixed; left: 0; top: 56px; box-shadow: 0 10px 30px rgba(0,0,0,.25) }
@@ -96,6 +100,10 @@
 	.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: var(--card) }
 	.seg a { padding: 6px 12px; color: var(--muted); font-size: 14px }
 	.seg a.on { background: var(--accent); color: #fff }
+	.seg.custom { align-items: center }
+	.seg.custom input { border: 0; border-radius: 0; background: transparent; padding: 5px 8px; font-size: 14px }
+	.seg.custom button { border: 0; border-left: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--muted); padding: 6px 12px; font-size: 14px }
+	.seg.custom.on button { background: var(--accent); color: #fff }
 	.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; margin-bottom: 16px }
 	.cols > section { margin-bottom: 0 }
 	.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px }
@@ -153,7 +161,7 @@
 <div id="toast"></div>
 
 <script type="module">
-import { esc, num, hours, ago, liveCards, pulseChart, statsToolbar, statsView, statsHref } from './ascolti.js'
+import { esc, num, hours, ago, liveCards, pulseChart, statsToolbar, statsView, statsHref, statsRoute } from './ascolti.js'
 
 const $ = (sel) => document.querySelector(sel)
 const toast = (msg, bad) => {
@@ -192,8 +200,10 @@ const PAGES = [
 	['impostazioni', 'Impostazioni', icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>')]
 ]
 const current = () => location.hash.slice(2).split(/[/?]/)[0] || 'home'
+const sub = () => location.hash.slice(2).split(/[/?]/)[1] ?? ''
 $('#nav').innerHTML = PAGES.map(([id, label, svg]) =>
-	`<a href="#/${id}" data-page="${id}" title="${label}">${svg}<span>${label}</span></a>`).join('')
+	`<a href="#/${id}" data-page="${id}" title="${label}">${svg}<span>${label}</span></a>` +
+	(id === 'impostazioni' ? '<div class="sub" id="settings-nav"></div>' : '')).join('')
 
 // barra ridotta: ricordata in questo browser; sul telefono parte ridotta
 const small = matchMedia('(max-width: 760px)')
@@ -307,39 +317,42 @@ function people() {
 		</section>`
 }
 
+/* Le Impostazioni si costruiscono da src/params.ts: una sottosezione per
+   `section`, un riquadro per `group`. */
+const settingsSection = () => state.sections.some(([id]) => id === sub()) ? sub() : state.sections[0][0]
+
+function field(p) {
+	const v = state.settings[p.key] ?? p.default
+	const input = p.kind === 'select'
+		? `<select name="${p.key}">${p.options.map(([o, l]) => `<option value="${esc(o)}" ${v === o ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+		: p.kind === 'text'
+			? `<input name="${p.key}" value="${esc(v)}">`
+			: `<input name="${p.key}" type="number" step="${p.step ?? 'any'}"${p.min !== undefined ? ` min="${p.min}"` : ''}${p.max !== undefined ? ` max="${p.max}"` : ''} value="${esc(v)}" required>`
+	const changed = v !== p.default ? ` <b>· predefinito ${esc(p.kind === 'select' ? p.options.find(([o]) => o === p.default)?.[1] ?? p.default : p.default)}</b>` : ''
+	return `<label class="field"><span>${esc(p.label)}</span>${input}${p.help || changed ? `<small>${esc(p.help ?? '')}${changed}</small>` : ''}</label>`
+}
+
 function settings() {
-	const s = state.settings, ttl = Number(s.cacheTtlMinutes)
-	const sel = (name, options) => `<select name="${name}">${options.map(([v, l]) => `<option value="${v}" ${s[name] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
-	return `<h1 class="page">Impostazioni</h1>
-		<section>
-			<form id="settings-form">
-				<h2>Server</h2>
-				<div class="grid">
-					<label class="field"><span>Nome del server</span><input name="serverName" value="${esc(s.serverName)}"></label>
-					<label class="field"><span>Uso degli account</span>${sel('accountStrategy', [['round-robin', 'Round robin'], ['first-available', 'Sempre il primo disponibile']])}</label>
-					<label class="field"><span>Risultati di ricerca per tipo</span><input name="searchLimit" type="number" min="5" max="100" value="${esc(s.searchLimit)}"></label>
-					<label class="field"><span>Lingua dei generi (Accept-Language verso Deezer)</span><input name="language" placeholder="it" value="${esc(s.language)}"></label>
-				</div>
-				<h2 style="margin-top:20px">Qualità</h2>
-				<div class="grid">
-					<label class="field"><span>Qualità predefinita (il client può scegliere la sua)</span>${sel('preferredQuality', [['mp3_320', 'MP3 320 kbps — ~11 MB a brano'], ['flac', 'FLAC senza perdita — ~37 MB a brano'], ['mp3_128', 'MP3 128 kbps — ~4,6 MB a brano']])}</label>
-				</div>
-				<p class="muted small">I client Subsonic che hanno un'impostazione di qualità (spesso distinta fra Wi-Fi e rete mobile) la mandano a ogni riproduzione con <code>format</code> e <code>maxBitRate</code>, e viene rispettata: <code>raw</code> o nessun limite danno il FLAC, un tetto a 320 dà MP3 320, sotto i 320 dà MP3 128. Nessuna ricodifica — è Deezer stesso a fornire i tre formati. La scelta qui sopra vale per i client che non chiedono niente.</p>
-				<h2 style="margin-top:20px">Cache</h2>
-				<div class="grid">
-					<label class="field"><span>Tetto della cache audio (MB)</span><input name="cacheMaxMb" type="number" min="50" value="${esc(s.cacheMaxMb)}"></label>
-					<label class="field"><span>Scadenza della cache (minuti, 0 = nessuna)</span><input name="cacheTtlMinutes" type="number" min="0" value="${esc(s.cacheTtlMinutes)}"></label>
-				</div>
-				<div style="margin-top:12px"><button>Salva</button></div>
-			</form>
-		</section>
-		<section>
+	const id = settingsSection()
+	const title = state.sections.find(([s]) => s === id)[1]
+	const mine = state.params.filter((p) => p.section === id)
+	const groups = [...new Set(mine.map((p) => p.group))]
+	const ttl = Number(state.settings.cacheTtlMinutes)
+	return `<h1 class="page">Impostazioni · ${esc(title)}</h1>
+		<form id="settings-form">
+			${groups.map((g) => `<section><h2>${esc(g)}</h2><div class="grid">${mine.filter((p) => p.group === g).map(field).join('')}</div></section>`).join('')}
+			<div class="row" style="display:flex;gap:8px;margin-bottom:16px">
+				<button>Salva</button>
+				<button type="button" class="ghost" data-reset="${id}">Ripristina i predefiniti di ${esc(title)}</button>
+			</div>
+		</form>
+		${id === 'cache' ? `<section>
 			<h2>Stato della cache</h2>
-			<p class="muted">${state.cache.files} tracce in cache, ${mb(state.cache.bytes)} occupati su ${esc(s.cacheMaxMb)} MB. ${ttl === 0
+			<p class="muted">${state.cache.files} tracce in cache, ${mb(state.cache.bytes)} occupati su ${esc(state.settings.cacheMaxMb)} MB. ${ttl === 0
 				? 'Sopra il tetto viene buttata la traccia usata meno di recente.'
 				: `Le tracce vengono cancellate dopo ${ttl} minuti dall'ultimo ascolto, e comunque sopra il tetto.`}</p>
 			<button class="ghost" id="clear-cache">Svuota la cache</button>
-		</section>`
+		</section>` : ''}`
 }
 
 async function stats() {
@@ -356,6 +369,8 @@ async function show({ quiet } = {}) {
 	const mine = ++loading
 	try {
 		if (!state || !quiet || page === 'home') state = await api('/state')
+		$('#settings-nav').innerHTML = page !== 'impostazioni' ? '' : state.sections.map(([id, label]) =>
+			`<a href="#/impostazioni/${id}" class="${id === settingsSection() ? 'on' : ''}"><span>${esc(label)}</span></a>`).join('')
 		const html = await RENDER[page]()
 		if (mine === loading) $('#page').innerHTML = html
 	} catch (err) {
@@ -406,6 +421,10 @@ const FORMS = {
 		await api('/settings', { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) })
 		toast('Impostazioni salvate')
 	},
+	'stats-custom': async (e) => {
+		const form = new FormData(e.target), r = statsRoute()
+		location.hash = statsHref(r.kind, r.id, `${form.get('from')}..${form.get('to')}`)
+	},
 	'user-form': async (e) => {
 		const form = new FormData(e.target)
 		await api('/users', { method: 'POST', body: { username: form.get('username'), password: form.get('password'), isAdmin: form.get('isAdmin') === 'on' } })
@@ -419,11 +438,16 @@ document.addEventListener('change', (e) => {
 })
 
 document.addEventListener('click', async (event) => {
-	const el = event.target.closest('#recheck, #clear-cache, button[data-toggle], button[data-del-account], button[data-del-user], button[data-pw], button[data-email]')
+	const el = event.target.closest('#recheck, #clear-cache, button[data-reset], button[data-toggle], button[data-del-account], button[data-del-user], button[data-pw], button[data-email]')
 	if (!el) return
 	try {
 		if (el.id === 'recheck') { await api('/accounts/check', { method: 'POST' }); toast('Account riverificati') }
 		if (el.id === 'clear-cache') { await api('/cache', { method: 'DELETE' }); toast('Cache svuotata') }
+		if (el.dataset.reset && confirm('Rimettere i valori predefiniti di questa sezione?')) {
+			const params = state.params.filter((p) => p.section === el.dataset.reset)
+			await api('/settings', { method: 'PUT', body: Object.fromEntries(params.map((p) => [p.key, p.default])) })
+			toast('Predefiniti ripristinati')
+		}
 		if (el.dataset.toggle)
 			await api(`/accounts/${el.dataset.toggle}/enabled`, { method: 'POST', body: { enabled: !!el.dataset.enabled } })
 		if (el.dataset.delAccount && confirm('Eliminare questo account Deezer?'))

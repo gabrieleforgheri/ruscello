@@ -1,0 +1,175 @@
+/** Tutto quello che si puo' regolare senza toccare il codice. Il pannello
+ *  costruisce le Impostazioni da questa lista, una sottosezione per `section`
+ *  e un riquadro per `group`: un parametro nuovo e' una riga qui e un
+ *  `param(...)` dove serve. I predefiniti sono i valori tarati finora
+ *  (per la ricerca: `npm run bench:search` dopo ogni ritocco). */
+
+export type Param = {
+	key: string
+	section: string
+	group: string
+	label: string
+	help?: string
+	default: string
+	/** Numeri se non dice altro: validati contro min/max al salvataggio. */
+	kind?: 'number' | 'text' | 'select'
+	options?: [string, string][]
+	min?: number
+	max?: number
+	step?: number
+}
+
+export const SECTIONS: [string, string][] = [
+	['generale', 'Generale'],
+	['qualita', 'Qualità'],
+	['ascolti', 'Ascolti'],
+	['cache', 'Cache'],
+	['ricerca', 'Ricerca'],
+	['statistiche', 'Statistiche'],
+	['testi', 'Testi'],
+	['rete', 'Rete']
+]
+
+const n = (p: Omit<Param, 'default'> & { default: number }): Param => ({ ...p, default: String(p.default) })
+const share = { min: 0, max: 1, step: 0.01 }
+
+export const PARAMS: Param[] = [
+	/* ---------- generale ---------- */
+	{ key: 'serverName', section: 'generale', group: 'Server', label: 'Nome del server', default: 'Ruscello', kind: 'text' },
+	{
+		key: 'accountStrategy', section: 'generale', group: 'Server', label: 'Uso degli account Deezer', default: 'round-robin', kind: 'select',
+		options: [['round-robin', 'Round robin'], ['first-available', 'Sempre il primo disponibile']]
+	},
+	{
+		key: 'language', section: 'generale', group: 'Server', label: 'Lingua dei generi', kind: 'text', default: 'it',
+		help: 'Accept-Language verso Deezer: decide la lingua dei nomi dei generi.'
+	},
+	{
+		key: 'ignoredArticles', section: 'generale', group: 'Server', label: 'Articoli ignorati nell\'indice artisti', kind: 'text',
+		default: 'The El La Los Las Le Les Il Lo I Gli', help: 'Separati da spazi: i client ordinano "The Beatles" sotto la B.'
+	},
+	n({
+		key: 'adminSessionHours', section: 'generale', group: 'Amministrazione', label: 'Durata della sessione admin (ore)',
+		default: 12, min: 0.25, step: 0.25, help: 'Vale per i login fatti da qui in poi.'
+	}),
+
+	/* ---------- qualita' ---------- */
+	{
+		key: 'preferredQuality', section: 'qualita', group: 'Qualità', label: 'Qualità predefinita', default: 'mp3_320', kind: 'select',
+		options: [['mp3_320', 'MP3 320 kbps — ~11 MB a brano'], ['flac', 'FLAC senza perdita — ~37 MB a brano'], ['mp3_128', 'MP3 128 kbps — ~4,6 MB a brano']],
+		help: 'I client che hanno un\'impostazione di qualità la mandano a ogni riproduzione con format e maxBitRate, e viene rispettata: raw o nessun limite danno il FLAC, un tetto a 320 dà MP3 320, sotto dà MP3 128. Questa vale per chi non chiede niente.'
+	},
+
+	/* ---------- ascolti ---------- */
+	n({
+		key: 'scrobbleAfterPercent', section: 'ascolti', group: 'Quando un brano conta', label: 'Dopo questa parte del brano (%)',
+		default: 50, min: 0, max: 100, help: 'Vale la prima soglia raggiunta fra questa e i minuti, pause escluse, uguale per ogni client: lo scrobble dei client non conta.'
+	}),
+	n({ key: 'scrobbleAfterMinutes', section: 'ascolti', group: 'Quando un brano conta', label: '…o dopo questi minuti', default: 4, min: 0, step: 0.5 }),
+	n({
+		key: 'pauseMaxMinutes', section: 'ascolti', group: 'Brano in corso', label: 'Pausa massima (minuti)', default: 30, min: 1,
+		help: 'Oltre, il brano si chiude e conta quello che ha suonato fin lì.'
+	}),
+	n({
+		key: 'graceSeconds', section: 'ascolti', group: 'Brano in corso', label: 'Margine a fine brano (secondi)', default: 30, min: 0,
+		help: 'Quanto un brano resta "in ascolto ora" dopo la sua durata, per i client che non dicono quando finisce.'
+	}),
+	n({
+		key: 'fallbackDurationSeconds', section: 'ascolti', group: 'Brano in corso', label: 'Durata presunta se Deezer non la dà (secondi)', default: 240, min: 1
+	}),
+	n({
+		key: 'heardMax', section: 'ascolti', group: 'Brano in corso', label: 'Stream ricordati per utente', default: 10, min: 1,
+		help: 'Da questi si sanno qualità e IP del brano che poi viene annunciato.'
+	}),
+
+	/* ---------- cache ---------- */
+	n({ key: 'cacheMaxMb', section: 'cache', group: 'Audio', label: 'Tetto della cache audio (MB)', default: 2048, min: 50 }),
+	n({ key: 'cacheTtlMinutes', section: 'cache', group: 'Audio', label: 'Scadenza (minuti, 0 = nessuna)', default: 0, min: 0 }),
+	n({ key: 'cacheSweepSeconds', section: 'cache', group: 'Audio', label: 'Controllo di tetto e scadenza ogni (secondi)', default: 60, min: 5 }),
+	n({
+		key: 'metadataTtlDays', section: 'cache', group: 'Metadati', label: 'Metadati freschi per (giorni)', default: 7, min: 0,
+		help: 'Titoli, durate e generi salvati: oltre si richiedono a Deezer.'
+	}),
+	n({
+		key: 'deezerMemoMinutes', section: 'cache', group: 'Metadati', label: 'Memoria delle risposte Deezer (minuti)', default: 10, min: 0,
+		help: 'Chi scrive lettera per lettera rifà le stesse chiamate a pochi secondi di distanza.'
+	}),
+	n({ key: 'deezerMemoMax', section: 'cache', group: 'Metadati', label: 'Risposte Deezer in memoria', default: 1000, min: 0 }),
+	n({ key: 'lyricsMemoMinutes', section: 'cache', group: 'Metadati', label: 'Memoria dei testi (minuti)', default: 60, min: 0 }),
+	n({ key: 'lyricsMemoMax', section: 'cache', group: 'Metadati', label: 'Testi in memoria', default: 500, min: 0 }),
+
+	/* ---------- ricerca ---------- */
+	n({ key: 'searchLimit', section: 'ricerca', group: 'Risultati', label: 'Brani per ricerca', default: 40, min: 5, max: 100 }),
+	n({ key: 'searchArtistCount', section: 'ricerca', group: 'Risultati', label: 'Artisti per ricerca', default: 20, min: 0, max: 100 }),
+	n({ key: 'searchAlbumCount', section: 'ricerca', group: 'Risultati', label: 'Album per ricerca', default: 20, min: 0, max: 100 }),
+	n({
+		key: 'textWeight', section: 'ricerca', group: 'Punteggio', label: 'Peso del testo sulla popolarità', default: 0.7, ...share,
+		help: 'Il resto è popolarità: 0,7 vuol dire 70% corrispondenza, 30% ascolti.'
+	}),
+	n({ key: 'artistMatchWeight', section: 'ricerca', group: 'Punteggio', label: 'Valore di una query che nomina solo l\'artista', default: 0.85, ...share }),
+	n({ key: 'sameWord', section: 'ricerca', group: 'Punteggio', label: 'Somiglianza minima fra due parole', default: 0.72, ...share, help: 'Sotto, sono due parole diverse e non una sbagliata.' }),
+	n({ key: 'extraWordsFloor', section: 'ricerca', group: 'Punteggio', label: 'Freno per le parole in più', default: 0.7, ...share, help: 'Quanto resta a un titolo fatto tutto di parole che la query non dice.' }),
+	n({ key: 'minCoverage', section: 'ricerca', group: 'Punteggio', label: 'Parole della query da ritrovare', default: 0.66, ...share }),
+	n({ key: 'creditListPenalty', section: 'ricerca', group: 'Punteggio', label: 'Valore di un "artista" che è un elenco di nomi', default: 0.5, ...share }),
+	n({ key: 'evidenceFloor', section: 'ricerca', group: 'Punteggio', label: 'Indizio minimo da una traccia lontana', default: 0.65, ...share, help: 'Quanto conta per artisti e album stare dietro a una traccia in fondo ai risultati.' }),
+	n({ key: 'evidenceDepth', section: 'ricerca', group: 'Punteggio', label: 'Posizione in cui l\'indizio tocca il minimo', default: 20, min: 1 }),
+	n({ key: 'secondHand', section: 'ricerca', group: 'Punteggio', label: 'Valore di un artista o album trovato tramite un brano', default: 0.85, ...share }),
+	n({ key: 'strongName', section: 'ricerca', group: 'Nome o tema', label: 'Forza oltre cui il nome ha già vinto', default: 0.72, ...share, help: 'Sopra, nessun tema (genere, atmosfera) da verificare con le playlist.' }),
+	n({ key: 'weakName', section: 'ricerca', group: 'Nome o tema', label: 'Somiglianza sotto cui si riprova in fuzzy', default: 0.55, ...share, help: 'Nessuno si chiama come la query: quasi sempre è un refuso.' }),
+	n({ key: 'phraseMinText', section: 'ricerca', group: 'Nome o tema', label: 'Somiglianza minima per cercare il titolo esatto', default: 0.5, ...share }),
+	n({ key: 'deezerTrusted', section: 'ricerca', group: 'Nome o tema', label: 'Primi risultati di Deezer di cui fidarsi', default: 3, min: 0 }),
+	n({ key: 'deezerTrustedText', section: 'ricerca', group: 'Nome o tema', label: 'Valore testuale minimo dei primi di Deezer', default: 0.5, ...share }),
+	n({ key: 'trackPopCeiling', section: 'ricerca', group: 'Popolarità', label: 'Rank di un brano al massimo', default: 1e6, min: 1 }),
+	n({ key: 'artistPopCeiling', section: 'ricerca', group: 'Popolarità', label: 'Fan di un artista al massimo', default: 2e7, min: 1 }),
+	n({ key: 'playlistPopCeiling', section: 'ricerca', group: 'Popolarità', label: 'Fan di una playlist al massimo', default: 1e6, min: 1 }),
+	n({ key: 'artistMinFans', section: 'ricerca', group: 'Popolarità', label: 'Fan sotto cui un artista è solo una voce d\'indice', default: 10_000, min: 0 }),
+	n({ key: 'themeMinFans', section: 'ricerca', group: 'Popolarità', label: 'Fan minimi di una playlist di genere', default: 5_000, min: 0 }),
+	n({ key: 'anchorMinFans', section: 'ricerca', group: 'Popolarità', label: 'Fan minimi di un artista nominato nella query', default: 5_000, min: 0 }),
+	n({ key: 'unknownFans', section: 'ricerca', group: 'Popolarità', label: 'Seguito presunto di un artista non verificato', default: 0.75, ...share }),
+	n({ key: 'fansFloor', section: 'ricerca', group: 'Popolarità', label: 'Seguito minimo, anche con pochissimi fan', default: 0.2, ...share }),
+	n({ key: 'playlistProbes', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Playlist aperte per contarne i fan', default: 6, min: 0 }),
+	n({ key: 'completeArtists', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Artisti completati col numero di album', default: 8, min: 0 }),
+	n({ key: 'fansDepth', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Brani di cui si verificano gli autori', default: 12, min: 0 }),
+	n({ key: 'fansCalls', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Autori chiesti a Deezer per ricerca', default: 8, min: 0 }),
+	n({ key: 'lyricWords', section: 'ricerca', group: 'Ricerca per verso', label: 'Parole minime perché sia un verso', default: 5, min: 1 }),
+	n({ key: 'lyricWeak', section: 'ricerca', group: 'Ricerca per verso', label: 'Punteggio sotto cui si prova col verso', default: 0.8, ...share }),
+	n({ key: 'lyricProbeTimeoutMs', section: 'ricerca', group: 'Ricerca per verso', label: 'Attesa massima del catalogo Apple (ms)', default: 2500, min: 100 }),
+
+	/* ---------- statistiche ---------- */
+	n({ key: 'statsTop', section: 'statistiche', group: 'Classifiche', label: 'Voci nelle classifiche (brani, artisti, album)', default: 25, min: 1, max: 500 }),
+	n({ key: 'statsNumberOneWeeks', section: 'statistiche', group: 'Classifiche', label: 'Settimane di n.1 mostrate', default: 26, min: 0, max: 520 }),
+	n({ key: 'statsNumberOneMonths', section: 'statistiche', group: 'Classifiche', label: 'Mesi di n.1 mostrati', default: 24, min: 0, max: 240 }),
+	n({ key: 'statsRecent', section: 'statistiche', group: 'Elenchi', label: 'Ultimi ascolti mostrati', default: 50, min: 1, max: 1000 }),
+	n({ key: 'statsMilestones', section: 'statistiche', group: 'Elenchi', label: 'Traguardi mostrati', default: 30, min: 0, max: 500 }),
+	n({
+		key: 'statsAffinityArtists', section: 'statistiche', group: 'Elenchi', label: 'Artisti confrontati per l\'affinità', default: 50, min: 1, max: 1000,
+		help: 'L\'affinità fra due utenti è la quota di artisti in comune fra i loro più ascoltati.'
+	}),
+	n({ key: 'statsEntityAlbums', section: 'statistiche', group: 'Pagina di un artista o album', label: 'Album dell\'artista', default: 12, min: 0, max: 200 }),
+	n({ key: 'statsEntityRecent', section: 'statistiche', group: 'Pagina di un artista o album', label: 'Ultimi ascolti', default: 20, min: 1, max: 1000 }),
+
+	/* ---------- testi ---------- */
+	n({ key: 'lrclibTimeoutMs', section: 'testi', group: 'LRCLIB', label: 'Attesa massima (ms)', default: 4000, min: 100 }),
+	n({ key: 'lyricsDriftSeconds', section: 'testi', group: 'LRCLIB', label: 'Differenza di durata ammessa (secondi)', default: 4, min: 0, help: 'Oltre, è un\'altra incisione e i tempi vanno alla deriva.' }),
+
+	/* ---------- rete ---------- */
+	n({ key: 'deezerConcurrency', section: 'rete', group: 'API Deezer', label: 'Chiamate contemporanee', default: 8, min: 1, help: 'Deezer concede circa 50 richieste ogni 5 secondi per IP.' }),
+	n({ key: 'deezerRetries', section: 'rete', group: 'API Deezer', label: 'Tentativi quando Deezer dice "quota"', default: 3, min: 1 }),
+	n({ key: 'deezerRetryDelayMs', section: 'rete', group: 'API Deezer', label: 'Attesa fra i tentativi (ms, cresce a ogni tentativo)', default: 1500, min: 0 })
+]
+
+export const DEFAULT_SETTINGS: Record<string, string> = Object.fromEntries(PARAMS.map((p) => [p.key, p.default]))
+const BY_KEY = new Map(PARAMS.map((p) => [p.key, p]))
+
+/** Il motivo per cui un valore non va, o undefined se va. */
+export function invalid(key: string, value: string): string | undefined {
+	const p = BY_KEY.get(key)
+	if (!p) return `${key}: parametro sconosciuto`
+	if (p.kind === 'text') return undefined
+	if (p.kind === 'select') return p.options!.some(([v]) => v === value) ? undefined : `${p.label}: valore non previsto`
+	const x = Number(value)
+	if (value.trim() === '' || !Number.isFinite(x)) return `${p.label}: serve un numero`
+	if (p.min !== undefined && x < p.min) return `${p.label}: almeno ${p.min}`
+	if (p.max !== undefined && x > p.max) return `${p.label}: al massimo ${p.max}`
+	return undefined
+}

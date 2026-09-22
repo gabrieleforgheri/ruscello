@@ -12,11 +12,10 @@ import * as download from '../download.ts'
 import { defaultQuality, fetchStream } from '../deezer.ts'
 import { lyricsFor, type Lrc } from '../lyrics.ts'
 import { requestedQuality, type Quality } from '../quality.ts'
-import { getSetting } from '../db.ts'
+import { getSetting, param } from '../db.ts'
 import * as playlists from '../playlists.ts'
 import * as listens from '../listens.ts'
 
-const IGNORED_ARTICLES = 'The El La Los Las Le Les Il Lo I Gli'
 
 const str = (req: Request, name: string) => {
 	const v = (req.query as Record<string, unknown>)[name]
@@ -100,7 +99,7 @@ export function subsonicRouter(): Router {
 		send(req, res, {
 			indexes: {
 				lastModified: Date.now(),
-				ignoredArticles: IGNORED_ARTICLES,
+				ignoredArticles: getSetting('ignoredArticles'),
 				index: groupByInitial(artists, (a) => E.artist(a, ctx))
 			}
 		})
@@ -111,7 +110,7 @@ export function subsonicRouter(): Router {
 		const artists = library.load<catalog.CArtist>(library.libraryArtistIds(req.user!.id))
 		send(req, res, {
 			artists: {
-				ignoredArticles: IGNORED_ARTICLES,
+				ignoredArticles: getSetting('ignoredArticles'),
 				index: groupByInitial(artists, (a) => E.artist(a, ctx))
 			}
 		})
@@ -309,9 +308,9 @@ export function subsonicRouter(): Router {
 			const offset = Math.max(0, num(req, `${name}Offset`, 0)!)
 			return { offset, count, end: offset + count }
 		}
-		const artistPage = page('artist', 20)
-		const albumPage = page('album', 20)
-		const songPage = page('song', Number(getSetting('searchLimit')) || 40)
+		const artistPage = page('artist', param('searchArtistCount'))
+		const albumPage = page('album', param('searchAlbumCount'))
+		const songPage = page('song', param('searchLimit'))
 		// Una ricerca nuova, con un testo diverso, dalla stessa app dello stesso
 		// utente annulla quella precedente: e' chi sta digitando, e la vecchia non
 		// la guardera' nessuno. Stesso testo non annulla: alcuni client mandano
@@ -456,18 +455,22 @@ export function subsonicRouter(): Router {
 		send(req, res)
 	})
 
+	// Lo scrobble finale (submission=true) non fa un ascolto: quando un brano
+	// conta lo decide il server, uguale per ogni client (vedi listens.ts).
+	// "Sto riproducendo" invece dice quale brano suona.
 	on('scrobble', async (req, res) => {
-		for (const id of many(req, 'id')) {
-			if (str(req, 'submission') === 'false') {
-				// "sto riproducendo": non e' un ascolto, ma dice quale brano suona
+		if (str(req, 'submission') === 'false')
+			for (const id of many(req, 'id')) {
 				const track = await catalog.getTrack(id).catch(() => undefined)
 				if (track) listens.announced(req.user!, track, str(req, 'c'), req.device)
-				continue
 			}
-			await catalog.getTrack(id).catch(() => undefined)
-			library.recordPlay(req.user!.id, id)
-			listens.scrobbled(req.user!.id, id, num(req, 'time'), str(req, 'c'))
-		}
+		send(req, res)
+	})
+	// OpenSubsonic: posizione e stato (starting, playing, paused, stopped)
+	on('reportPlayback', async (req, res) => {
+		const track = await catalog.getTrack(required(req, 'mediaId')).catch(() => undefined)
+		if (track)
+			listens.reported(req.user!, track, num(req, 'positionMs', 0)!, str(req, 'state') ?? '', str(req, 'c'), req.device)
 		send(req, res)
 	})
 

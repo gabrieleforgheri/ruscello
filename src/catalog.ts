@@ -1,12 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { getDb, getSetting, transaction } from './db.ts'
+import { getDb, getSetting, param, transaction } from './db.ts'
 import { trackArtists } from './deezer.ts'
 import {
 	baseTitle,
 	byDeezerOrder,
 	coverage,
 	imitation,
-	MIN_COVERAGE,
 	norm,
 	popularity,
 	score,
@@ -95,10 +94,10 @@ const API = 'https://api.deezer.com'
 let inFlight = 0
 const queue: (() => void)[] = []
 
-// ponytail: gate di concorrenza fisso a 8; Deezer limita a ~50 req/5s.
+// ponytail: gate di concorrenza fisso (deezerConcurrency); Deezer limita a ~50 req/5s.
 // Se servisse davvero, qui andrebbe un token bucket.
 async function gate<T>(fn: () => Promise<T>): Promise<T> {
-	if (inFlight >= 8) await new Promise<void>((r) => queue.push(r))
+	if (inFlight >= param('deezerConcurrency')) await new Promise<void>((r) => queue.push(r))
 	inFlight++
 	try {
 		return await fn()
@@ -113,8 +112,6 @@ async function gate<T>(fn: () => Promise<T>): Promise<T> {
  * pochi secondi di distanza. Dieci minuti bastano a coprirle senza servire
  * dati vecchi. Si conserva il testo e si rilegge a ogni uso, cosi' nessuno
  * puo' modificare per errore l'oggetto condiviso. */
-const MEMO_TTL = 10 * 60 * 1000
-const MEMO_MAX = 1000
 const memo = new Map<string, { at: number; text: string }>()
 
 /** Annullamento della ricerca in corso, visibile a ogni chiamata a Deezer
@@ -123,7 +120,7 @@ const cancellation = new AsyncLocalStorage<AbortSignal>()
 
 async function dz<T>(path: string): Promise<T> {
 	const hit = memo.get(path)
-	if (hit && Date.now() - hit.at < MEMO_TTL) return JSON.parse(hit.text) as T
+	if (hit && Date.now() - hit.at < param('deezerMemoMinutes') * 60_000) return JSON.parse(hit.text) as T
 	const signal = cancellation.getStore()
 	signal?.throwIfAborted()
 	return gate(async () => {
@@ -133,7 +130,7 @@ async function dz<T>(path: string): Promise<T> {
 		// Deezer concede ~50 richieste ogni 5 secondi per IP e una ricerca ne fa
 		// una decina: chi scrive in fretta la raggiunge. Si riprova a distanza
 		// crescente prima di arrendersi.
-		for (let attempt = 0; attempt < 3; attempt++) {
+		for (let attempt = 0; attempt < param('deezerRetries'); attempt++) {
 			// Deezer localizza i nomi dei generi sull'IP del chiamante: senza
 			// questa intestazione un server in Svezia risponde "Alternativmusik".
 			const res = await fetch(`${API}${path}`, {
@@ -145,11 +142,11 @@ async function dz<T>(path: string): Promise<T> {
 			if (!body?.error) {
 				memo.delete(path) // reinserita in fondo: l'ordine della Map e' l'eta'
 				memo.set(path, { at: Date.now(), text })
-				if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value!)
+				if (memo.size > param('deezerMemoMax')) memo.delete(memo.keys().next().value!)
 				return body as T
 			}
 			if (body.error.type === 'Exception' && /quota/i.test(body.error.message ?? '')) {
-				await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)))
+				await new Promise((r) => setTimeout(r, param('deezerRetryDelayMs') * (attempt + 1)))
 				signal?.throwIfAborted()
 				continue
 			}
@@ -259,7 +256,6 @@ export function toTrack(raw: Raw, parentAlbum?: Raw, parentArtist?: Raw): CTrack
 
 /* ---------- cache dei metadati ---------- */
 
-const TTL = 7 * 24 * 3600 * 1000
 
 export function remember(entity: CEntity) {
 	const name = entity.kind === 'track' ? entity.title : entity.name
@@ -328,7 +324,7 @@ export function cached<T extends CEntity>(id: string, allowStale = false): T | u
 		| { json: string; updated_at: number }
 		| undefined
 	if (!row) return undefined
-	if (!allowStale && Date.now() - row.updated_at > TTL) return undefined
+	if (!allowStale && Date.now() - row.updated_at > param('metadataTtlDays') * 86_400_000) return undefined
 	return JSON.parse(row.json) as T
 }
 
@@ -449,9 +445,6 @@ export type SearchResult = {
 	theme: boolean
 }
 
-const PLAYLIST_POP_CEILING = 1e6 // una playlist editoriale di punta arriva a milioni di fan
-const ARTIST_POP_CEILING = 2e7 // nb_fan arriva a decine di milioni
-const TRACK_POP_CEILING = 1e6 // il `rank` di Deezer e' gia' un indice 0..1e6
 
 /** Forza di un'ipotesi sul *significato* della query: quanto il nome combacia,
  *  moltiplicato per quanto quel nome conta davvero. Moltiplicativa e non a
@@ -461,34 +454,28 @@ const TRACK_POP_CEILING = 1e6 // il `rank` di Deezer e' gia' un indice 0..1e6
 const strength = (text: number, pop: number) => text * (0.15 + 0.85 * pop)
 
 /** Sopra questa forza il nome ha gia' vinto: nessun tema da verificare. */
-const STRONG_NAME = 0.72
 
 /** Sotto questi follower una playlist non e' un punto di riferimento per un
  *  genere, e' l'elenco privato di qualcuno. Serve come soglia assoluta: senza,
  *  cercando "ok computer" vinceva una playlist da 75 follower solo perche' il
  *  resto del campo era ancora piu' debole. Le playlist editoriali di un genere
  *  stanno fra le decine di migliaia e il milione. */
-const THEME_MIN_FANS = 5_000
 
 /** Deezer registra anche gli "artisti" che sono l'elenco di chi ha inciso un
  *  pezzo ("Shiva, thasup", "MACHETE, Dani Faiv, J Balvin feat. thasup"). Non
  *  sono artisti e riempivano mezza riga dei risultati. */
 const CREDIT_LIST = /,| feat\.? /i
-const CREDIT_LIST_PENALTY = 0.5
 
 /** Sotto questi follower un artista non e' qualcuno che si cerca, e' una voce
  *  nell'indice: una scheda intitolata "Bohemian Rhapsody" (5.365 follower)
  *  stava sopra i Queen. La curva logaritmica, da sola, in fondo e' generosa:
  *  quei 5.365 valevano gia' meta' del massimo. */
-const ARTIST_MIN_FANS = 10_000
-const credibleFans = (fans = 0) => Math.max(0, fans - ARTIST_MIN_FANS)
+const credibleFans = (fans = 0) => Math.max(0, fans - param('artistMinFans'))
 
 /** Quante playlist si aprono per conoscerne i follower. Sono chiamate in
  *  parallelo: costano una attesa, non sei. */
-const PLAYLIST_PROBES = 6
 
 /** Quanti artisti per ricerca si completano col numero di album. */
-const COMPLETE_ARTISTS = 8
 
 /** Le prime playlist restituite da Deezer valgono almeno questo sul testo: il
  *  suo indice conosce sinonimi e traduzioni che il nostro confronto di parole
@@ -496,8 +483,6 @@ const COMPLETE_ARTISTS = 8
  *  pero': quando non trova niente Deezer risponde con le playlist piu'
  *  seguite e basta, e cercando "tran tran" una "Chill relax" da mezzo milione
  *  di follower si prendeva la ricerca. */
-const DEEZER_TRUSTED = 3
-const DEEZER_TRUSTED_TEXT = 0.5
 
 /* ---------- recupero dei candidati ----------
  * Riordinare non basta: se la risposta giusta non e' fra i candidati, nessun
@@ -561,7 +546,6 @@ function nameEvidence(q: string, pools: Pools): number {
 	)
 }
 
-const WEAK_NAME = 0.55
 
 /** Unisce due passate tenendo per primo cio' che ha trovato la query esatta. */
 function mergePools(exact: Pools, fuzzy: Pools): Pools {
@@ -588,7 +572,6 @@ function mergePools(exact: Pools, fuzzy: Pools): Pools {
 
 /** Sotto questa somiglianza il brano migliore non c'entra con la query, e il
  *  suo titolo non e' la frase che si sta cercando. */
-const PHRASE_MIN_TEXT = 0.5
 
 const trackText = (t: Raw) => `${t.title || t.title_short || ''} ${t.artist?.name ?? ''} ${t.album?.title ?? ''}`
 
@@ -597,7 +580,7 @@ function titlePhrase(q: string, pools: Pools): string | undefined {
 	const best = pools.tracks
 		.map((t) => ({ phrase: baseTitle(String(t.title ?? t.title_short ?? '')), s: textScore(q, trackText(t)) }))
 		.sort((a, b) => b.s - a.s)[0]
-	if (!best || best.s < PHRASE_MIN_TEXT) return undefined
+	if (!best || best.s < param('phraseMinText')) return undefined
 	const words = best.phrase.split(' ').filter(Boolean)
 	// Una parola sola non e' una frase: la ricerca normale la trova gia', e
 	// "fonk" o "jazz" non pagano nessuna chiamata in piu'. E dev'essere roba che
@@ -665,19 +648,15 @@ async function artistProbe(artist: Raw): Promise<Pools> {
  * moderano. */
 
 /** Fra quanti brani si guarda chi sono gli autori da verificare. */
-const FANS_DEPTH = 12
 
 /** Quanti se ne chiedono a Deezer, quando non li sappiamo gia'. In parallelo:
  *  costano un'attesa, non otto. */
-const FANS_CALLS = 8
 
 /** Chi non e' stato verificato (i follower si chiedono solo per i primi) vale
  *  come un artista di medio seguito: con 1 non essere verificati sarebbe un
  *  vantaggio, e bastava stare sotto ai primi dodici per battere chi era stato
  *  guardato davvero. E anche chi ha pochissimi follower conserva un fondo, se
  *  no il `rank` non conterebbe piu' niente. */
-const UNKNOWN_FANS = 0.75
-const FANS_FLOOR = 0.2
 
 async function artistFans(deezerIds: string[], pools: Pools): Promise<Map<string, number>> {
 	const fans = new Map<string, number>()
@@ -693,7 +672,7 @@ async function artistFans(deezerIds: string[], pools: Pools): Promise<Map<string
 		return false
 	})
 	await Promise.all(
-		missing.slice(0, FANS_CALLS).map(async (id) => {
+		missing.slice(0, param('fansCalls')).map(async (id) => {
 			const raw = await dz<Raw>(`/artist/${id}`).catch(() => undefined)
 			if (!raw) return
 			const artist = toArtist(raw)
@@ -708,7 +687,7 @@ async function artistFans(deezerIds: string[], pools: Pools): Promise<Map<string
  *  vero? ed e' un'incisione o l'imitazione di un'altra? */
 function credibility(q: string, track: CTrack, fans: Map<string, number>): number {
 	const known = fans.get(track.artistId.slice(3))
-	const real = known === undefined ? UNKNOWN_FANS : FANS_FLOOR + (1 - FANS_FLOOR) * popularity(known, ARTIST_POP_CEILING)
+	const real = known === undefined ? param('unknownFans') : param('fansFloor') + (1 - param('fansFloor')) * popularity(known, param('artistPopCeiling'))
 	return real * (imitation(track.title) && !imitation(q) ? 0.5 : 1)
 }
 
@@ -723,18 +702,15 @@ function credibility(q: string, track: CTrack, fans: Map<string, number>): numbe
 
 /** Sotto questo punteggio il primo risultato non e' una risposta: e' un
  *  omonimo o una cover che si chiama come la frase cercata. */
-const LYRIC_WEAK = 0.8
 
 /** Sotto queste parole e' un titolo o un nome, non una frase. */
-const LYRIC_WORDS = 5
 
 /** E' un ripiego e sta in mezzo a una ricerca: se tarda, si risponde senza. */
-const LYRIC_TIMEOUT = 2500
 
 async function lyricProbe(q: string): Promise<string | undefined> {
 	const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=1`
 	const cancelled = cancellation.getStore()
-	const signal = AbortSignal.any([AbortSignal.timeout(LYRIC_TIMEOUT), ...(cancelled ? [cancelled] : [])])
+	const signal = AbortSignal.any([AbortSignal.timeout(param('lyricProbeTimeoutMs')), ...(cancelled ? [cancelled] : [])])
 	const res = await fetch(url, { signal })
 		.then((r) => r.json() as Promise<{ results?: { trackName?: string; artistName?: string }[] }>)
 		.catch(() => undefined)
@@ -751,7 +727,6 @@ async function lyricProbe(q: string): Promise<string | undefined> {
  * vero, e' quella a dare senso alla ricerca: si aggiungono i suoi brani piu'
  * ascoltati, e restano solo i risultati che lo nominano. */
 
-const ANCHOR_MIN_FANS = 5_000
 
 type Anchor = { word: string; pools: Pools }
 
@@ -764,7 +739,7 @@ async function findAnchor(q: string): Promise<Anchor | undefined> {
 				data: [] as Raw[]
 			}))
 			const artist = (res.data ?? []).find(
-				(a) => similar(word, norm(String(a.name ?? ''))) >= 0.9 && (a.nb_fan ?? 0) >= ANCHOR_MIN_FANS
+				(a) => similar(word, norm(String(a.name ?? ''))) >= 0.9 && (a.nb_fan ?? 0) >= param('anchorMinFans')
 			)
 			return artist ? { word, artist } : undefined
 		})
@@ -789,7 +764,6 @@ async function findAnchor(q: string): Promise<Anchor | undefined> {
  *  il resto. Se pesasse solo la posizione, una canzone oscura intitolata come la
  *  query trascinerebbe in testa il suo autore e il suo album (era "abbey road"
  *  che restituiva "Home Cooking" di DJ Yoda). */
-const EVIDENCE_FLOOR = 0.65
 
 /** Un artista o un album che arriva da una traccia e' un indizio di seconda
  *  mano: la query nominava la canzone, non lui. Deve poter vincere ("bohemian
@@ -798,10 +772,8 @@ const EVIDENCE_FLOOR = 0.65
  *  di "The Weekend") sopra The Weeknd, e "santana" apriva con "Taxi 5" di
  *  Alonzo, che contiene una canzone intitolata "Santana", davanti a
  *  "Supernatural". */
-const SECOND_HAND = 0.85
-const EVIDENCE_DEPTH = 20
 export const evidence = (position: number) =>
-	1 - (1 - EVIDENCE_FLOOR) * Math.min(1, position / EVIDENCE_DEPTH)
+	1 - (1 - param('evidenceFloor')) * Math.min(1, position / param('evidenceDepth'))
 
 /** Due risultati sono la stessa canzone quando hanno lo stesso autore e lo
  *  stesso titolo a meno dell'etichetta di versione: fra "Pensare Male" e
@@ -908,7 +880,7 @@ async function runSearch(
 	// ("queen~" tira su Eva ed Ebony prima dei Queen): a scegliere e' il
 	// punteggio, che ora sa leggere anche i nomi storpiati.
 	let pools = await probe(q, want)
-	if (nameEvidence(q, pools) < WEAK_NAME) {
+	if (nameEvidence(q, pools) < param('weakName')) {
 		const fq = fuzzyQuery(q)
 		if (fq && fq !== q) pools = mergePools(pools, await probe(fq, want).catch(() => EMPTY_POOLS))
 	}
@@ -932,14 +904,14 @@ async function runSearch(
 			...pools.artists.map((a) => coverage(q, String(a.name ?? ''))),
 			...pools.albums.map((a) => coverage(q, albumText(a)))
 		)
-	let bar = MIN_COVERAGE
+	let bar = param('minCoverage')
 	let anchorWord: string | undefined
-	if (bestCoverage() < MIN_COVERAGE) {
+	if (bestCoverage() < param('minCoverage')) {
 		const anchor = await findAnchor(q)
 		if (anchor) {
 			pools = mergePools(anchor.pools, pools)
 			anchorWord = anchor.word
-			bar = Math.min(MIN_COVERAGE, bestCoverage())
+			bar = Math.min(param('minCoverage'), bestCoverage())
 		}
 	}
 	const explains = (target: string) =>
@@ -957,7 +929,7 @@ async function runSearch(
 			title: baseTitle(item.title),
 			artist: item.artist,
 			popularity: item.popularity,
-			popularityCeiling: TRACK_POP_CEILING,
+			popularityCeiling: param('trackPopCeiling'),
 			popularityCurve: 'linear',
 			credibility: credibility(q, item, fans)
 		})
@@ -968,12 +940,12 @@ async function runSearch(
 	const NO_FANS = new Map<string, number>()
 	const shortlist = candidates.map((item) => rate(item, NO_FANS)).sort(byOrder)
 	const fans = await artistFans(
-		[...new Set(shortlist.slice(0, FANS_DEPTH).map((x) => x.item.artistId.slice(3)).filter(Boolean))],
+		[...new Set(shortlist.slice(0, param('fansDepth')).map((x) => x.item.artistId.slice(3)).filter(Boolean))],
 		pools
 	)
 	const scoredTracks = shortlist.map((x) => rate(x.item, fans)).sort(byOrder)
 	const tracks = scoredTracks.map((x) => x.item)
-	const topEvidence = scoredTracks.slice(0, EVIDENCE_DEPTH)
+	const topEvidence = scoredTracks.slice(0, param('evidenceDepth'))
 
 	// --- artisti ---
 	const artists = collector<CArtist>((a) => (a.cover ? 2 : 0) + (a.albumCount ? 1 : 0))
@@ -987,9 +959,9 @@ async function runSearch(
 			score(q, {
 				title: artist.name,
 				popularity: credibleFans(artist.popularity),
-				popularityCeiling: ARTIST_POP_CEILING
+				popularityCeiling: param('artistPopCeiling')
 			}) *
-				(CREDIT_LIST.test(artist.name) ? CREDIT_LIST_PENALTY : 1)
+				(CREDIT_LIST.test(artist.name) ? param('creditListPenalty') : 1)
 		)
 	}
 	// Nei risultati dei brani l'artista arriva gia' con la foto: la si tiene,
@@ -1000,7 +972,7 @@ async function runSearch(
 		const raw = rawArtists.get(track.artistId)
 		artists.offer(
 			raw ? toArtist(raw) : { id: track.artistId, kind: 'artist', deezerId: track.artistId.slice(3), name: track.artist },
-			s * evidence(position) * SECOND_HAND
+			s * evidence(position) * param('secondHand')
 		)
 	})
 
@@ -1034,7 +1006,7 @@ async function runSearch(
 				cover: track.cover,
 				year: track.year
 			},
-			s * evidence(position) * SECOND_HAND
+			s * evidence(position) * param('secondHand')
 		)
 	})
 
@@ -1051,14 +1023,14 @@ async function runSearch(
 		// no "100% Depeche Mode" batteva i Depeche Mode cercati come "dephe mode"
 		...pools.artists.map((a, position) =>
 			strength(
-				Math.max(textScore(q, String(a.name ?? '')), position < DEEZER_TRUSTED ? DEEZER_TRUSTED_TEXT : 0),
-				popularity(a.nb_fan, ARTIST_POP_CEILING)
+				Math.max(textScore(q, String(a.name ?? '')), position < param('deezerTrusted') ? param('deezerTrustedText') : 0),
+				popularity(a.nb_fan, param('artistPopCeiling'))
 			)
 		),
 		...topEvidence.map(({ item }) =>
 			strength(
 				Math.max(textScore(q, baseTitle(item.title)), textScore(q, `${item.artist} ${baseTitle(item.title)}`)),
-				popularity(item.popularity, TRACK_POP_CEILING, 'linear')
+				popularity(item.popularity, param('trackPopCeiling'), 'linear')
 			)
 		)
 	)
@@ -1074,11 +1046,11 @@ async function runSearch(
 	// Deezer ha un indice che conosce sinonimi e traduzioni: per "anni 80" mette
 	// in cima "80s Hits" (240.000 follower), che col nostro confronto di parole
 	// vale zero. Alle sue prime scelte riconosciamo una pertinenza di base.
-	const deezerText = (position: number) => (position < DEEZER_TRUSTED ? DEEZER_TRUSTED_TEXT : 0)
+	const deezerText = (position: number) => (position < param('deezerTrusted') ? param('deezerTrustedText') : 0)
 	const openable = pools.playlists
 		.map((raw, position) => ({ raw, position }))
-		.filter(({ raw, position }) => raw.nb_tracks > 0 && (position < DEEZER_TRUSTED || explains(String(raw.title ?? ''))))
-	const probes = want.playlists && nameStrength < STRONG_NAME ? PLAYLIST_PROBES : 0
+		.filter(({ raw, position }) => raw.nb_tracks > 0 && (position < param('deezerTrusted') || explains(String(raw.title ?? ''))))
+	const probes = want.playlists && nameStrength < param('strongName') ? param('playlistProbes') : 0
 	// Gli artisti da mostrare si completano (foto, numero di album) mentre si
 	// aprono le playlist: sono attese indipendenti, in fila si sommavano.
 	const topArtists = dedupe(artists.ranked(), (c) => norm(c.item.name), (c) => c.relevance)
@@ -1088,14 +1060,14 @@ async function runSearch(
 	// Solo i primi: sono quelli che i client mostrano in alto, e ogni chiamata
 	// in piu' avvicina la quota di Deezer (~50 ogni 5 s), che chi digita
 	// lettera per lettera raggiunge presto. Gli altri hanno gia' la foto.
-	const completedArtists = Promise.all(topArtists.map((a, i) => (i < COMPLETE_ARTISTS ? completeArtist(a) : a)))
+	const completedArtists = Promise.all(topArtists.map((a, i) => (i < param('completeArtists') ? completeArtist(a) : a)))
 	const opened = await Promise.all(
 		openable.slice(0, probes).map(async ({ raw, position }) => {
 			const item = await playlistMeta(String(raw.id)).catch(() => undefined)
 			if (!item) return undefined
 			const text = Math.max(textScore(q, item.name), deezerText(position))
 			const fans = item.popularity ?? 0
-			return { item, opened: true, text, fans, s: 0.7 * text + 0.3 * popularity(fans, PLAYLIST_POP_CEILING) }
+			return { item, opened: true, text, fans, s: param('textWeight') * text + (1 - param('textWeight')) * popularity(fans, param('playlistPopCeiling')) }
 		})
 	)
 	const scoredPlaylists = [
@@ -1113,8 +1085,8 @@ async function runSearch(
 
 	let topTracks = tracks.slice(0, want.tracks)
 	const best = scoredPlaylists
-		.filter((c) => c.opened && c.fans >= THEME_MIN_FANS && c.text >= 0.45)
-		.map((c) => ({ c, s: strength(c.text, popularity(c.fans, PLAYLIST_POP_CEILING)) }))
+		.filter((c) => c.opened && c.fans >= param('themeMinFans') && c.text >= 0.45)
+		.map((c) => ({ c, s: strength(c.text, popularity(c.fans, param('playlistPopCeiling'))) }))
 		.sort((a, b) => b.s - a.s)[0]
 	const theme = !!best && best.s > nameStrength
 	if (process.env.DBG) console.error('DBG', q, 'nameStrength', nameStrength.toFixed(3), 'best', best?.s.toFixed(3), best?.c.item.name, 'text', best?.c.text.toFixed(3), 'fans', best?.c.fans)
@@ -1125,7 +1097,7 @@ async function runSearch(
 
 	// Niente di credibile e una query lunga: puo' essere un verso. Si chiede di
 	// che canzone e' e la si cerca qui, con tutto il resto del ranking.
-	if (allowLyric && want.tracks && (scoredTracks[0]?.s ?? 0) < LYRIC_WEAK && norm(q).split(' ').length >= LYRIC_WORDS) {
+	if (allowLyric && want.tracks && (scoredTracks[0]?.s ?? 0) < param('lyricWeak') && norm(q).split(' ').length >= param('lyricWords')) {
 		const song = await lyricProbe(q)
 		const found = song
 			? await runSearch(song, { tracks: 3, artists: 0, albums: 0, playlists: 0 }, false).catch(() => undefined)
@@ -1193,7 +1165,7 @@ export function entityCount(): number {
 let genreCache: { list: { id: string; name: string }[]; at: number } | undefined
 
 export async function genres(): Promise<{ id: string; name: string }[]> {
-	if (genreCache && Date.now() - genreCache.at < TTL) return genreCache.list
+	if (genreCache && Date.now() - genreCache.at < param('metadataTtlDays') * 86_400_000) return genreCache.list
 	const raw = await dz<{ data: Raw[] }>('/genre')
 	const list = (raw.data ?? [])
 		.filter((g) => String(g.id) !== '0') // "Tutti" non e' un genere

@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { decrypt, encrypt } from './secrets.ts'
-import { getUser, userPassword } from './db.ts'
+import { getUser, param, userPassword } from './db.ts'
 
 /** Accesso all'admin con authentik (OIDC, code flow), al posto della finestra
  *  HTTP Basic del browser.
@@ -27,7 +27,6 @@ import { getUser, userPassword } from './db.ts'
 
 const COOKIE = 'ruscello_admin'
 const FLOW = 'ruscello_oidc'
-const SESSION_MS = 12 * 3600_000
 
 const config = () => {
 	const issuer = process.env.OIDC_ISSUER?.replace(/\/*$/, '/')
@@ -228,7 +227,7 @@ export function authRouter(): Router {
 				sub: claims.sub,
 				name: claims.name || claims.preferred_username || claims.email || claims.sub,
 				email: claims.email,
-				exp: Date.now() + SESSION_MS,
+				exp: Date.now() + param('adminSessionHours') * 3_600_000,
 				via: 'sso'
 			} satisfies Session)
 			res.redirect(flow.next)

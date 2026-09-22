@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
-import { getSetting } from './db.ts'
+import { param } from './db.ts'
 import { SUFFIX, type Quality } from './quality.ts'
 
 /** Cache audio su disco, non una libreria: nessun brano viene importato o
@@ -32,7 +32,7 @@ export const extFor = (mimeType: string) => EXT[mimeType] ?? 'mp3'
  *  chiavi possono contenere lo stesso audio. Spreco piccolo, nessun danno. */
 export const token = (deezerId: string, quality: Quality) => `${deezerId}-${quality}`
 
-const ttlMs = () => Number(getSetting('cacheTtlMinutes') || 0) * 60_000
+const ttlMs = () => param('cacheTtlMinutes') * 60_000
 
 export type Cached = { path: string; size: number; ext: string }
 
@@ -105,7 +105,7 @@ function entries() {
  *  in ascolto non si tocca mai: e' il file da cui il client sta leggendo. */
 export function sweep() {
 	const ttl = ttlMs()
-	const maxBytes = Number(getSetting('cacheMaxMb') || 2048) * 1024 * 1024
+	const maxBytes = param('cacheMaxMb') * 1024 * 1024
 	const now = Date.now()
 	let files = entries().sort((a, b) => a.mtime - b.mtime)
 
@@ -125,10 +125,15 @@ export function sweep() {
 	}
 }
 
-export function startSweeper(intervalMs = 60_000) {
-	const timer = setInterval(sweep, intervalMs)
-	timer.unref()
-	return timer
+/** Ogni `cacheSweepSeconds`, riletto a ogni giro: un cambio vale dal prossimo. */
+export function startSweeper() {
+	setTimeout(() => {
+		try {
+			sweep()
+		} finally {
+			startSweeper()
+		}
+	}, param('cacheSweepSeconds') * 1000).unref()
 }
 
 export function clear() {

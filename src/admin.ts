@@ -14,9 +14,9 @@ import {
 	setUserEmail,
 	setUserPassword,
 	userPassword,
-	listAppPasswords,
-	DEFAULT_SETTINGS
+	listAppPasswords
 } from './db.ts'
+import { DEFAULT_SETTINGS, PARAMS, SECTIONS, invalid } from './params.ts'
 import { checkArl, poolStatus, reloadPool } from './deezer.ts'
 import { requireAdmin } from './oidc.ts'
 import * as cache from './cache.ts'
@@ -77,6 +77,8 @@ export function adminRouter(): Router {
 		res.json({
 			settings: allSettings(),
 			defaults: DEFAULT_SETTINGS,
+			params: PARAMS,
+			sections: SECTIONS,
 			accounts: poolStatus(listAccounts()),
 			users: listUsers().map((u) => ({
 				id: u.id,
@@ -111,8 +113,11 @@ export function adminRouter(): Router {
 	router.put(
 		'/api/settings',
 		wrap(async (req, res) => {
-			for (const [key, value] of Object.entries(req.body as Record<string, string>))
-				setSetting(key, String(value))
+			const body = Object.entries((req.body ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v).trim()] as const)
+			// tutto o niente: un valore sbagliato non ne salva meta'
+			const errors = body.map(([k, v]) => invalid(k, v)).filter(Boolean)
+			if (errors.length) return void res.status(400).json({ error: errors.join('; ') })
+			for (const [key, value] of body) setSetting(key, value)
 			await reloadPool()
 			res.json({ settings: allSettings() })
 		})
@@ -203,10 +208,8 @@ export function adminRouter(): Router {
 
 	/* ---------- ascolti: solo lettura ---------- */
 
-	const range = (req: Request): stats.Range => {
-		const r = String(req.query.range ?? '30d')
-		return r in stats.RANGES ? (r as stats.Range) : '30d'
-	}
+	// un periodo che non si capisce vale 30 giorni
+	const range = (req: Request) => stats.period(String(req.query.range ?? '30d')) ?? stats.period('30d')!
 
 	router.get('/api/stats/live', (_req, res) => {
 		res.json({ now: Date.now(), playing: nowPlaying(), users: stats.summary() })

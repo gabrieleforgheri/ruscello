@@ -5,6 +5,7 @@
  *  LRCLIB, un archivio pubblico di file .lrc: niente chiave, niente
  *  registrazione. Fra i due vince sempre chi ha i tempi. */
 
+import { param } from './db.ts'
 import { fetchTrack } from './deezer.ts'
 import { baseTitle } from './rank.ts'
 
@@ -18,8 +19,6 @@ const made = (lines: Line[]): Lrc => ({ lines, synced: synced(lines) })
 
 /** Un testo cercato si riguarda: un client lo richiede a ogni riproduzione, e
  *  chi ascolta un album rifa' la stessa domanda dodici volte. */
-const TTL = 60 * 60 * 1000
-const MAX = 500
 const memo = new Map<string, { at: number; lrc: Lrc }>()
 
 /* ---------- .lrc ---------- */
@@ -53,13 +52,12 @@ const pick = (hit: LrclibHit | undefined): Lrc | undefined => {
 
 /** Un archivio pubblico che non ci deve niente: se tarda, il brano parte lo
  *  stesso e il testo semplicemente non c'e'. */
-const TIMEOUT = 4000
 
 async function lrclib<T>(path: string, params: Record<string, string | undefined>): Promise<T | undefined> {
 	const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][])
 	const res = await fetch(`https://lrclib.net/api/${path}?${query}`, {
 		headers: { 'User-Agent': 'ruscello' },
-		signal: AbortSignal.timeout(TIMEOUT)
+		signal: AbortSignal.timeout(param('lrclibTimeoutMs'))
 	}).catch(() => undefined)
 	if (!res?.ok) return undefined
 	return (await res.json().catch(() => undefined)) as T | undefined
@@ -67,7 +65,6 @@ async function lrclib<T>(path: string, params: Record<string, string | undefined
 
 /** Quanto puo' sbagliare la durata perche' sia la stessa incisione: oltre,
  *  i tempi vanno alla deriva a meta' canzone. */
-const DRIFT = 4
 
 async function fromLrclib(track: Track): Promise<Lrc | undefined> {
 	const title = track.title
@@ -88,7 +85,7 @@ async function fromLrclib(track: Track): Promise<Lrc | undefined> {
 	// come la nostra, se no i versi arrivano in ritardo
 	const found = await lrclib<LrclibHit[]>('search', { artist_name: track.artist, track_name: bare })
 	const near = (found ?? [])
-		.filter((h) => h.syncedLyrics && (!track.duration || Math.abs((h.duration ?? 0) - track.duration) <= DRIFT))
+		.filter((h) => h.syncedLyrics && (!track.duration || Math.abs((h.duration ?? 0) - track.duration) <= param('lyricsDriftSeconds')))
 		.map(pick)
 	return near.find((l) => l?.synced)
 }
@@ -107,12 +104,12 @@ type Track = { deezerId: string; title: string; artist: string; album?: string; 
  *  altrimenti piatto, altrimenti niente. */
 export async function lyricsFor(track: Track): Promise<Lrc> {
 	const hit = memo.get(track.deezerId)
-	if (hit && Date.now() - hit.at < TTL) return hit.lrc
+	if (hit && Date.now() - hit.at < param('lyricsMemoMinutes') * 60_000) return hit.lrc
 	const deezer = await fromDeezer(track.deezerId)
 	// LRCLIB si interroga solo se Deezer non ha i tempi: quasi sempre li ha, e
 	// sono quelli dell'incisione che stiamo per suonare
 	const lrc = deezer?.synced ? deezer : ((await fromLrclib(track).catch(() => undefined)) ?? deezer ?? EMPTY)
 	memo.set(track.deezerId, { at: Date.now(), lrc })
-	if (memo.size > MAX) memo.delete(memo.keys().next().value!)
+	if (memo.size > param('lyricsMemoMax')) memo.delete(memo.keys().next().value!)
 	return lrc
 }

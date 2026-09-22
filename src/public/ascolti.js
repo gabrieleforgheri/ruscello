@@ -28,7 +28,14 @@ const cover = (url, round) => url
 	: `<span class="cover${round ? ' round' : ''}"></span>`
 const QUALITY = { flac: 'FLAC', mp3_320: 'MP3 320', mp3_128: 'MP3 128' }
 const SOURCE = { scrobble: 'scrobble', stream: 'stream', maloja: 'Maloja', plays: 'senza data' }
-const RANGE_LABEL = { '7d': 'ultimi 7 giorni', '30d': 'ultimi 30 giorni', '365d': 'ultimi 12 mesi', all: 'da sempre' }
+const RANGE_LABEL = { today: 'oggi', '7d': 'ultimi 7 giorni', '30d': 'ultimi 30 giorni', '365d': 'ultimi 12 mesi', all: 'da sempre' }
+/** "2026-09-01..2026-09-22" -> ["2026-09-01", "2026-09-22"] */
+const customRange = (range) => /^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/.test(range) ? range.split('..') : undefined
+const rangeLabel = (range) => {
+	const c = customRange(range)
+	if (!c) return RANGE_LABEL[range] ?? range
+	return c[0] === c[1] ? dlong.format(day(c[0])) : `dal ${dlong.format(day(c[0]))} al ${dlong.format(day(c[1]))}`
+}
 
 export async function statsApi(path) {
 	const res = await fetch('api/stats' + path)
@@ -72,6 +79,10 @@ export function bars(data, { label, value = (d) => d.listens, tip, h = 140, ever
 
 /** `W` e' la larghezza del disegno: piu' stretto, testo piu' grande in un riquadro piccolo. */
 export function pulseChart(p, h, W) {
+	if (p.step === 'hour') return bars(p.data, {
+		label: (d) => d.bucket.slice(11), every: Math.ceil(p.data.length / 12), h, W,
+		tip: (d) => `${dlong.format(day(d.bucket.slice(0, 10)))}, ${d.bucket.slice(11)}:00: ${num(d.listens)} ascolti, ${hours(d.minutes)}`
+	})
 	const fmt = p.step === 'month' ? (d) => mlong.format(day(d.bucket)) : p.step === 'week' ? (d) => `settimana del ${dlong.format(day(d.bucket))}` : (d) => dlong.format(day(d.bucket))
 	const lab = p.step === 'month' ? (d) => day(d.bucket).toLocaleDateString('it-IT', { month: 'short', timeZone: 'UTC' }) : (d) => dshort.format(day(d.bucket))
 	return bars(p.data, {
@@ -176,7 +187,7 @@ function devicesBox(d) {
 		<section><h2>Client</h2>${list(d.clients)}</section>
 		<section><h2>Qualità</h2>${list(d.qualities, (q) => QUALITY[q] ?? q)}</section>
 		<section><h2>Da dove arriva l'ascolto</h2>${list(d.sources, (s) => SOURCE[s] ?? s)}
-			<p class="muted small">"stream": il client non ha mandato lo scrobble e il brano è andato avanti almeno metà.</p></section>
+			<p class="muted small">"stream": il brano ha suonato abbastanza (la soglia è nelle impostazioni), pause escluse. Lo decide il server per ogni client, lo scrobble dei client non conta.</p></section>
 	</div>`
 }
 
@@ -189,9 +200,9 @@ function report(r, userId, nm) {
 			</tbody></table></div></section>`
 		: `<section><h2>In comune con gli altri</h2>${r.people.length ? `<table><thead><tr><th>Utente</th><th class="num">affinità</th><th>artisti in comune</th></tr></thead><tbody>
 			${r.people.map((p) => `<tr><td>${link('u', p.userId, esc(p.username))}</td><td class="num">${p.affinity}%</td><td class="small">${p.shared.map((a) => link('artist', a.id, esc(a.name))).join(', ') || '<span class="muted">nessuno</span>'}</td></tr>`).join('')}
-			</tbody></table><p class="muted small">Affinità: quota di artisti in comune fra i 50 più ascoltati di ciascuno.</p>` : '<div class="empty">Nessun altro ascoltatore.</div>'}</section>`
+			</tbody></table><p class="muted small">Affinità: quota di artisti in comune fra i ${num(r.affinityArtists)} più ascoltati di ciascuno.</p>` : '<div class="empty">Nessun altro ascoltatore.</div>'}</section>`
 	return `
-		<section><h2>${userId === undefined ? 'Tutto il server' : esc(nm.get(userId))}, ${RANGE_LABEL[r.range]}</h2>
+		<section><h2>${userId === undefined ? 'Tutto il server' : esc(nm.get(userId))}, ${esc(rangeLabel(r.range))}</h2>
 			${tiles(r.overview)}
 			${userId !== undefined ? `<p class="small" style="margin:12px 0 0">Esporta tutti gli ascolti: <a class="accent" href="api/stats/export/${userId}.csv">CSV</a> · <a class="accent" href="api/stats/export/${userId}.json">JSON</a></p>` : ''}
 		</section>
@@ -222,7 +233,7 @@ function entityView(e, nm) {
 				${tiles(e.overview)}
 			</div>
 		</div></section>
-		<section><h2>Andamento, ${RANGE_LABEL[e.range]}</h2>${pulseChart({ step: { '7d': 'day', '30d': 'day', '365d': 'week', all: 'month' }[e.range], data: e.pulse })}</section>
+		<section><h2>Andamento, ${esc(rangeLabel(e.range))}</h2>${pulseChart(e.pulse)}</section>
 		<div class="cols">
 			<section><h2>Chi lo ascolta</h2>${listeners}</section>
 			<section><h2>Brani</h2>${rankList(e.top.tracks, 'track')}</section>
@@ -254,12 +265,20 @@ export function liveCards(list) {
 /** La vista "Statistiche": barra con utente e periodo, poi il resto. */
 export function statsToolbar(users) {
 	const r = statsRoute()
+	const custom = customRange(r.range)
+	const iso = (d) => d.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' })
+	const today = iso(new Date()), monthAgo = iso(new Date(Date.now() - 29 * 86_400_000))
 	const options = users.slice().sort((a, b) => a.username.localeCompare(b.username))
 		.map((u) => `<option value="${u.userId}" ${r.kind === 'u' && String(u.userId) === r.id ? 'selected' : ''}>${esc(u.username)} (${num(u.listens)})</option>`).join('')
 	return `<div class="toolbar">
 		<select id="stats-who" aria-label="Utente"><option value="">Tutto il server</option>${options}</select>
-		<div class="seg" role="group" aria-label="Periodo">${Object.entries({ '7d': '7 giorni', '30d': '30 giorni', '365d': '12 mesi', all: 'Sempre' })
+		<div class="seg" role="group" aria-label="Periodo">${Object.entries({ today: 'Oggi', '7d': '7 giorni', '30d': '30 giorni', '365d': '12 mesi', all: 'Sempre' })
 			.map(([k, v]) => `<a class="${k === r.range ? 'on' : ''}" href="${href(r.kind, r.id, k)}">${v}</a>`).join('')}</div>
+		<form id="stats-custom" class="seg custom${custom ? ' on' : ''}" aria-label="Periodo personalizzato">
+			<input type="date" name="from" value="${custom?.[0] ?? monthAgo}" max="${today}" required aria-label="Dal">
+			<input type="date" name="to" value="${custom?.[1] ?? today}" max="${today}" required aria-label="Al">
+			<button>Personalizzato</button>
+		</form>
 	</div>`
 }
 

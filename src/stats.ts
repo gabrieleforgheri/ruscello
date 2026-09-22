@@ -1,4 +1,4 @@
-import { getDb, listUsers } from './db.ts'
+import { getDb, listUsers, param } from './db.ts'
 import { cached, type CAlbum, type CArtist, type CTrack } from './catalog.ts'
 
 /** Le statistiche alla Maloja, per un utente (`userId`) o per tutto il server
@@ -13,9 +13,7 @@ import { cached, type CAlbum, type CArtist, type CTrack } from './catalog.ts'
 // fino a qualche centinaio di migliaia di ascolti, oltre servono query SQL.
 
 export const TZ = 'Europe/Rome'
-export const RANGES = { '7d': 7, '30d': 30, '365d': 365, all: 0 } as const
-export type Range = keyof typeof RANGES
-export type Step = 'day' | 'week' | 'month'
+export type Step = 'hour' | 'day' | 'week' | 'month'
 
 type Ref = { id: string; name: string }
 type Track = {
@@ -66,7 +64,7 @@ const addDays = (day: string, n: number) => {
 }
 /** Il lunedi' della settimana di `day`. */
 export const weekOf = (day: string) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7))
-export const bucket = (day: string, step: Step) =>
+export const bucket = (day: string, step: Exclude<Step, 'hour'>) =>
 	step === 'day' ? day : step === 'week' ? weekOf(day) : day.slice(0, 7)
 
 function trackInfo(id: string, memo: Map<string, Track>): Track {
@@ -101,13 +99,33 @@ export function load(userId?: number): Listen[] {
 	return rows.map((r) => ({ ...r, dated: r.source !== 'plays', ...local(r.at), track: trackInfo(r.id, memo) }))
 }
 
+/** Un periodo: `today`, `7d`, `30d`, `365d` (gli ultimi N giorni fino ad
+ *  adesso), `all`, oppure `AAAA-MM-GG..AAAA-MM-GG`, estremi compresi, giorni
+ *  di Roma. `step` e' la grana del grafico: per ora se il periodo e' corto. */
+export type Period = { range: string; since?: number; from?: string; to: string; step: Step }
+const ROLLING: Record<string, [number, Step]> = { '7d': [7, 'day'], '30d': [30, 'day'], '365d': [365, 'week'] }
+const CUSTOM = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/
+const realDay = (d: string) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && addDays(d, 0) === d
+
+export function period(range: string, now = Date.now()): Period | undefined {
+	const today = local(now).day
+	if (range === 'all') return { range, to: today, step: 'month' }
+	if (range === 'today') return { range, from: today, to: today, step: 'hour' }
+	const rolling = ROLLING[range]
+	if (rolling) return { range, since: now - rolling[0] * 86_400_000, from: addDays(today, -rolling[0] + 1), to: today, step: rolling[1] }
+	const m = CUSTOM.exec(range)
+	if (!m || !realDay(m[1]!) || !realDay(m[2]!)) return undefined
+	const [from, to] = [m[1]!, m[2]!].sort() as [string, string]
+	const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1
+	return { range: `${from}..${to}`, from, to, step: days <= 2 ? 'hour' : days <= 92 ? 'day' : days <= 731 ? 'week' : 'month' }
+}
+
 /** Gli ascolti che valgono per un periodo: per "sempre" tutti, per gli altri
  *  solo quelli con una data vera. */
-export function within(all: Listen[], range: Range, now = Date.now()): Listen[] {
-	const days = RANGES[range]
-	if (!days) return all
-	const from = now - days * 86_400_000
-	return all.filter((l) => l.dated && l.at >= from)
+export function within(all: Listen[], range: string | Period, now = Date.now()): Listen[] {
+	const p = typeof range === 'string' ? period(range, now) : range
+	if (!p || p.range === 'all') return all
+	return all.filter((l) => l.dated && (p.since !== undefined ? l.at >= p.since : l.day >= p.from! && l.day <= p.to))
 }
 
 const minutes = (ls: Listen[]) => Math.round(ls.reduce((s, l) => s + l.track.duration, 0) / 60)
@@ -165,13 +183,16 @@ export function pulse(ls: Listen[], step: Step, fromDay?: string, toDay = local(
 	const dated = ls.filter((l) => l.dated)
 	const start = fromDay ?? dated[0]?.day
 	if (!start) return []
+	// per ora: "AAAA-MM-GG HH"
+	const key = (day: string, hour: number) => (step === 'hour' ? `${day} ${String(hour).padStart(2, '0')}` : bucket(day, step))
 	const out = new Map<string, { bucket: string; listens: number; minutes: number }>()
-	for (let d = start; d <= toDay; d = addDays(d, 1)) {
-		const b = bucket(d, step)
-		if (!out.has(b)) out.set(b, { bucket: b, listens: 0, minutes: 0 })
-	}
+	for (let d = start; d <= toDay; d = addDays(d, 1))
+		for (let h = 0; h < (step === 'hour' ? 24 : 1); h++) {
+			const b = key(d, h)
+			if (!out.has(b)) out.set(b, { bucket: b, listens: 0, minutes: 0 })
+		}
 	for (const l of dated) {
-		const e = out.get(bucket(l.day, step))
+		const e = out.get(key(l.day, l.hour))
 		if (!e) continue
 		e.listens++
 		e.minutes += l.track.duration / 60
@@ -190,7 +211,7 @@ export function calendar(ls: Listen[], today = local(Date.now()).day) {
 }
 
 /** Il n.1 di ogni settimana o mese: brano e artista piu' ascoltati. */
-export function numberOnes(ls: Listen[], step: Exclude<Step, 'day'>) {
+export function numberOnes(ls: Listen[], step: 'week' | 'month') {
 	const groups = new Map<string, Listen[]>()
 	for (const l of ls) {
 		if (!l.dated) continue
@@ -288,7 +309,7 @@ function people(all: Listen[], scoped: Listen[], userId?: number) {
 		if (g) g.push(l)
 		else byUser.set(l.userId, [l])
 	}
-	const artistsOf = (ls: Listen[]) => new Map(top(ls, 'artist', 50).map((a) => [a.id, a.name]))
+	const artistsOf = (ls: Listen[]) => new Map(top(ls, 'artist', param('statsAffinityArtists')).map((a) => [a.id, a.name]))
 	if (userId === undefined)
 		return [...byUser.entries()]
 			.map(([id, ls]) => ({ userId: id, username: names.get(id) ?? `#${id}`, ...overview(ls), topArtist: top(ls, 'artist', 1)[0]?.name ?? null }))
@@ -310,28 +331,29 @@ function people(all: Listen[], scoped: Listen[], userId?: number) {
 		.sort((a, b) => b.affinity - a.affinity)
 }
 
-const STEP: Record<Range, Step> = { '7d': 'day', '30d': 'day', '365d': 'week', all: 'month' }
-
 /** Tutto quello che serve alla pagina di un utente o del server. */
-export function report(userId: number | undefined, range: Range, now = Date.now()) {
+export function report(userId: number | undefined, p: Period, now = Date.now()) {
 	const everyone = load()
 	const all = userId === undefined ? everyone : everyone.filter((l) => l.userId === userId)
-	const ls = within(all, range, now)
-	const days = RANGES[range]
-	const today = local(now).day
+	const ls = within(all, p, now)
+	const n = param('statsTop')
 	return {
-		range,
+		range: p.range,
 		overview: overview(ls),
 		lifetime: overview(all),
-		top: { tracks: top(ls, 'track', 25), artists: top(ls, 'artist', 25), albums: top(ls, 'album', 25) },
-		pulse: { step: STEP[range], data: pulse(ls, STEP[range], days ? addDays(today, -days + 1) : undefined, today) },
-		calendar: calendar(all, today),
-		numberOnes: { weeks: numberOnes(all, 'week').slice(0, 26), months: numberOnes(all, 'month').slice(0, 24) },
+		top: { tracks: top(ls, 'track', n), artists: top(ls, 'artist', n), albums: top(ls, 'album', n) },
+		pulse: { step: p.step, data: pulse(ls, p.step, p.from, p.to) },
+		calendar: calendar(all, local(now).day),
+		numberOnes: {
+			weeks: numberOnes(all, 'week').slice(0, param('statsNumberOneWeeks')),
+			months: numberOnes(all, 'month').slice(0, param('statsNumberOneMonths'))
+		},
 		clock: clock(ls),
-		milestones: milestones(all).slice(0, 30),
+		milestones: milestones(all).slice(0, param('statsMilestones')),
 		devices: devices(ls),
-		recent: recent(all, 50),
-		people: people(everyone, all, userId)
+		recent: recent(all, param('statsRecent')),
+		people: people(everyone, all, userId),
+		affinityArtists: param('statsAffinityArtists')
 	}
 }
 
@@ -357,11 +379,11 @@ export function summary(now = Date.now()) {
 }
 
 /** La pagina di un artista o di un album. */
-export function entity(kind: 'artist' | 'album', id: string, range: Range, now = Date.now()) {
+export function entity(kind: 'artist' | 'album', id: string, p: Period, now = Date.now()) {
 	const all = load()
 	const has = (l: Listen) => (kind === 'artist' ? l.track.artists.some((a) => a.id === id) : l.track.albumId === id)
 	const mine = all.filter(has)
-	const ls = within(mine, range, now)
+	const ls = within(mine, p, now)
 	const names = usernames()
 	const perUser = new Map<number, number>()
 	for (const l of ls) perUser.set(l.userId, (perUser.get(l.userId) ?? 0) + 1)
@@ -377,16 +399,16 @@ export function entity(kind: 'artist' | 'album', id: string, range: Range, now =
 		artist: info && 'artist' in info ? info.artist : undefined,
 		artistId: info && 'artistId' in info ? info.artistId : undefined,
 		cover: info?.cover ?? fromListen?.cover,
-		range,
+		range: p.range,
 		overview: overview(ls),
 		listeners: [...perUser.entries()]
 			.map(([u, n], i) => ({ userId: u, username: names.get(u) ?? `#${u}`, listens: n, weeksAtOne: weeks[i] }))
 			.sort((a, b) => b.listens - a.listens),
 		weeksAtOne: kind === 'artist' ? (weeksAtOne(all).get(id) ?? 0) : undefined,
-		top: { tracks: top(ls, 'track', 25), albums: kind === 'artist' ? top(ls, 'album', 12) : [] },
-		pulse: pulse(ls, STEP[range], RANGES[range] ? addDays(local(now).day, -RANGES[range] + 1) : undefined),
+		top: { tracks: top(ls, 'track', param('statsTop')), albums: kind === 'artist' ? top(ls, 'album', param('statsEntityAlbums')) : [] },
+		pulse: { step: p.step, data: pulse(ls, p.step, p.from, p.to) },
 		first: firstDated ? { ...brief(firstDated), username: names.get(firstDated.userId) } : null,
-		recent: recent(mine, 20).map((r) => ({ ...r, username: names.get(r.userId) }))
+		recent: recent(mine, param('statsEntityRecent')).map((r) => ({ ...r, username: names.get(r.userId) }))
 	}
 }
 
