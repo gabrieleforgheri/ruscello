@@ -14,6 +14,7 @@ import {
 	setUserEmail,
 	type User
 } from './db.ts'
+import { importsOf, MAX_TRACKS, startImport } from './imports.ts'
 
 /* API interna per il portale yG (yrb4g.com): l'utente gestisce le proprie
  * credenziali per-dispositivo da li', non da qui.
@@ -152,6 +153,35 @@ export function portaleRouter(token = process.env.YG_PORTAL_TOKEN): Router | und
 			// bug nel portale revocherebbe le credenziali di qualcun altro.
 			const tolta = deleteAppPassword(Number(req.params.id), u.id)
 			res.status(tolta ? 200 : 404).json({ ok: tolta })
+		})
+	)
+
+	/* Playlist da altre piattaforme (imports.ts). Il portale ha gia' letto la
+	 * sorgente: qui arrivano un nome e i brani (titolo, artista, ISRC), oppure
+	 * l'id di una playlist Deezer. Si risponde subito con l'id; lo stato si
+	 * chiede con GET. */
+	router.post(
+		'/imports',
+		wrap((req, res) => {
+			const u = utente(req)
+			const body = (req.body ?? {}) as { name?: unknown; deezerPlaylist?: unknown; tracks?: unknown }
+			const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+			const tracks = (Array.isArray(body.tracks) ? body.tracks : [])
+				.slice(0, MAX_TRACKS)
+				.map((t: Record<string, unknown>) => ({ title: str(t?.title, 300), artist: str(t?.artist, 300), isrc: str(t?.isrc, 12) || undefined }))
+				.filter((t) => t.title && t.artist)
+			const deezerPlaylist = /^\d{1,15}$/.test(String(body.deezerPlaylist ?? '')) ? String(body.deezerPlaylist) : undefined
+			if (!deezerPlaylist && !tracks.length) throw new Error('nessun brano da importare')
+			const job = startImport(u, str(body.name, 100), { deezerPlaylist, tracks })
+			res.status(202).json({ id: job.id })
+		})
+	)
+
+	router.get(
+		'/imports',
+		wrap((req, res) => {
+			const u = utente(req)
+			res.json({ imports: importsOf(u.id).map(({ userId: _, ...i }) => i) })
 		})
 	)
 

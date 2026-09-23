@@ -1267,3 +1267,52 @@ export async function ensureTracks(ids: string[]) {
 		ids.filter((id) => id.startsWith('tr-') && !cached(id, true)).map((id) => getTrack(id).catch(() => undefined))
 	)
 }
+
+/* ---------- import da altre piattaforme ----------
+ * Una playlist di Spotify o Apple Music arriva come titolo + artista (e a
+ * volte ISRC, dai CSV di Exportify). L'ISRC e' la stessa registrazione su
+ * tutte le piattaforme: se c'e', vince. Altrimenti la ricerca avanzata di
+ * Deezer (una chiamata, non le dieci della ricerca normale: una playlist puo'
+ * avere mille brani) e un controllo severo su titolo e artista. Meglio un
+ * brano "non trovato" nell'elenco che un brano sbagliato nella playlist. */
+
+export type ForeignTrack = { title: string; artist: string; isrc?: string }
+
+/** "Song - Remastered 2011", "Song (feat. X)", "Song [Live]": la parte che
+ *  conta per dire che e' la stessa canzone. */
+const coreTitle = (t: string) => norm(t.replace(/\s+-\s+.*$/, '').replace(/[([].*$/, '')) || norm(t)
+
+/** Vero se il brano di Deezer e' quello descritto. L'artista della sorgente
+ *  puo' essere un elenco ("Eurythmics, Annie Lennox, Dave Stewart"): basta
+ *  che ci sia quello principale di Deezer. */
+export function sameTrack(want: ForeignTrack, got: Pick<CTrack, 'title' | 'artist'>): boolean {
+	const artist = norm(got.artist)
+	const artistOk = norm(want.artist).includes(artist) || similar(norm(want.artist.split(/,|&| feat\.? /i)[0] ?? ''), artist) >= 0.85
+	return artistOk && similar(coreTitle(want.title), coreTitle(got.title)) >= 0.85
+}
+
+export async function findTrack(want: ForeignTrack): Promise<CTrack | undefined> {
+	if (want.isrc && /^[A-Z0-9]{12}$/i.test(want.isrc)) {
+		try {
+			const raw = await dz<Raw>(`/track/isrc:${want.isrc.toUpperCase()}`)
+			if (raw?.id) {
+				const track = toTrack(raw)
+				remember(track)
+				return track
+			}
+		} catch {
+			// ISRC sconosciuto a Deezer: si prova col testo
+		}
+	}
+	const clean = (s: string) => s.replace(/"/g, ' ').trim()
+	const first = clean(want.artist.split(/,|&| feat\.? /i)[0] ?? want.artist)
+	for (const q of [`artist:"${first}" track:"${clean(want.title.replace(/\s+-\s+.*$/, ''))}"`, `${first} ${clean(want.title)}`]) {
+		const found = await dz<{ data?: Raw[] }>(`/search/track?limit=5&q=${encodeURIComponent(q)}`)
+		const hit = (found.data ?? []).map((raw) => toTrack(raw)).find((t) => sameTrack(want, t))
+		if (hit) {
+			remember(hit)
+			return hit
+		}
+	}
+	return undefined
+}

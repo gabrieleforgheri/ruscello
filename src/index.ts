@@ -37,11 +37,13 @@ if (listUsers().length === 0) {
 
 await reloadPool()
 
-function base() {
+// Il portale manda le playlist da importare (fino a 1000 brani) in un JSON
+// solo: sulla porta di amministrazione il limite e' piu' largo.
+function base(jsonLimit = '100kb') {
 	const app = express()
 	app.disable('x-powered-by')
 	app.use(express.urlencoded({ extended: false }))
-	app.use(express.json())
+	app.use(express.json({ limit: jsonLimit }))
 	return app
 }
 
@@ -56,7 +58,7 @@ else
 		res.type('text/plain').send(`${getSetting('serverName')} — API Subsonic su /rest`)
 	})
 
-const admin = base()
+const admin = base('1mb')
 // il login con authentik sta fuori dal controllo di accesso: e' da li' che si entra
 admin.use('/admin/auth', authRouter())
 admin.use('/admin', adminRouter())
