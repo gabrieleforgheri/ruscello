@@ -30,5 +30,11 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_GROUP: ${OIDC_GROUP:-svc-ruscello-admin}
+      # Il player nel browser col login di yrb4g.com (src/sso.ts). Senza,
+      # music.yrb4g.com mostra il modulo di Feishin (password per le app).
+      WEB_OIDC_ISSUER: ${WEB_OIDC_ISSUER:-}
+      WEB_OIDC_CLIENT_ID: ${WEB_OIDC_CLIENT_ID:-}
+      WEB_OIDC_CLIENT_SECRET: ${WEB_OIDC_CLIENT_SECRET:-}
+      WEB_OIDC_GROUP: ${WEB_OIDC_GROUP:-svc-musica}
     volumes:
       - ./data:/data
