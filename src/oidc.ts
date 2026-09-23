@@ -28,33 +28,41 @@ import { getUser, param, userPassword } from './db.ts'
 const COOKIE = 'ruscello_admin'
 const FLOW = 'ruscello_oidc'
 
-const config = () => {
-	const issuer = process.env.OIDC_ISSUER?.replace(/\/*$/, '/')
-	const clientId = process.env.OIDC_CLIENT_ID
-	const clientSecret = process.env.OIDC_CLIENT_SECRET
+export type OidcConfig = { issuer: string; clientId: string; clientSecret: string; group: string }
+
+/** Due client: `OIDC_*` per il pannello admin, `WEB_OIDC_*` per il player nel
+ *  browser (sso.ts). Application diverse su authentik, con redirect diversi. */
+export function oidcConfig(prefix: 'OIDC' | 'WEB_OIDC' = 'OIDC', group = 'svc-ruscello-admin'): OidcConfig | undefined {
+	const issuer = process.env[`${prefix}_ISSUER`]?.replace(/\/*$/, '/')
+	const clientId = process.env[`${prefix}_CLIENT_ID`]
+	const clientSecret = process.env[`${prefix}_CLIENT_SECRET`]
 	if (!issuer || !clientId || !clientSecret) return undefined
-	return { issuer, clientId, clientSecret, group: process.env.OIDC_GROUP || 'svc-ruscello-admin' }
+	return { issuer, clientId, clientSecret, group: process.env[`${prefix}_GROUP`] || group }
 }
+const config = () => oidcConfig()
 export const oidcEnabled = () => !!config()
 
 type Discovery = { authorization_endpoint: string; token_endpoint: string; end_session_endpoint?: string; issuer: string }
-let discovery: Promise<Discovery> | undefined
-function discover(issuer: string): Promise<Discovery> {
-	discovery ??= fetch(`${issuer}.well-known/openid-configuration`, { signal: AbortSignal.timeout(5000) })
+const discoveries = new Map<string, Promise<Discovery>>()
+export function discover(issuer: string): Promise<Discovery> {
+	let discovery = discoveries.get(issuer)
+	if (discovery) return discovery
+	discovery = fetch(`${issuer}.well-known/openid-configuration`, { signal: AbortSignal.timeout(5000) })
 		.then((r) => {
 			if (!r.ok) throw new Error(`discovery ${r.status}`)
 			return r.json() as Promise<Discovery>
 		})
 		.catch((err) => {
-			discovery = undefined // si riprova alla prossima, authentik puo' tornare
+			discoveries.delete(issuer) // si riprova alla prossima, authentik puo' tornare
 			throw err
 		})
+	discoveries.set(issuer, discovery)
 	return discovery
 }
 
 export type Session = { sub: string; name: string; email?: string; exp: number; via: 'sso' | 'basic' | 'portale' }
 
-function cookies(req: Request): Record<string, string> {
+export function cookies(req: Request): Record<string, string> {
 	const out: Record<string, string> = {}
 	for (const part of (req.headers.cookie ?? '').split(';')) {
 		const i = part.indexOf('=')
@@ -63,7 +71,7 @@ function cookies(req: Request): Record<string, string> {
 	return out
 }
 
-function sealed<T extends { exp: number }>(req: Request, name: string): T | undefined {
+export function sealed<T extends { exp: number }>(req: Request, name: string): T | undefined {
 	const raw = cookies(req)[name]
 	if (!raw) return undefined
 	try {
@@ -74,22 +82,78 @@ function sealed<T extends { exp: number }>(req: Request, name: string): T | unde
 	}
 }
 
-function seal<T extends { exp: number }>(res: Response, name: string, value: T | undefined) {
-	// Niente Secure: l'admin e' su http dentro la mesh WireGuard, che cifra
-	// gia' il trasporto. Lax lascia passare il ritorno da authentik, che e' una
-	// navigazione GET, e ferma le POST da altri siti.
-	const base = `${name}=; Path=/admin; HttpOnly; SameSite=Lax`
-	if (!value) res.append('Set-Cookie', `${base}; Max-Age=0`)
+/** Niente Secure per l'admin: e' su http dentro la mesh WireGuard, che cifra
+ *  gia' il trasporto. Lax lascia passare il ritorno da authentik, che e' una
+ *  navigazione GET, e ferma le POST da altri siti. */
+export function seal<T extends { exp: number }>(res: Response, name: string, value: T | undefined, path = '/admin', secure = false) {
+	const attrs = `Path=${path}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`
+	if (!value) res.append('Set-Cookie', `${name}=; ${attrs}; Max-Age=0`)
 	else
 		res.append(
 			'Set-Cookie',
-			`${name}=${encodeURIComponent(encrypt(JSON.stringify(value)))}; Path=/admin; HttpOnly; SameSite=Lax; Max-Age=${Math.round((value.exp - Date.now()) / 1000)}`
+			`${name}=${encodeURIComponent(encrypt(JSON.stringify(value)))}; ${attrs}; Max-Age=${Math.round((value.exp - Date.now()) / 1000)}`
 		)
 }
 
-const redirectUri = (req: Request) => {
+export type Claims = {
+	iss: string
+	aud: string | string[]
+	exp: number
+	nonce?: string
+	sub: string
+	name?: string
+	preferred_username?: string
+	email?: string
+	groups?: string[]
+}
+
+/** Un token rifiutato per quello che dice (emittente, scadenza, nonce), non
+ *  perche' authentik non risponde. */
+export class OidcError extends Error {}
+
+/** Scambia il code col token e ne controlla emittente, destinatario, scadenza
+ *  e nonce. Il gruppo lo controlla chi chiama: il messaggio cambia. */
+export async function exchangeCode(cfg: OidcConfig, req: Request, redirect: string, nonce: string): Promise<Claims> {
+	const d = await discover(cfg.issuer)
+	const token = await fetch(d.token_endpoint, {
+		method: 'POST',
+		signal: AbortSignal.timeout(8000),
+		headers: {
+			'content-type': 'application/x-www-form-urlencoded',
+			authorization: `Basic ${Buffer.from(`${encodeURIComponent(cfg.clientId)}:${encodeURIComponent(cfg.clientSecret)}`).toString('base64')}`
+		},
+		body: new URLSearchParams({ grant_type: 'authorization_code', code: String(req.query.code ?? ''), redirect_uri: redirect })
+	})
+	const body = (await token.json()) as { id_token?: string; error?: string }
+	if (!token.ok || !body.id_token) throw new Error(body.error ?? `token ${token.status}`)
+	const claims = JSON.parse(Buffer.from(body.id_token.split('.')[1] ?? '', 'base64url').toString('utf8')) as Claims
+	const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
+	if (claims.iss !== d.issuer || !aud.includes(cfg.clientId)) throw new OidcError('token di un altro emittente')
+	if (claims.exp * 1000 < Date.now() || claims.nonce !== nonce) throw new OidcError('token scaduto o riusato')
+	return claims
+}
+
+/** Da dove e' stata aperta la pagina: dietro al proxy vale l'https del proxy. */
+export const origin = (req: Request) => {
 	const proto = req.get('x-forwarded-proto')?.split(',')[0]?.trim() || req.protocol
-	return `${proto}://${req.get('host')}/admin/auth/callback`
+	return `${proto}://${req.get('host')}`
+}
+
+const redirectUri = (req: Request) => `${origin(req)}/admin/auth/callback`
+
+/** Dove mandare il browser per il login. state e nonce vanno in un cookie
+ *  sigillato, che il callback confronta. */
+export async function authorizeUrl(cfg: OidcConfig, redirect: string, state: string, nonce: string): Promise<string> {
+	const url = new URL((await discover(cfg.issuer)).authorization_endpoint)
+	url.search = new URLSearchParams({
+		response_type: 'code',
+		client_id: cfg.clientId,
+		redirect_uri: redirect,
+		scope: 'openid profile email',
+		state,
+		nonce
+	}).toString()
+	return url.toString()
 }
 
 /** Solo percorsi dell'admin: un `next` verso un altro sito sarebbe un open redirect. */
@@ -168,20 +232,11 @@ export function authRouter(): Router {
 			return
 		}
 		try {
-			const d = await discover(cfg.issuer)
 			const state = randomBytes(16).toString('base64url')
 			const nonce = randomBytes(16).toString('base64url')
+			const url = await authorizeUrl(cfg, redirectUri(req), state, nonce)
 			seal(res, FLOW, { state, nonce, next: safeNext(req.query.next), exp: Date.now() + 10 * 60_000 })
-			const url = new URL(d.authorization_endpoint)
-			url.search = new URLSearchParams({
-				response_type: 'code',
-				client_id: cfg.clientId,
-				redirect_uri: redirectUri(req),
-				scope: 'openid profile email',
-				state,
-				nonce
-			}).toString()
-			res.redirect(url.toString())
+			res.redirect(url)
 		} catch (err) {
 			res.status(503).type('text/plain').send(`authentik non risponde (${(err as Error).message}). Vedi src/oidc.ts per l'accesso di emergenza.`)
 		}
@@ -196,32 +251,7 @@ export function authRouter(): Router {
 		if (req.query.error) return fail(String(req.query.error_description ?? req.query.error), 403)
 		if (!flow || req.query.state !== flow.state) return fail('stato scaduto o non valido')
 		try {
-			const d = await discover(cfg.issuer)
-			const token = await fetch(d.token_endpoint, {
-				method: 'POST',
-				signal: AbortSignal.timeout(8000),
-				headers: {
-					'content-type': 'application/x-www-form-urlencoded',
-					authorization: `Basic ${Buffer.from(`${encodeURIComponent(cfg.clientId)}:${encodeURIComponent(cfg.clientSecret)}`).toString('base64')}`
-				},
-				body: new URLSearchParams({ grant_type: 'authorization_code', code: String(req.query.code ?? ''), redirect_uri: redirectUri(req) })
-			})
-			const body = (await token.json()) as { id_token?: string; error?: string }
-			if (!token.ok || !body.id_token) return fail(body.error ?? `token ${token.status}`, 502)
-			const claims = JSON.parse(Buffer.from(body.id_token.split('.')[1] ?? '', 'base64url').toString('utf8')) as {
-				iss: string
-				aud: string | string[]
-				exp: number
-				nonce?: string
-				sub: string
-				name?: string
-				preferred_username?: string
-				email?: string
-				groups?: string[]
-			}
-			const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
-			if (claims.iss !== d.issuer || !aud.includes(cfg.clientId)) return fail('token di un altro emittente')
-			if (claims.exp * 1000 < Date.now() || claims.nonce !== flow.nonce) return fail('token scaduto o riusato')
+			const claims = await exchangeCode(cfg, req, redirectUri(req), flow.nonce)
 			if (!claims.groups?.includes(cfg.group)) return fail(`non fai parte del gruppo ${cfg.group}`, 403)
 			seal(res, COOKIE, {
 				sub: claims.sub,
@@ -232,7 +262,7 @@ export function authRouter(): Router {
 			} satisfies Session)
 			res.redirect(flow.next)
 		} catch (err) {
-			fail((err as Error).message, 502)
+			fail((err as Error).message, err instanceof OidcError ? 400 : 502)
 		}
 	})
 

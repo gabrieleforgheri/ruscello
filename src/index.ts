@@ -12,6 +12,7 @@ import { adminRouter } from './admin.ts'
 import { webRouter } from './web.ts'
 import { portaleRouter } from './portale.ts'
 import { authRouter } from './oidc.ts'
+import { webAuthRouter } from './sso.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -46,6 +47,8 @@ function base() {
 
 const api = base()
 api.use('/rest', subsonicRouter())
+// il login del player nel browser con yrb4g.com (sso.ts)
+api.use('/auth', webAuthRouter())
 const web = webRouter(process.env.WEB_DIR ?? join(here, '..', 'web'), join(here, '..', 'brand'))
 if (web) api.use(web)
 else

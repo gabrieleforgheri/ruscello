@@ -9,6 +9,7 @@ import {
 	type User
 } from '../db.ts'
 import { ERR, SubsonicError, sendError } from './response.ts'
+import { sessionUser } from '../sso.ts'
 
 declare global {
 	// eslint-disable-next-line @typescript-eslint/no-namespace
@@ -40,6 +41,13 @@ function matches(candidata: string, q: Record<string, string | undefined>): bool
 }
 
 export function authenticate(req: Request): User {
+	// Il player nel browser, entrato col login di yrb4g.com (sso.ts): vale il
+	// cookie, e u/t/s sono finti.
+	const web = sessionUser(req)
+	if (web) {
+		req.device = 'Browser'
+		return web
+	}
 	const q = req.query as Record<string, string | undefined>
 	const username = q.u
 	if (!username) throw new SubsonicError(ERR.MISSING_PARAM, 'Parametro mancante: u')

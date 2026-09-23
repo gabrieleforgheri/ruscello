@@ -2,6 +2,7 @@ import express, { type Router } from 'express'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getSetting } from './db.ts'
+import { pageSession, playerLogin, webSsoConfig } from './sso.ts'
 
 /* Interfaccia web: Feishin, servito da Ruscello sulla stessa origine
  * dell'API. I client Subsonic chiamano solo /rest/..., quindi la radice e'
@@ -96,7 +97,14 @@ export function webRouter(dir: string, brandDir?: string): Router | undefined {
 	const versionFile = join(dir, 'feishin-version')
 	const noReleaseNotes = existsSync(versionFile) ? skipReleaseNotes(readFileSync(versionFile, 'utf8').trim()) : ''
 	const manifest = JSON.parse(readFileSync(join(dir, 'assets', 'manifest.webmanifest'), 'utf8'))
-	router.get(['/', '/index.html'], (_req, res) => {
+	router.get(['/', '/index.html'], (req, res) => {
+		// Col login di yrb4g.com attivo, il player si apre solo con una sessione:
+		// senza, si va dritti al login (sso.ts), senza passare dal modulo di Feishin.
+		const session = webSsoConfig() ? pageSession(req) : undefined
+		if (webSsoConfig() && !session) {
+			res.redirect('/auth/login')
+			return
+		}
 		const name = getSetting('serverName') || 'Ruscello'
 		// JSON.stringify fa l'escape per JS; "<" si neutralizza a parte perche'
 		// lo script e' inline e "</script>" chiuderebbe il tag
@@ -108,7 +116,7 @@ export function webRouter(dir: string, brandDir?: string): Router | undefined {
 			.send(
 				indexHtml
 					.replace(/<link rel="icon"[^>]*>/, brand ? '' : '$&')
-					.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(name)}</title>${retitle}${brand ? BRAND_HEAD : ''}${ONE_ARTIST_CONCEPT}${noReleaseNotes}${loginNotice(getSetting('loginNotice'))}`)
+					.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(name)}</title>${retitle}${brand ? BRAND_HEAD : ''}${ONE_ARTIST_CONCEPT}${noReleaseNotes}${session ? playerLogin(session.user, session.token, name) : loginNotice(getSetting('loginNotice'))}`)
 			)
 	})
 	// L'app installabile ("aggiungi alla schermata Home") prende nome e icone da

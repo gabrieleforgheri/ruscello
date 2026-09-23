@@ -6,6 +6,7 @@ import {
 	createUser,
 	deleteAppPassword,
 	deleteAppPasswordsOf,
+	deleteWebSessionsOf,
 	usersWithEmail,
 	getUser,
 	getUserByEmail,
@@ -68,8 +69,14 @@ function tokenValido(atteso: string, header: string | undefined): boolean {
  */
 function utente(req: Request): User {
 	const dati = (req.body ?? {}) as Record<string, unknown>
-	const email = String(req.query.email ?? dati.email ?? '').trim().toLowerCase()
-	const username = String(req.query.username ?? dati.username ?? '').trim()
+	return userForIdentity(String(req.query.email ?? dati.email ?? ''), String(req.query.username ?? dati.username ?? ''))
+}
+
+/** La stessa regola vale per il login del player nel browser (sso.ts), dove
+ *  email e username li firma authentik invece del portale. */
+export function userForIdentity(emailRaw: string, usernameRaw: string): User {
+	const email = emailRaw.trim().toLowerCase()
+	const username = usernameRaw.trim()
 	if (!email) throw new Error('email mancante')
 
 	const perEmail = getUserByEmail(email)
@@ -177,7 +184,9 @@ export function portaleRouter(token = process.env.YG_PORTAL_TOKEN): Router | und
 			const revocati: { username: string; credenziali: number }[] = []
 			for (const u of usersWithEmail()) {
 				if (autorizzate.has(String(u.email).toLowerCase())) continue
-				const quante = deleteAppPasswordsOf(u.id)
+				// e le sessioni del player nel browser, che altrimenti durerebbero
+				// fino alla scadenza
+				const quante = deleteAppPasswordsOf(u.id) + deleteWebSessionsOf(u.id)
 				if (quante > 0) revocati.push({ username: u.username, credenziali: quante })
 			}
 			res.json({ autorizzati: autorizzate.size, revocati })

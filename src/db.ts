@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { decrypt, encrypt } from './secrets.ts'
@@ -153,6 +153,19 @@ CREATE TABLE IF NOT EXISTS playlist_tracks (
   entity_id TEXT NOT NULL,
   PRIMARY KEY (playlist_id, pos)
 );
+
+-- Le sessioni del player nel browser (music.yrb4g.com), aperte col login di
+-- yrb4g.com (sso.ts). Nel cookie c'e' un token casuale, qui solo il suo
+-- sha256: chi legge il database non puo' usarle. Stanno qui e non in un
+-- cookie cifrato perche' si devono poter chiudere da fuori: chi esce dal
+-- gruppo svc-musica (portale /sincronizza) o chiede "Esci".
+CREATE TABLE IF NOT EXISTS web_sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS web_sessions_user ON web_sessions(user_id);
 `
 
 export function initDb(dataDir: string): DatabaseSync {
@@ -375,6 +388,36 @@ export function appPasswordPlain(row: AppPassword): string {
 export function touchAppPassword(row: AppPassword, now = Date.now()) {
 	if (row.last_used_at && now - row.last_used_at < 60_000) return
 	getDb().prepare('UPDATE app_passwords SET last_used_at = ? WHERE id = ?').run(now, row.id)
+}
+
+/* ---------- sessioni del player nel browser ---------- */
+
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
+
+/** Restituisce il token IN CHIARO: va nel cookie e non si salva altrove. */
+export function createWebSession(userId: number, days: number, now = Date.now()): string {
+	const token = randomBytes(32).toString('base64url')
+	const d = getDb()
+	// quelle scadute si buttano qui: e' l'unico momento in cui se ne crea una
+	d.prepare('DELETE FROM web_sessions WHERE expires_at < ?').run(now)
+	d.prepare('INSERT INTO web_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
+		tokenHash(token), userId, now, now + days * 86_400_000
+	)
+	return token
+}
+
+export function webSessionUser(token: string, now = Date.now()): User | undefined {
+	return getDb()
+		.prepare('SELECT u.* FROM web_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+		.get(tokenHash(token), now) as User | undefined
+}
+
+export function deleteWebSession(token: string) {
+	getDb().prepare('DELETE FROM web_sessions WHERE token_hash = ?').run(tokenHash(token))
+}
+
+export function deleteWebSessionsOf(userId: number): number {
+	return Number(getDb().prepare('DELETE FROM web_sessions WHERE user_id = ?').run(userId).changes)
 }
 
 /* ---------- accounts ---------- */

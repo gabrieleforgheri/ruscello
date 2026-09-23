@@ -56,6 +56,10 @@ export const PARAMS: Param[] = [
 		key: 'adminSessionHours', section: 'generale', group: 'Amministrazione', label: 'Durata della sessione admin (ore)',
 		default: 12, min: 0.25, step: 0.25, help: 'Vale per i login fatti da qui in poi.'
 	}),
+	n({
+		key: 'webSessionDays', section: 'generale', group: 'Server', label: 'Durata della sessione del player nel browser (giorni)',
+		default: 30, min: 1, step: 1, help: 'Dopo il login con yrb4g.com. Vale per i login fatti da qui in poi.'
+	}),
 
 	/* ---------- qualita' ---------- */
 	{
