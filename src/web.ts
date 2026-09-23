@@ -36,6 +36,29 @@ const BRAND_HEAD = `<link rel="icon" href="/brand/favicon.ico" /><link rel="appl
  *  seleziona in CSS, quindi la si cerca quando la finestra compare. */
 const ONE_ARTIST_CONCEPT = `<style>a[href="#/library/artists"]{display:none}</style><script>new MutationObserver(()=>{for(const th of document.querySelectorAll('[role=dialog] th'))if(th.textContent.trim()==='Artista'&&[...th.closest('table').querySelectorAll('th')].some(o=>o.textContent.trim()==='Artisti'))th.parentElement.style.display='none'}).observe(document.documentElement,{childList:true,subtree:true})</script>`
 
+/** L'avviso sopra il modulo di login (impostazione `loginNotice`). Chi
+ *  arrivava qui provava la password del suo account SSO: il login chiede
+ *  invece una password per le app, e dove crearla lo dice solo questo.
+ *  Feishin disegna il modulo da React, quindi lo si aggiunge quando il campo
+ *  password compare, come per ONE_ARTIST_CONCEPT. Il testo si escapa qui;
+ *  "<" non c'e' piu', quindi non puo' chiudere lo script. */
+export function loginNotice(text: string): string {
+	if (!text.trim()) return ''
+	const html = escapeHtml(text.trim()).replace(
+		/https:\/\/[^\s<]*[^\s<.,;:!?)]/g,
+		(url) => `<a href="${url}" target="_blank" rel="noopener">${url.slice(8)}</a>`
+	)
+	return `<style>#ruscello-avviso{margin:0 0 16px;padding:12px 14px;border-radius:8px;background:rgba(29,185,84,.12);font-size:14px;line-height:1.45}#ruscello-avviso a{color:rgb(29,185,84)}</style><script>new MutationObserver(()=>{const f=document.querySelector('input[type=password]')?.closest('form');if(!f||document.getElementById('ruscello-avviso'))return;const p=document.createElement('p');p.id='ruscello-avviso';p.innerHTML=${JSON.stringify(html)};f.before(p)}).observe(document.documentElement,{childList:true,subtree:true})</script>`
+}
+
+/** Senza questo, chi apre il player la prima volta (e tutti dopo ogni
+ *  aggiornamento) trova sopra al login il changelog di Feishin, in inglese.
+ *  Feishin lo mostra se localStorage "version" non e' la sua versione: la si
+ *  scrive prima che l'app parta. */
+export function skipReleaseNotes(version: string): string {
+	return /^[\w.-]+$/.test(version) ? `<script>localStorage.setItem('version',${JSON.stringify(JSON.stringify(version))})</script>` : ''
+}
+
 export function webRouter(dir: string, brandDir?: string): Router | undefined {
 	const template = join(dir, 'settings.js.template')
 	if (!existsSync(join(dir, 'index.html')) || !existsSync(template)) return undefined
@@ -70,6 +93,8 @@ export function webRouter(dir: string, brandDir?: string): Router | undefined {
 	// <title> iniziale si intercetta la scrittura di document.title.
 	const indexHtml = readFileSync(join(dir, 'index.html'), 'utf8')
 	const brand = brandDir && existsSync(join(brandDir, 'logo.png')) ? brandDir : undefined
+	const versionFile = join(dir, 'feishin-version')
+	const noReleaseNotes = existsSync(versionFile) ? skipReleaseNotes(readFileSync(versionFile, 'utf8').trim()) : ''
 	const manifest = JSON.parse(readFileSync(join(dir, 'assets', 'manifest.webmanifest'), 'utf8'))
 	router.get(['/', '/index.html'], (_req, res) => {
 		const name = getSetting('serverName') || 'Ruscello'
@@ -83,7 +108,7 @@ export function webRouter(dir: string, brandDir?: string): Router | undefined {
 			.send(
 				indexHtml
 					.replace(/<link rel="icon"[^>]*>/, brand ? '' : '$&')
-					.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(name)}</title>${retitle}${brand ? BRAND_HEAD : ''}${ONE_ARTIST_CONCEPT}`)
+					.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(name)}</title>${retitle}${brand ? BRAND_HEAD : ''}${ONE_ARTIST_CONCEPT}${noReleaseNotes}${loginNotice(getSetting('loginNotice'))}`)
 			)
 	})
 	// L'app installabile ("aggiungi alla schermata Home") prende nome e icone da

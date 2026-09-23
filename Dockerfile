@@ -6,11 +6,14 @@ FROM ghcr.io/jeffvli/feishin:${FEISHIN_VERSION} AS web
 # l'immagine gira con un utente senza privilegi; questo stage serve solo a
 # preparare i file e non finisce nell'immagine finale
 USER root
+# la versione serve a web.ts per spegnere la finestra "nuova versione"
+ARG FEISHIN_VERSION
 # In Ruscello non c'e' differenza fra artista di un album e artista di un
 # brano: la traduzione italiana diventa semplicemente "Artista"/"Artisti"
 # (quelle stringhe compaiono solo nella traduzione italiana).
 RUN find /usr/share/nginx/html -name '*.map' -delete \
 	&& cp /etc/nginx/templates/settings.js.template /usr/share/nginx/html/ \
+	&& echo "$FEISHIN_VERSION" > /usr/share/nginx/html/feishin-version \
 	&& sed -i -e 's/"Artista album"/"Artista"/g' -e 's/"Artisti album"/"Artisti"/g' \
 		-e 's/"Artista Album"/"Artista"/g' -e 's/"Artisti Album"/"Artisti"/g' \
 		/usr/share/nginx/html/assets/index-*.js

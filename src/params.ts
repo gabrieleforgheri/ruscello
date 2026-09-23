@@ -37,6 +37,10 @@ export const PARAMS: Param[] = [
 	/* ---------- generale ---------- */
 	{ key: 'serverName', section: 'generale', group: 'Server', label: 'Nome del server', default: 'Ruscello', kind: 'text' },
 	{
+		key: 'loginNotice', section: 'generale', group: 'Server', label: 'Avviso sulla pagina di login', kind: 'text', default: '',
+		help: 'Compare sopra il modulo di login del player nel browser; gli indirizzi https:// diventano link. Vuoto = nessun avviso.'
+	},
+	{
 		key: 'accountStrategy', section: 'generale', group: 'Server', label: 'Uso degli account Deezer', default: 'round-robin', kind: 'select',
 		options: [['round-robin', 'Round robin'], ['first-available', 'Sempre il primo disponibile']]
 	},
