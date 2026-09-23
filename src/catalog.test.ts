@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { initDb } from './db.ts'
+import { initDb, setSetting } from './db.ts'
 import {
 	cached,
 	collapseEditions,
@@ -104,6 +104,24 @@ test('una ricerca superata non consuma quota: nessuna chiamata a Deezer', async 
 		ctl.abort()
 		await assert.rejects(search('una query mai cercata prima', {}, ctl.signal))
 		assert.equal(calls, 0)
+	} finally {
+		globalThis.fetch = realFetch
+	}
+})
+
+test('una pagina HTML di Deezer al posto del JSON si riprova, non fa cadere la ricerca', async () => {
+	initDb(mkdtempSync(join(tmpdir(), 'ruscello-catalog-')))
+	setSetting('deezerRetryDelayMs', '0')
+	const realFetch = globalThis.fetch
+	let calls = 0
+	globalThis.fetch = (async () => {
+		// la prima risposta e' quella del CDN quando si supera il limite
+		if (calls++ === 0) return new Response('<HTML><HEAD><TITLE>Access Denied</TITLE></HEAD></HTML>', { status: 403 })
+		return new Response(JSON.stringify({ data: [] }))
+	}) as typeof fetch
+	try {
+		await search('una query html mai cercata', { artists: 0, albums: 0, playlists: 0, tracks: 1 })
+		assert.ok(calls >= 2)
 	} finally {
 		globalThis.fetch = realFetch
 	}

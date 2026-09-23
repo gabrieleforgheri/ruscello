@@ -138,7 +138,16 @@ async function dz<T>(path: string): Promise<T> {
 				signal
 			})
 			const text = await res.text()
-			const body = JSON.parse(text) as { error?: { type: string; message: string } }
+			// Oltre la quota non sempre risponde l'API: a volte e' il CDN davanti,
+			// con una pagina HTML invece del JSON "quota". E' lo stesso limite e si
+			// aspetta allo stesso modo; prima faceva cadere l'intera ricerca, e chi
+			// scriveva "the show must go on" restava senza risultati.
+			let body: { error?: { type: string; message: string } }
+			try {
+				body = JSON.parse(text)
+			} catch {
+				body = { error: { type: 'Exception', message: `quota (HTTP ${res.status}, risposta non JSON)` } }
+			}
 			if (!body?.error) {
 				memo.delete(path) // reinserita in fondo: l'ordine della Map e' l'eta'
 				memo.set(path, { at: Date.now(), text })
