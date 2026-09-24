@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { albumList, getGenres, getStarred, type Album, type Artist } from '../lib/subsonic.ts'
+	import { albumList, getAlbum, getGenres, getStarred, type Album, type Artist } from '../lib/subsonic.ts'
+	import { player } from '../lib/player.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
@@ -51,6 +52,7 @@
 	const greeting = hour < 5 ? t('Buonanotte') : hour < 13 ? t('Buongiorno') : hour < 18 ? t('Buon pomeriggio') : t('Buonasera')
 	const quick = $derived((data.recent.length ? data.recent : data.newest).slice(0, 8))
 	const albumMenu = (a: Album) => openSheet(CollectionActions, { target: { kind: 'album', value: a } })
+	const playAlbum = async (a: Album) => player.playList((await getAlbum(a.id)).song ?? [], 0, { kind: 'album', title: a.name, id: a.id })
 </script>
 
 {#snippet albumShelf(title: string, albums: Album[], type?: string)}
@@ -58,7 +60,7 @@
 		<SectionHeader {title} onall={type ? () => go({ name: 'albums', id: type, title }) : undefined} />
 		<Shelf items={albums}>
 			{#snippet card(a)}
-				<Card cover={a.coverArt} title={a.name} subtitle={a.artist} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => albumMenu(a)} />
+				<Card cover={a.coverArt} title={a.name} subtitle={a.artist} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => albumMenu(a)} onplay={() => playAlbum(a)} />
 			{/snippet}
 		</Shelf>
 	</section>
@@ -116,7 +118,7 @@
 				<SectionHeader title={t('Il meglio di {0}', g.genre)} onall={() => go({ name: 'genre', id: g.genre })} />
 				<Shelf items={g.albums}>
 					{#snippet card(a)}
-						<Card cover={a.coverArt} title={a.name} subtitle={a.artist} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => albumMenu(a)} />
+						<Card cover={a.coverArt} title={a.name} subtitle={a.artist} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => albumMenu(a)} onplay={() => playAlbum(a)} />
 					{/snippet}
 				</Shelf>
 			</section>

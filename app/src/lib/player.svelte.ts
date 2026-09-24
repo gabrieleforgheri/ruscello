@@ -33,9 +33,9 @@ class Player {
 	sleep = $state<Sleep>()
 	/** AirPlay: il selettore c'e' solo in Safari. */
 	airplay = $state(false)
-	/** Il player a tutto schermo e, sopra, la coda. */
-	open = $state(false)
-	queueOpen = $state(false)
+	/** Il volume (solo sul computer: su iPhone lo decidono i tasti del telefono). */
+	volume = $state(Number(localStorage.getItem('yg-music:volume') ?? 1))
+	muted = $state(false)
 
 	current = $derived(Q.current(this.q)?.song)
 	upcoming = $derived(Q.upcoming(this.q))
@@ -47,6 +47,7 @@ class Player {
 	constructor() {
 		const a = this.audio
 		a.preload = 'auto'
+		a.volume = this.volume
 		a.setAttribute('x-webkit-airplay', 'allow')
 		// playbackState tiene allineato il tasto della schermata di blocco
 		a.addEventListener('playing', () => {
@@ -195,6 +196,21 @@ class Player {
 		this.time = seconds
 		if (this.audio.src) this.audio.currentTime = seconds
 		this.position()
+	}
+
+	setVolume(v: number) {
+		this.volume = Math.min(1, Math.max(0, v))
+		this.muted = this.volume === 0
+		this.audio.volume = this.volume
+		this.audio.muted = false
+		try {
+			localStorage.setItem('yg-music:volume', String(this.volume))
+		} catch {}
+	}
+
+	toggleMute() {
+		this.muted = !this.muted
+		this.audio.muted = this.muted
 	}
 
 	toggleShuffle() {

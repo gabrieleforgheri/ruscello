@@ -80,16 +80,16 @@
 {#if error}
 	<Failed onretry={load} />
 {:else}
-	<Hero cover={playlist?.coverArt} {tint} {scrollY} placeholder="playlist" />
-	<FindBar bind:value={filter} sortLabel={SORTS.find(([v]) => v === sort)?.[1]} onsort={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })} />
-	<div class="info">
-		<h1>{playlist?.name ?? ''}</h1>
-		{#if playlist?.comment}<p class="comment">{playlist.comment}</p>{/if}
-		{#if playlist}
-			<p class="owner">{own ? (playlist.owner ?? '') : 'Deezer'}</p>
-			<p class="meta">{tn(songs.length, '1 brano', '{0} brani')}{playlist.duration ? ` • ${totalDuration(playlist.duration)}` : ''}</p>
-		{/if}
-	</div>
+	<Hero cover={playlist?.coverArt} {tint} {scrollY} placeholder="playlist">
+		<div class="info">
+			<h1>{playlist?.name ?? ''}</h1>
+			{#if playlist?.comment}<p class="comment">{playlist.comment}</p>{/if}
+			{#if playlist}
+				<p class="owner">{own ? (playlist.owner ?? '') : 'Deezer'}</p>
+				<p class="meta">{tn(songs.length, '1 brano', '{0} brani')}{playlist.duration ? ` • ${totalDuration(playlist.duration)}` : ''}</p>
+			{/if}
+		</div>
+	</Hero>
 	<div class="actions">
 		{#if !own}
 			<button class="icon press" class:on={saved} onclick={async () => playlist && (await library.toggle({ kind: 'album', value: { id, name: playlist.name } }), library.refreshPlaylists())} aria-label={saved ? t('Rimuovi dalla libreria') : t('Salva nella libreria')}>
@@ -112,9 +112,10 @@
 			<button class="chip press-soft" onclick={() => openSheet(PlaylistEdit, { playlist: playlist!, onsaved: load })}><Icon name="pencil" size={16} />{t('Modifica')}</button>
 		</div>
 	{/if}
+	<FindBar bind:value={filter} sortLabel={SORTS.find(([v]) => v === sort)?.[1]} onsort={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })} />
 	<div class="tracks">
 		{#each shown as { song, index }, i (song.id + index)}
-			<SongRow {song} onplay={() => player.playList(shown.map((x) => x.song), i, context)} playlist={own ? { id, index, onremove: () => removeAt(index) } : undefined} />
+			<SongRow {song} index={i + 1} onplay={() => player.playList(shown.map((x) => x.song), i, context)} playlist={own ? { id, index, onremove: () => removeAt(index) } : undefined} />
 		{:else}
 			{#if playlist}
 				<p class="empty">{filter ? t('Nessun risultato per "{0}"', filter) : t('Questa playlist è vuota')}</p>

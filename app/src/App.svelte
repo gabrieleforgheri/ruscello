@@ -17,20 +17,36 @@
 	import Toasts from './components/Toasts.svelte'
 	import InstallSheet from './components/InstallSheet.svelte'
 	import { statusbar, setThemeColor, BASE } from './lib/statusbar.svelte.ts'
+	import { layout } from './lib/layout.svelte.ts'
+	import { popOverlay } from './lib/router.svelte.ts'
+	import PlayerBar from './components/PlayerBar.svelte'
 
 	/* L'impalcatura (MainTabView.swift): le tre pile di pagine, sopra la
 	 * sfumatura, il mini player e le schede; sul tablet le schede diventano
 	 * una colonna a sinistra. Sopra ancora il player grande, la coda, i menu. */
 	library.refresh().catch(() => {})
 
-	let wide = $state(false)
-	$effect(() => {
-		const mq = matchMedia('(min-width: 768px)')
-		wide = mq.matches
-		const on = () => (wide = mq.matches)
-		mq.addEventListener('change', on)
-		return () => mq.removeEventListener('change', on)
-	})
+	const wide = $derived(layout.wide)
+	const desktop = $derived(layout.desktop)
+
+	/* Sul computer, da tastiera come Spotify: spazio play/pausa, Cmd/Ctrl +
+	 * frecce brano dopo e prima, Esc chiude menu e schermate. Non mentre si
+	 * scrive in un campo. */
+	function keys(e: KeyboardEvent) {
+		const typing = (e.target as HTMLElement).closest('input, textarea, [contenteditable]')
+		if (e.key === 'Escape') return popOverlay()
+		if (typing) return
+		if (e.key === ' ' && !(e.target as HTMLElement).closest('button, [role=slider]')) {
+			e.preventDefault()
+			player.toggle()
+		} else if ((e.metaKey || e.ctrlKey) && e.key === 'ArrowRight') {
+			e.preventDefault()
+			player.next()
+		} else if ((e.metaKey || e.ctrlKey) && e.key === 'ArrowLeft') {
+			e.preventDefault()
+			player.previous()
+		}
+	}
 
 	// il colore del testo a tutto schermo e' quello della copertina
 	let lyricsTint = $state('#3a3a3a')
@@ -60,18 +76,28 @@
 	const dock = $derived(player.current ? 'calc(var(--mini-h) + 6px + var(--tab-h) + var(--safe-bottom) + 6px)' : 'calc(var(--tab-h) + var(--safe-bottom) + 6px)')
 </script>
 
-<div class="app" class:wide style:--dock-h={wide ? (player.current ? 'calc(var(--mini-h) + 16px + var(--safe-bottom))' : '0px') : dock}>
+<svelte:window onkeydown={keys} />
+
+<div class="app" class:wide class:desktop style:--dock-h={desktop ? '0px' : wide ? (player.current ? 'calc(var(--mini-h) + 16px + var(--safe-bottom))' : '0px') : dock}>
 	{#if wide}<SideNav />{/if}
 	<main>
 		{#each ['home', 'search', 'library'] as const as tab}
 			<Stack {tab} visible={nav.tab === tab} />
 		{/each}
-		<div class="shade" class:tall={!!player.current}></div>
-		<div class="dock">
-			<div class="mini-slot"><MiniPlayer /></div>
-			{#if !wide}<TabBar />{/if}
-		</div>
+		{#if !desktop}
+			<div class="shade" class:tall={!!player.current}></div>
+			<div class="dock">
+				<div class="mini-slot"><MiniPlayer /></div>
+				{#if !wide}<TabBar />{/if}
+			</div>
+		{/if}
 	</main>
+	{#if desktop && layout.panel}
+		<aside class="panel">
+			{#if layout.panel === 'queue'}<Queue embedded />{:else}<LyricsFull tint={lyricsTint} embedded />{/if}
+		</aside>
+	{/if}
+	{#if desktop}<div class="player-bar"><PlayerBar /></div>{/if}
 
 	{#if screens.player}<NowPlaying />{/if}
 	{#if screens.queue}<Queue />{/if}
@@ -92,4 +118,11 @@
 	.wide .shade { height: calc(96px + var(--safe-bottom)); }
 	.wide .mini-slot { padding: 0 16px 16px; }
 	.wide .mini-slot :global(.mini) { max-width: 900px; margin: 0 auto; }
+	/* computer: pannelli arrotondati su fondo nero, come Spotify desktop, e la
+	   barra dei comandi sotto a tutta larghezza */
+	.desktop { bottom: var(--bar-h); padding: 8px 8px 0; gap: 8px; background: #000; }
+	.desktop main { border-radius: 8px; overflow: hidden; background: var(--base); }
+	.desktop :global(.side) { border-radius: 8px; background: var(--base); padding-top: 12px; padding-bottom: 12px; }
+	.panel { width: 340px; flex: none; min-width: 0; }
+	.player-bar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--bar-h); z-index: 20; }
 </style>

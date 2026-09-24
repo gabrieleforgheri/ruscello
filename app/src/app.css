@@ -36,6 +36,7 @@
 	--row-art: 48px;
 	--mini-h: 56px;
 	--tab-h: 49px;
+	--bar-h: 72px;
 	--art-r: 4px;
 	--card-r: 8px;
 
@@ -72,3 +73,11 @@ h1, h2, h3, p { margin: 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 a { color: inherit; }
 input[type='search'] { -webkit-appearance: none; appearance: none; }
+
+/* computer: barre di scorrimento sottili e scure, testo selezionabile nei campi */
+html.desktop ::-webkit-scrollbar { width: 12px; height: 12px; }
+html.desktop ::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.18); border: 3px solid transparent; background-clip: padding-box; border-radius: 6px; }
+html.desktop ::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / 0.3); }
+html.desktop ::-webkit-scrollbar-track { background: transparent; }
+html.desktop * { scrollbar-color: rgb(255 255 255 / 0.2) transparent; }
+html.desktop button { cursor: pointer; }

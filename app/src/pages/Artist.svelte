@@ -124,6 +124,7 @@
 	.shade { position: absolute; inset: 0; background: linear-gradient(transparent 50%, rgb(18 18 18 / 0.4) 75%, var(--base)); }
 	h1 { position: absolute; left: var(--pad); right: var(--pad); bottom: 14px; font-size: clamp(30px, 11vw, 48px); font-weight: 800; line-height: 1.02; letter-spacing: -0.02em; text-shadow: 0 2px 8px rgb(0 0 0 / 0.5); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	.actions { position: relative; display: flex; align-items: center; gap: 18px; padding: 4px var(--pad) 20px; }
+	:global(html.desktop) h1 { font-size: clamp(48px, 6vw, 96px); left: 24px; bottom: 24px; }
 	.pill { font-size: 13px; font-weight: 700; padding: 7px 15px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.6); }
 	.pill.on { border-color: rgb(255 255 255 / 0.3); }
 	.icon { color: var(--text-2); display: grid; place-items: center; }

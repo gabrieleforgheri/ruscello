@@ -29,6 +29,10 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
 - [x] prova dell'owner su iPhone (barra di stato, mini player, cima delle pagine)
 - [x] promozione (24/09): per tutti; in yG la sezione "Installala sul telefono" in `/account/musica` e il bottone nella tile
 - [x] Feishin tolto (24/09): `/` → `/app/` per tutti, niente più `appUtenti`, `loginNotice`, `playerLogin`
+- [x] computer (24/09): barra dei comandi in basso (`PlayerBar`), pannello a destra per coda e testi,
+      testate orizzontali, righe a colonne, play sulle card, menu al centro, scorciatoie
+      (spazio, ⌘/Ctrl+frecce, Esc). "Computer" = ≥900px con mouse (`lib/layout.svelte.ts`):
+      un iPad in orizzontale resta tablet.
 - Icona: `brand/` (180, 192, 512, 512 maskable, favicon, logo), dalla nota "g" blu dell'owner su `#121212`
 
 ## Dove sta cosa

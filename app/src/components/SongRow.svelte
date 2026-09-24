@@ -11,6 +11,9 @@
 	import Icon from './Icon.svelte'
 	import Equalizer from './Equalizer.svelte'
 	import SongActions from './SongActions.svelte'
+	import { layout } from '../lib/layout.svelte.ts'
+	import { clock } from '../lib/format.ts'
+	import { go } from '../lib/router.svelte.ts'
 
 	/* Una riga brano (SongRow.swift). Scorrendola a destra va in fondo alla
 	 * coda, a sinistra subito dopo il brano in corso (SwipeToQueue.swift). */
@@ -20,7 +23,8 @@
 		rank,
 		save = false,
 		onplay,
-		playlist
+		playlist,
+		index
 	}: {
 		song: Song
 		look?: 'plain' | 'art' | 'ranked'
@@ -30,7 +34,10 @@
 		onplay: () => void
 		/** nel menu: "Rimuovi da questa playlist" */
 		playlist?: { id: string; index: number; onremove: () => void }
+		/** sul computer: il numero nella prima colonna */
+		index?: number
 	} = $props()
+	const menu = () => openSheet(SongActions, { song, playlist })
 
 	const current = $derived(player.current?.id === song.id)
 	const liked = $derived(library.has(song.id))
@@ -41,6 +48,34 @@
 	let settling = $state(false)
 </script>
 
+{#if layout.desktop}
+	<!-- sul computer: colonne come Spotify desktop; il numero diventa play al
+	     passaggio del mouse, il tasto destro apre il menu -->
+	<div class="drow" class:current role="button" tabindex="0" onclick={onplay} onkeydown={(e) => e.key === 'Enter' && onplay()} oncontextmenu={(e) => (e.preventDefault(), menu())}>
+		<span class="num">
+			{#if current && player.playing}<span class="eq"><Equalizer /></span>{:else}<span class="n">{rank ?? index ?? ''}</span>{/if}
+			<span class="hover"><Icon name={current && player.playing ? 'pause' : 'play'} size={14} /></span>
+		</span>
+		<div class="dtitle">
+			{#if look !== 'plain'}<div class="dart"><Cover id={song.coverArt} size={120} /></div>{/if}
+			<div class="text">
+				<p class="title ellipsis" class:current>{song.title}</p>
+				<p class="sub ellipsis">
+					{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
+					{#if song.artistId}<button class="link" onclick={(e) => (e.stopPropagation(), go({ name: 'artist', id: song.artistId! }))}>{song.artist}</button>{:else}{song.artist}{/if}
+				</p>
+			</div>
+		</div>
+		{#if look === 'art' && song.album}
+			<button class="dalbum link ellipsis" onclick={(e) => (e.stopPropagation(), song.albumId && go({ name: 'album', id: song.albumId }))}>{song.album}</button>
+		{:else}<span class="dalbum"></span>{/if}
+		<button class="icon dsave" class:on={liked} onclick={(e) => (e.stopPropagation(), library.toggle({ kind: 'song', value: song }))} title={liked ? t('Rimuovi dai brani che ti piacciono') : t('Aggiungi ai brani che ti piacciono')}>
+			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={17} weight={1.7} />
+		</button>
+		<span class="dur">{song.duration ? clock(song.duration) : ''}</span>
+		<button class="icon dmore" onclick={(e) => (e.stopPropagation(), menu())} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={16} /></button>
+	</div>
+{:else}
 <div class="wrap">
 	{#if dx > 4}<span class="hint left" style:opacity={Math.min(1, dx / THRESHOLD)}><Icon name="queue" size={20} /></span>{/if}
 	{#if dx < -4}<span class="hint right" style:opacity={Math.min(1, -dx / THRESHOLD)}><Icon name="queue" size={20} /></span>{/if}
@@ -55,7 +90,7 @@
 		use:drag={{
 			axis: 'x',
 			// il bordo sinistro e' del gesto indietro
-			canStart: (_d, x) => x > 28,
+			canStart: (_d, x) => x > 28 && !layout.desktop,
 			move: (d) => {
 				settling = false
 				// oltre la soglia la riga fa resistenza
@@ -94,11 +129,12 @@
 				<Icon name={liked ? 'saved-circle' : 'add-circle'} size={22} weight={1.6} />
 			</button>
 		{/if}
-		<button class="icon more" onclick={(e) => (e.stopPropagation(), openSheet(SongActions, { song, playlist }))} aria-label={t('Altre opzioni per {0}', song.title)}>
+		<button class="icon more" onclick={(e) => (e.stopPropagation(), menu())} aria-label={t('Altre opzioni per {0}', song.title)}>
 			<Icon name="more" size={18} />
 		</button>
 	</div>
 </div>
+{/if}
 
 <style>
 	.wrap { position: relative; overflow: hidden; }
@@ -120,4 +156,20 @@
 	.icon { width: 32px; height: 44px; display: grid; place-items: center; color: var(--text-2); flex: none; }
 	.icon.on { color: var(--accent); }
 	.more { margin-right: -8px; }
+	.drow { display: grid; grid-template-columns: 32px minmax(0, 4fr) minmax(0, 3fr) 32px 52px 32px; align-items: center; gap: 12px; height: 56px; margin: 0 8px; padding: 0 16px 0 8px; border-radius: 4px; cursor: default; }
+	.drow:hover { background: rgb(255 255 255 / 0.07); }
+	.num { position: relative; display: grid; place-items: center; color: var(--text-2); font-size: 15px; font-variant-numeric: tabular-nums; }
+	.num .hover { display: none; color: var(--text); }
+	.drow:hover .num .n, .drow:hover .num .eq { display: none; }
+	.drow:hover .num .hover { display: grid; }
+	.drow.current .n { color: var(--accent); }
+	.dtitle { display: flex; align-items: center; gap: 12px; min-width: 0; }
+	.dart { width: 40px; flex: none; }
+	.dalbum { font-size: 14px; color: var(--text-2); text-align: left; }
+	.link:hover { color: var(--text); text-decoration: underline; }
+	.dsave, .dmore { opacity: 0; }
+	.dsave.on { opacity: 1; }
+	.drow:hover .dsave, .drow:hover .dmore { opacity: 1; }
+	.dur { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
+	.icon:hover { color: var(--text); }
 </style>

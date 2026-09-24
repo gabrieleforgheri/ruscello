@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { getContext } from 'svelte'
+	import { getContext, type Snippet } from 'svelte'
 	import Cover from './Cover.svelte'
 	/* La testata di album e playlist (AlbumView.swift): la tinta della
 	 * copertina sfuma dall'alto nel fondo; la copertina rimpicciolisce e
 	 * svanisce mentre si scorre. */
-	let { cover, src, tint, scrollY, placeholder = 'note' }: { cover?: string; src?: string; tint: string; scrollY: number; placeholder?: 'note' | 'playlist' } = $props()
+	/* Sul computer copertina a sinistra e titolo grande accanto (children),
+	 * come Spotify desktop; sul telefono il titolo va sotto. */
+	let { cover, src, tint, scrollY, placeholder = 'note', children }: { cover?: string; src?: string; tint: string; scrollY: number; placeholder?: 'note' | 'playlist'; children?: Snippet } = $props()
 	const setTint = getContext<((c: string) => void) | undefined>('tinta-pagina')
 	$effect(() => setTint?.(tint))
 	const shrink = $derived(Math.min(1, Math.max(0, scrollY / 280)))
@@ -15,6 +17,7 @@
 	<div class="art" style:transform="translateY({scrollY * 0.5}px) scale({1 - shrink * 0.35})" style:opacity={1 - shrink}>
 		<Cover id={cover} {src} size={600} eager {placeholder} />
 	</div>
+	{#if children}<div class="info">{@render children()}</div>{/if}
 </div>
 
 <style>
@@ -22,6 +25,12 @@
 	/* tirando giu' in cima iOS fa rimbalzare la pagina: sopra deve esserci ancora
 	   la tinta, non il fondo nero sotto una barra di stato colorata */
 	.bg::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 100vh; background: var(--tint); }
-	.hero { position: relative; display: flex; justify-content: center; padding: calc(var(--safe-top) + 58px) 0 20px; }
+	.hero { position: relative; display: flex; flex-direction: column; align-items: center; padding: calc(var(--safe-top) + 58px) 0 0; }
+	.hero > .art { margin-bottom: 20px; }
+	.info { align-self: stretch; }
+	:global(html.desktop) .hero { flex-direction: row; align-items: flex-end; gap: 24px; padding: 72px 24px 24px; }
+	:global(html.desktop) .hero > .art { width: 232px; margin: 0; transform: none !important; opacity: 1 !important; flex: none; }
+	:global(html.desktop) .info { flex: 1; min-width: 0; }
+	:global(html.desktop) .info :global(h1) { font-size: clamp(32px, 4.5vw, 72px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; margin: 6px 0 4px; }
 	.art { width: min(232px, 58vw); box-shadow: 0 10px 36px rgb(0 0 0 / 0.5); transform-origin: 50% 100%; }
 </style>

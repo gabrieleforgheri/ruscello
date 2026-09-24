@@ -55,17 +55,18 @@
 {#if error}
 	<Failed onretry={load} />
 {:else}
-	<Hero cover={album?.coverArt} {tint} {scrollY} />
-	<div class="info">
-		<h1>{album?.name ?? ''}</h1>
-		{#if album?.artist}
-			<button class="artist" onclick={() => album?.artistId && go({ name: 'artist', id: album.artistId })}>
-				<span class="avatar"><Cover id={album.artistId} size={60} round placeholder="artist" /></span>
-				{album.artist}
-			</button>
-		{/if}
-		<p class="meta">{t('Album')}{album?.year ? ` • ${album.year}` : ''}</p>
-	</div>
+	<Hero cover={album?.coverArt} {tint} {scrollY}>
+		<div class="info">
+			<h1>{album?.name ?? ''}</h1>
+			{#if album?.artist}
+				<button class="artist" onclick={() => album?.artistId && go({ name: 'artist', id: album.artistId })}>
+					<span class="avatar"><Cover id={album.artistId} size={60} round placeholder="artist" /></span>
+					{album.artist}
+				</button>
+			{/if}
+			<p class="meta">{t('Album')}{album?.year ? ` • ${album.year}` : ''}</p>
+		</div>
+	</Hero>
 	<div class="actions">
 		<button class="icon press" class:on={saved} onclick={() => album && library.toggle({ kind: 'album', value: album })} aria-label={saved ? t('Rimuovi dalla libreria') : t('Salva nella libreria')}>
 			<Icon name={saved ? 'saved-circle' : 'add-circle'} size={26} weight={1.6} />
@@ -84,7 +85,7 @@
 	</div>
 	<div class="tracks">
 		{#each songs as song, i (song.id + i)}
-			<SongRow {song} look="plain" save onplay={() => player.playList(songs, i, context)} />
+			<SongRow {song} look="plain" save index={song.track ?? i + 1} onplay={() => player.playList(songs, i, context)} />
 		{:else}
 			<div class="loading"><span class="spinner"></span></div>
 		{/each}

@@ -1,0 +1,102 @@
+<script lang="ts">
+	import { player } from '../lib/player.svelte.ts'
+	import { library } from '../lib/library.svelte.ts'
+	import { layout, togglePanel } from '../lib/layout.svelte.ts'
+	import { open } from '../lib/screens.svelte.ts'
+	import { go } from '../lib/router.svelte.ts'
+	import { t } from '../lib/i18n.ts'
+	import Cover from './Cover.svelte'
+	import Icon from './Icon.svelte'
+	import Scrubber from './Scrubber.svelte'
+
+	/* La barra dei comandi in basso, sul computer (come Spotify desktop): a
+	 * sinistra il brano, al centro i comandi e il tempo, a destra testi,
+	 * coda, AirPlay, volume e schermo intero. Sempre li', anche senza brano. */
+	const song = $derived(player.current)
+	const liked = $derived(song ? library.has(song.id) : false)
+	const vol = $derived(player.muted ? 0 : player.volume)
+	let volBar: HTMLElement
+	const volAt = (e: PointerEvent) => {
+		const r = volBar.getBoundingClientRect()
+		player.setVolume((e.clientX - r.left) / r.width)
+	}
+</script>
+
+<footer class="bar">
+	<div class="now">
+		{#if song}
+			<button class="art" onclick={() => open('player')} title={t('Apri la schermata di riproduzione')}><Cover id={song.coverArt} size={120} /></button>
+			<div class="what">
+				<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{song.title}</button>
+				<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{song.artist}</button>
+			</div>
+			<button class="icon" class:on={liked} onclick={() => library.toggle({ kind: 'song', value: song })} title={liked ? t('Rimuovi dai brani che ti piacciono') : t('Aggiungi ai brani che ti piacciono')}>
+				<Icon name={liked ? 'saved-circle' : 'add-circle'} size={18} weight={1.7} />
+			</button>
+		{/if}
+	</div>
+
+	<div class="center">
+		<div class="buttons">
+			<button class="icon" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} title={t('Riproduzione casuale')}><Icon name="shuffle" size={17} />{#if player.q.shuffle}<i class="dot"></i>{/if}</button>
+			<button class="icon strong" onclick={() => player.previous()} disabled={!song} title={t('Precedente')}><Icon name="previous" size={17} /></button>
+			<button class="play" onclick={() => player.toggle()} disabled={!song} title={player.playing ? t('Metti in pausa') : t('Riproduci')}>
+				<Icon name={player.playing ? 'pause' : 'play'} size={16} />
+			</button>
+			<button class="icon strong" onclick={() => player.next()} disabled={!song} title={t('Successivo')}><Icon name="next" size={17} /></button>
+			<button class="icon" class:on={player.repeat !== 'off'} onclick={() => player.cycleRepeat()} title={player.repeat === 'one' ? t('Ripeti brano') : player.repeat === 'all' ? t('Ripeti tutto') : t('Ripeti')}>
+				<Icon name="repeat" size={17} />{#if player.repeat === 'one'}<b class="one">1</b>{/if}{#if player.repeat !== 'off'}<i class="dot"></i>{/if}
+			</button>
+		</div>
+		<Scrubber inline time={player.time} duration={song ? player.duration : 0} onseek={(s) => player.seek(s)} />
+	</div>
+
+	<div class="right">
+		<button class="icon" class:on={layout.panel === 'lyrics'} disabled={!song} onclick={() => togglePanel('lyrics')} title={t('Testo')}><Icon name="lyrics" size={17} /></button>
+		<button class="icon" class:on={layout.panel === 'queue'} onclick={() => togglePanel('queue')} title={t('Coda')}><Icon name="queue" size={17} /></button>
+		{#if player.airplay}<button class="icon" onclick={() => player.showAirPlay()} title="AirPlay"><Icon name="airplay" size={17} /></button>{/if}
+		<button class="icon" onclick={() => player.toggleMute()} title={vol ? t('Silenzia') : t('Riattiva audio')}><Icon name={vol ? 'volume' : 'mute'} size={17} /></button>
+		<div
+			class="vol"
+			bind:this={volBar}
+			role="slider"
+			tabindex="0"
+			aria-label={t('Volume')}
+			aria-valuemin={0}
+			aria-valuemax={100}
+			aria-valuenow={Math.round(vol * 100)}
+			onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), volAt(e))}
+			onpointermove={(e) => e.buttons && volAt(e)}
+			onkeydown={(e) => (e.key === 'ArrowRight' ? player.setVolume(vol + 0.05) : e.key === 'ArrowLeft' ? player.setVolume(vol - 0.05) : null)}
+		>
+			<div class="vtrack"><div class="vfill" style:width="{vol * 100}%"></div></div>
+		</div>
+		<button class="icon" disabled={!song} onclick={() => open('player')} title={t('Schermo intero')}><Icon name="expand" size={16} /></button>
+	</div>
+</footer>
+
+<style>
+	.bar { display: grid; grid-template-columns: minmax(180px, 30%) minmax(300px, 40%) minmax(180px, 30%); align-items: center; height: var(--bar-h); padding: 0 16px; background: #000; }
+	.now { display: flex; align-items: center; gap: 12px; min-width: 0; }
+	.art { width: 56px; flex: none; border-radius: 4px; overflow: hidden; }
+	.what { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+	.title { font-size: 14px; max-width: 100%; text-align: left; }
+	.artist { font-size: 12px; color: var(--text-2); max-width: 100%; text-align: left; }
+	.title:hover, .artist:hover { text-decoration: underline; color: var(--text); }
+	.center { display: flex; flex-direction: column; align-items: stretch; gap: 4px; max-width: 720px; width: 100%; justify-self: center; }
+	.buttons { display: flex; justify-content: center; align-items: center; gap: 18px; }
+	.icon { position: relative; width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-2); }
+	.icon:hover:not(:disabled) { color: var(--text); }
+	.icon.strong { color: var(--text); }
+	.icon.on { color: var(--accent); }
+	.icon:disabled, .play:disabled { opacity: 0.4; cursor: default; }
+	.dot { position: absolute; bottom: 0; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
+	.one { position: absolute; top: 3px; right: 3px; font-size: 7px; font-weight: 800; background: #000; border-radius: 50%; width: 10px; height: 10px; display: grid; place-items: center; }
+	.play { width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; }
+	.play:hover:not(:disabled) { transform: scale(1.06); }
+	.right { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+	.vol { width: 96px; height: 24px; display: flex; align-items: center; cursor: pointer; }
+	.vtrack { width: 100%; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.3); overflow: hidden; }
+	.vfill { height: 100%; background: #fff; }
+	.vol:hover .vfill { background: var(--accent); }
+</style>

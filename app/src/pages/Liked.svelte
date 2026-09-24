@@ -41,7 +41,7 @@
 	</div>
 </div>
 {#each shown as { song }, i (song.id)}
-	<SongRow {song} onplay={() => player.playList(shown.map((x) => x.song), i, context)} />
+	<SongRow {song} index={i + 1} onplay={() => player.playList(shown.map((x) => x.song), i, context)} />
 {:else}
 	{#if library.loaded}
 		<div class="empty">

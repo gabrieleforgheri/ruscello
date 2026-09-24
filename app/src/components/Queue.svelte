@@ -8,6 +8,11 @@
 	import Icon from './Icon.svelte'
 	import Equalizer from './Equalizer.svelte'
 	import SleepTimer from './SleepTimer.svelte'
+	import { layout } from '../lib/layout.svelte.ts'
+
+	/** embedded: nel pannello a destra del computer, invece che sopra il player */
+	let { embedded = false }: { embedded?: boolean } = $props()
+	const close = () => (embedded ? (layout.panel = null) : popOverlay())
 
 	/* La coda (QueueView.swift), sopra il player: il brano in corso, i "Prossimi
 	 * in coda" messi a mano, poi il resto della sorgente. Le righe si
@@ -19,9 +24,9 @@
 	const rest = $derived(upcoming.filter((e) => !e.manual))
 </script>
 
-<div class="queue">
+<div class="queue" class:embedded>
 	<div class="bar">
-		<button class="icon" onclick={popOverlay} aria-label={t('Chiudi')}><Icon name="down" size={22} weight={2.4} /></button>
+		<button class="icon" onclick={close} aria-label={t('Chiudi')}><Icon name={embedded ? 'close' : 'down'} size={embedded ? 18 : 22} weight={2.4} /></button>
 		<h2>{t('Coda')}</h2>
 		<span class="icon"></span>
 	</div>
@@ -56,16 +61,22 @@
 		</ul>
 		{#if !upcoming.length}<p class="empty">{t('Non c’è niente dopo questo brano.')}</p>{/if}
 	</div>
+	{#if !embedded}
 	<div class="foot">
 		<button class="t press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()}><Icon name="shuffle" size={22} /><span>{t('Casuale')}</span></button>
 		<button class="t press" class:on={player.repeat !== 'off'} onclick={() => player.cycleRepeat()}><Icon name="repeat" size={22} /><span>{player.repeat === 'one' ? t('Ripeti brano') : t('Ripeti')}</span></button>
 		<button class="t press" class:on={!!player.sleep} onclick={() => openSheet(SleepTimer, {})}><Icon name="timer" size={22} /><span>{t('Timer')}</span></button>
 	</div>
+	{/if}
 </div>
 
 <style>
 	.queue { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--base); padding-top: var(--safe-top); animation: up 0.35s var(--ease); }
 	@keyframes up { from { transform: translateY(100%); } }
+	.embedded { position: relative; inset: auto; z-index: auto; height: 100%; padding-top: 0; animation: none; background: var(--surface); border-radius: 8px; overflow: hidden; }
+	.embedded .bar h2 { text-align: left; padding-left: 4px; }
+	.embedded .bar { flex-direction: row-reverse; }
+	.row:hover { background: rgb(255 255 255 / 0.06); }
 	.bar { display: flex; align-items: center; padding: 6px 12px; }
 	.bar h2 { flex: 1; text-align: center; font-size: 16px; font-weight: 700; }
 	.icon { width: 40px; height: 40px; display: grid; place-items: center; }

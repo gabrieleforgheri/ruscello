@@ -2,7 +2,8 @@
 	import { clock } from '../lib/format.ts'
 	/* La barra del tempo del player: si trascina, e mentre la si tiene il
 	 * tempo mostrato segue il dito invece del brano. */
-	let { time, duration, onseek }: { time: number; duration: number; onseek: (s: number) => void } = $props()
+	/** inline: i tempi ai lati della barra, come nella barra dei comandi del computer */
+	let { time, duration, onseek, inline = false }: { time: number; duration: number; onseek: (s: number) => void; inline?: boolean } = $props()
 	let dragging = $state<number>()
 	let bar: HTMLElement
 	const shown = $derived(dragging ?? time)
@@ -14,6 +15,8 @@
 	}
 </script>
 
+<div class="wrap" class:inline>
+{#if inline}<span class="t">{clock(shown)}</span>{/if}
 <div
 	class="scrub"
 	class:dragging={dragging !== undefined}
@@ -44,9 +47,16 @@
 		<div class="knob" style:left="{ratio * 100}%"></div>
 	</div>
 </div>
-<div class="times"><span>{clock(shown)}</span><span>-{clock(Math.max(0, duration - shown))}</span></div>
+{#if inline}<span class="t">{clock(duration)}</span>{:else}<div class="times"><span>{clock(shown)}</span><span>-{clock(Math.max(0, duration - shown))}</span></div>{/if}
+</div>
 
 <style>
+	.inline { display: flex; align-items: center; gap: 8px; }
+	.inline .scrub { flex: 1; }
+	.t { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; }
+	.inline .track { height: 4px; }
+	.inline .fill { background: #fff; }
+	.inline:hover .fill { background: var(--accent); }
 	.scrub { height: 24px; display: flex; align-items: center; touch-action: none; cursor: pointer; }
 	.track { position: relative; width: 100%; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.32); }
 	.dragging .track { height: 6px; }

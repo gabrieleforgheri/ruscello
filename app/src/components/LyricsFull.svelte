@@ -6,11 +6,14 @@
 	import { t } from '../lib/i18n.ts'
 	import Icon from './Icon.svelte'
 	import Scrubber from './Scrubber.svelte'
+	import { layout } from '../lib/layout.svelte.ts'
 
 	/* Il testo a tutto schermo (LyricsView.swift): la riga cantata resta al
 	 * centro; toccare una riga salta a quel punto del brano. Se si scorre a
 	 * mano si smette di seguire finche' non si torna al centro. */
-	let { tint }: { tint: string } = $props()
+	/** embedded: nel pannello a destra del computer; i comandi stanno nella barra in basso */
+	let { tint, embedded = false }: { tint: string; embedded?: boolean } = $props()
+	const close = () => (embedded ? (layout.panel = null) : popOverlay())
 	const lines = $derived(nowLyrics.value?.line ?? [])
 	const synced = $derived(isSynced(nowLyrics.value))
 	const at = $derived(synced ? activeLine(lines, player.time) : -1)
@@ -26,14 +29,14 @@
 	})
 </script>
 
-<div class="full" style:background={tint}>
+<div class="full" class:embedded style:background={tint}>
 	<div class="bar">
-		<button class="icon" onclick={popOverlay} aria-label={t('Chiudi')}><Icon name="down" size={22} weight={2.4} /></button>
+		<button class="icon" onclick={close} aria-label={t('Chiudi')}><Icon name={embedded ? 'close' : 'down'} size={embedded ? 18 : 22} weight={2.4} /></button>
 		<div class="what">
 			<p class="title ellipsis">{player.current?.title}</p>
 			<p class="artist ellipsis">{player.current?.artist}</p>
 		</div>
-		<span class="icon"></span>
+		{#if !embedded}<span class="icon"></span>{/if}
 	</div>
 	<div class="lines" role="presentation" bind:this={box} ontouchmove={() => (follow = false)} onwheel={() => (follow = false)}>
 		{#each lines as line, i}
@@ -46,6 +49,7 @@
 	{#if !follow && synced}
 		<button class="resume press-soft" onclick={() => (follow = true)}>{t('Torna al punto del brano')}</button>
 	{/if}
+	{#if !embedded}
 	<div class="controls">
 		<Scrubber time={player.time} duration={player.duration} onseek={(s) => player.seek(s)} />
 		<div class="buttons">
@@ -54,11 +58,16 @@
 			</button>
 		</div>
 	</div>
+	{/if}
 </div>
 
 <style>
 	.full { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; padding: var(--safe-top) 0 var(--safe-bottom); animation: up 0.35s var(--ease); }
 	@keyframes up { from { transform: translateY(100%); } }
+	.embedded { position: relative; inset: auto; z-index: auto; height: 100%; padding: 0; animation: none; border-radius: 8px; overflow: hidden; }
+	.embedded .line { font-size: 22px; }
+	.embedded .lines { padding-bottom: 30%; }
+	.embedded .resume { bottom: 20px; }
 	.bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
 	.icon { width: 40px; height: 40px; display: grid; place-items: center; flex: none; }
 	.what { flex: 1; min-width: 0; text-align: center; }

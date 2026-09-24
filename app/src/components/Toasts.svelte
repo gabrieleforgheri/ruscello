@@ -11,5 +11,6 @@
 
 <style>
 	.toasts { position: fixed; left: 16px; right: 16px; bottom: calc(var(--dock-h) + 12px); display: flex; justify-content: center; pointer-events: none; z-index: 60; }
+	:global(html.desktop) .toasts { bottom: calc(var(--bar-h) + 24px); }
 	.toast { background: #fff; color: #000; font-size: 14px; font-weight: 600; padding: 12px 16px; border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); max-width: 480px; }
 </style>

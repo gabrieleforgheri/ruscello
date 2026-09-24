@@ -58,5 +58,11 @@
 	.closing .veil { opacity: 0; transition: opacity 0.25s; }
 	.closing .panel { transform: translateY(100%) !important; }
 	@keyframes up { from { transform: translateY(100%); } }
+	/* sul computer una finestra al centro, non un pannello dal basso */
+	:global(html.desktop) .layer { justify-content: center; align-items: center; }
+	:global(html.desktop) .panel { max-width: 480px; max-height: 80vh; border-radius: 12px; animation: pop 0.2s var(--ease); padding-bottom: 0; }
+	:global(html.desktop) .grip { display: none; }
+	:global(html.desktop) .closing .panel { transform: scale(0.96) !important; opacity: 0; transition: transform 0.2s, opacity 0.2s; }
+	@keyframes pop { from { transform: scale(0.96); opacity: 0; } }
 	@keyframes fade { from { opacity: 0; } }
 </style>
