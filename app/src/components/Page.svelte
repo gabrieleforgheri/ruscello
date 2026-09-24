@@ -29,7 +29,7 @@
 </script>
 
 <div class="scroll" onscroll={(e) => (scrollY = e.currentTarget.scrollTop)}>
-	{#if route.name === 'home'}<Home {scrollY} />
+	{#if route.name === 'home'}<Home {scrollY} {active} />
 	{:else if route.name === 'search'}<Search {scrollY} {active} />
 	{:else if route.name === 'library'}<Library {scrollY} />
 	{:else if route.name === 'album'}<Album id={route.id} {scrollY} />

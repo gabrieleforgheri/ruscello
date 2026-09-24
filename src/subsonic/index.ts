@@ -582,7 +582,7 @@ async function listAlbums(
 	offset: number,
 	req: Request
 ): Promise<catalog.CAlbum[]> {
-	const stats = library.playStats(userId)
+	const stats = library.playStatsBy(userId, 'albumId')
 	const stars = library.starredIds(userId)
 	let albums = library.load<catalog.CAlbum>(library.libraryAlbumIds(userId))
 

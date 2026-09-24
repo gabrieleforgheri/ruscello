@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { albumList, getAlbum, getGenres, getStarred, type Album, type Artist } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
-	import { go } from '../lib/router.svelte.ts'
+	import { go, type Route } from '../lib/router.svelte.ts'
+	import { library } from '../lib/library.svelte.ts'
+	import { recents } from '../lib/recents.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
 	import { online } from '../lib/network.svelte.ts'
@@ -18,27 +20,27 @@
 
 	/* La Home (HomeView.swift): in cima la griglia degli ultimi ascoltati, poi
 	 * le file. Le file compaiono man mano che arrivano; l'ultima Home buona si
-	 * ricorda, cosi' un singhiozzo del server non la svuota. I mix "Fatti per
-	 * te" di Navify non ci sono (decisione dell'owner, PROGETTO.md). */
-	let { scrollY }: { scrollY: number } = $props()
+	 * ricorda, cosi' un singhiozzo del server non la svuota. */
+	let { scrollY, active = true }: { scrollY: number; active?: boolean } = $props()
 
-	type HomeData = { recent: Album[]; frequent: Album[]; newest: Album[]; artists: Artist[]; genres: { genre: string; albums: Album[] }[] }
-	const SAVED = 'yg-music:home'
-	let data = $state<HomeData>(JSON.parse(localStorage.getItem(SAVED) ?? 'null') ?? { recent: [], frequent: [], newest: [], artists: [], genres: [] })
+	type Pick = { id: string; name: string; artist?: string; coverArt?: string }
+	type HomeData = { recent: Album[]; frequent: Album[]; forYou: Pick[]; because: { artist: { id: string; name: string }; artists: Artist[] }[]; charts: Album[]; artists: Artist[]; genres: { genre: string; albums: Album[] }[] }
+	const SAVED = 'yg-music:home2'
+	const EMPTY: HomeData = { recent: [], frequent: [], forYou: [], because: [], charts: [], artists: [], genres: [] }
+	let data = $state<HomeData>({ ...EMPTY, ...JSON.parse(localStorage.getItem(SAVED) ?? 'null') })
 
+	/* Recenti veri, consigli e classifiche li compone il server (src/home.ts),
+	 * partendo dagli artisti appena suonati qui (recents). */
 	async function load() {
-		const [recent, frequent, newest, starred, genres] = await Promise.all([
-			albumList('recent', 12).catch(() => []),
-			albumList('frequent', 12).catch(() => []),
-			albumList('newest', 12).catch(() => []),
+		const q = new URLSearchParams(recents.artists.map((a) => ['seme', a]))
+		const [home, starred, genres] = await Promise.all([
+			fetch(`/app/api/home?${q}`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined),
 			getStarred().catch(() => undefined),
 			getGenres().catch(() => [])
 		])
-		// una risposta vuota non cancella quello che si sta guardando
-		if (recent.length) data.recent = recent
-		if (frequent.length) data.frequent = frequent
-		if (newest.length) data.newest = newest
-		if (starred?.artist.length) data.artists = starred.artist
+		// una risposta mancata non cancella quello che si sta guardando
+		if (home) Object.assign(data, { recent: home.recent, frequent: home.frequent, forYou: home.forYou, because: home.because, charts: home.charts.length ? home.charts : data.charts })
+		if (starred) data.artists = starred.artist
 		const top = genres.filter((g) => (g.songCount ?? 0) > 0).toSorted((a, b) => (b.songCount ?? 0) - (a.songCount ?? 0)).slice(0, 4)
 		const shelves = await Promise.all(top.map(async (g) => ({ genre: g.value, albums: await albumList('byGenre', 12, { genre: g.value }).catch(() => []) })))
 		if (shelves.some((s) => s.albums.length)) data.genres = shelves.filter((s) => s.albums.length)
@@ -48,9 +50,48 @@
 	}
 	load()
 
+	/* La Home segue quello che succede: tornandoci, dopo un brano nuovo o un
+	 * "mi piace" si ricarica (con un attimo di calma), cosi' recenti e consigli
+	 * si allineano ai gusti senza ricaricare l'app. */
+	let timer: ReturnType<typeof setTimeout>
+	let first = true
+	$effect(() => {
+		void [active, recents.artists[0], library.songs.length]
+		if (first) return void (first = false)
+		clearTimeout(timer)
+		if (active) timer = setTimeout(load, 1500)
+	})
+
 	const hour = new Date().getHours()
 	const greeting = hour < 5 ? t('Buonanotte') : hour < 13 ? t('Buongiorno') : hour < 18 ? t('Buon pomeriggio') : t('Buonasera')
-	const quick = $derived((data.recent.length ? data.recent : data.newest).slice(0, 8))
+	/* I quadratini in cima, come Spotify: i brani che ti piacciono, quello che
+	 * hai appena suonato, gli album ascoltati, le playlist; per chi e' appena
+	 * arrivato le classifiche. */
+	type Tile = { key: string; title: string; cover?: string; round?: boolean; liked?: boolean; route: Route; album?: Album }
+	const quick = $derived.by(() => {
+		const tiles: Tile[] = []
+		if (library.songs.length) tiles.push({ key: 'liked', title: t('Brani che ti piacciono'), liked: true, route: { name: 'liked' } })
+		for (const r of recents.items) {
+			if (r.kind === 'liked') tiles.push({ key: 'liked', title: t('Brani che ti piacciono'), liked: true, route: { name: 'liked' } })
+			else tiles.push({ key: r.kind + r.id, title: r.title, cover: r.cover, round: r.kind === 'artist', route: { name: r.kind, id: r.id } })
+		}
+		for (const a of data.recent) tiles.push({ key: 'album' + a.id, title: a.name, cover: a.coverArt, route: { name: 'album', id: a.id }, album: a })
+		for (const p of library.playlists) tiles.push({ key: 'playlist' + p.id, title: p.name, cover: p.coverArt, route: { name: 'playlist', id: p.id } })
+		const seen = new Set<string>()
+		const mine = tiles.filter((x) => !seen.has(x.key) && seen.add(x.key))
+		const charts = data.charts.map((a): Tile => ({ key: 'album' + a.id, title: a.name, cover: a.coverArt, route: { name: 'album', id: a.id }, album: a }))
+		const fill = charts.filter((x) => !seen.has(x.key))
+		// almeno quattro, e in numero pari: la griglia e' a due colonne
+		const out = mine.length >= 4 ? mine.slice(0, 8) : [...mine, ...fill].slice(0, 8)
+		return out.length % 2 && fill.length ? [...out, fill.find((x) => !out.includes(x))!].filter(Boolean) : out
+	})
+	// "Ascoltati di recente": prima quello suonato qui, poi gli ascolti del server
+	const recentCards = $derived.by(() => {
+		const seen = new Set<string>()
+		const local = recents.items.filter((r) => r.kind !== 'liked').map((r) => ({ key: r.kind + r.id, id: r.id, kind: r.kind, title: r.title, subtitle: r.kind === 'artist' ? t('Artista') : r.kind === 'playlist' ? t('Playlist') : (r.subtitle ?? ''), cover: r.cover }))
+		const server = data.recent.map((a) => ({ key: 'album' + a.id, id: a.id, kind: 'album' as const, title: a.name, subtitle: a.artist ?? '', cover: a.coverArt }))
+		return [...local, ...server].filter((x) => !seen.has(x.key) && seen.add(x.key)).slice(0, 12)
+	})
 	const albumMenu = (a: Album) => openSheet(CollectionActions, { target: { kind: 'album', value: a } })
 	const playAlbum = async (a: Album) => player.playList((await getAlbum(a.id)).song ?? [], 0, { kind: 'album', title: a.name, id: a.id })
 </script>
@@ -92,15 +133,36 @@
 	{:else}
 		{#if quick.length}
 			<div class="quick">
-				{#each quick as a (a.id)}
-					<button class="tile press-soft" onclick={() => go({ name: 'album', id: a.id })} oncontextmenu={(e) => (e.preventDefault(), albumMenu(a))}>
-						<div class="art"><Cover id={a.coverArt} size={120} /></div>
-						<span>{a.name}</span>
+				{#each quick as tile (tile.key)}
+					<button class="tile press-soft" onclick={() => go(tile.route)} oncontextmenu={(e) => tile.album && (e.preventDefault(), albumMenu(tile.album))}>
+						{#if tile.liked}<div class="art liked"><Icon name="heart-fill" size={20} /></div>
+						{:else}<div class="art"><Cover id={tile.cover} size={120} round={tile.round} /></div>{/if}
+						<span>{tile.title}</span>
 					</button>
 				{/each}
 			</div>
 		{/if}
-		{#if data.recent.length}{@render albumShelf(t('Ascoltati di recente'), data.recent, 'recent')}{/if}
+		{#if recentCards.length}
+			<section>
+				<SectionHeader title={t('Ascoltati di recente')} />
+				<Shelf items={recentCards}>
+					{#snippet card(c)}
+						<Card cover={c.cover} title={c.title} subtitle={c.subtitle} round={c.kind === 'artist'} onclick={() => go(c.kind === 'artist' ? { name: 'artist', id: c.id } : c.kind === 'playlist' ? { name: 'playlist', id: c.id } : { name: 'album', id: c.id })} />
+					{/snippet}
+				</Shelf>
+			</section>
+		{/if}
+		{#if data.forYou.length}{@render albumShelf(t('Consigliati per te'), data.forYou as Album[])}{/if}
+		{#each data.because as b (b.artist.id)}
+			<section>
+				<SectionHeader title={t('Se ti piace {0}', b.artist.name)} />
+				<Shelf items={b.artists}>
+					{#snippet card(a)}
+						<Card src={a.artistImageUrl} cover={a.artistImageUrl ? undefined : a.id} title={a.name} subtitle={t('Artista')} round onclick={() => go({ name: 'artist', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'artist', value: a } })} />
+					{/snippet}
+				</Shelf>
+			</section>
+		{/each}
 		{#if data.frequent.length}{@render albumShelf(t('Torna ad ascoltare'), data.frequent, 'frequent')}{/if}
 		{#if data.artists.length}
 			<section>
@@ -112,7 +174,7 @@
 				</Shelf>
 			</section>
 		{/if}
-		{#if data.newest.length}{@render albumShelf(t('Aggiunti di recente'), data.newest, 'newest')}{/if}
+		{#if data.charts.length}{@render albumShelf(t('Di tendenza'), data.charts)}{/if}
 		{#each data.genres as g (g.genre)}
 			<section>
 				<SectionHeader title={t('Il meglio di {0}', g.genre)} onall={() => go({ name: 'genre', id: g.genre })} />
@@ -135,6 +197,7 @@
 	.quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 var(--pad); margin-bottom: var(--section); }
 	.tile { display: flex; align-items: center; gap: 8px; height: 52px; border-radius: 4px; background: rgb(255 255 255 / 0.1); overflow: hidden; text-align: left; padding-right: 8px; }
 	.tile .art { width: 52px; flex: none; }
+	.tile .liked { aspect-ratio: 1; display: grid; place-items: center; background: linear-gradient(135deg, #450af5, #8e8ee5 60%, #c4efd9); }
 	.tile span { font-size: 13px; font-weight: 700; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	section { margin-bottom: var(--section); }
 	.offline { padding: 0; }

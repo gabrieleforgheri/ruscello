@@ -450,5 +450,8 @@
 	"Mostra la vista In riproduzione": "Show Now Playing view",
 	"Apri il mini player": "Open Miniplayer",
 	"Avanti": "Forward",
-	"Installa l'app": "Install app"
+	"Installa l'app": "Install app",
+	"Consigliati per te": "Recommended for you",
+	"Se ti piace {0}": "More like {0}",
+	"Di tendenza": "Trending"
 }

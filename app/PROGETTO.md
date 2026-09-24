@@ -40,6 +40,11 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
       in finestra (`MiniWindow`, Document PiP, solo Chrome/Edge), schermo intero vero.
 - Icona: `brand/` (180, 192, 512, 512 maskable, favicon, logo), dalla nota "g" blu dell'owner su `#121212`
 
+- [x] Home viva (24/09): recenti e consigli da `/app/api/home` (`src/home.ts`: ascolti sommati per
+      album, simili degli artisti "seme", classifiche), piu' `lib/recents.svelte.ts` (quello appena
+      suonato, subito, e gli artisti seme). Si ricarica tornandoci, dopo un brano nuovo o un "mi piace".
+      Il player manda `reportPlayback` (pause e fine brano). Decisione dell'owner: i consigli ci sono.
+
 ## Dove sta cosa
 - `src/app.ts` (Ruscello): serve `dist/` su `/app/`, login, porta di prova.
   `src/sso.ts` `backTo`: dopo il login si torna alla pagina dell'app.

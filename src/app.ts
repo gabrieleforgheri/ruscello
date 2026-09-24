@@ -5,6 +5,7 @@ import { pageSession, sessionUser } from './sso.ts'
 import { isImage, MAX_COVER, saveCover } from './covers.ts'
 import { writable } from './playlists.ts'
 import * as stats from './stats.ts'
+import { home } from './home.ts'
 
 /* yG Music: il player di music.yrb4g.com, nel browser e installato sul
  * telefono (cartella app/, Svelte). Rifa' Navify (github.com/fredric27/navify)
@@ -61,6 +62,13 @@ function apiRouter() {
 		const p = stats.period(String(req.query.range ?? '30d')) ?? stats.period('30d')!
 		const r = stats.report(req.user!.id, p)
 		res.json({ range: r.range, overview: r.overview, lifetime: r.lifetime, top: r.top, pulse: r.pulse, clock: r.clock })
+	})
+
+	// la Home: recenti veri, consigli e classifiche (home.ts). `seme` sono gli
+	// artisti che l'app ha appena suonato.
+	api.get('/home', async (req, res) => {
+		const seeds = ([] as unknown[]).concat(req.query.seme ?? []).map(String).slice(0, 5)
+		res.json(await home(req.user!.id, seeds))
 	})
 
 	api.post('/playlist/:id/copertina', express.raw({ type: ['image/jpeg', 'image/png'], limit: MAX_COVER }), (req, res) => {

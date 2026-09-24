@@ -98,6 +98,21 @@ export function recordPlay(userId: number, entityId: string) {
 		.run(userId, entityId, Date.now())
 }
 
+/** Gli ascolti sommati per album o per artista: `plays` li tiene per brano, e
+ *  "recenti" e "piu' ascoltati" per album leggevano chiavi che non c'erano (tutti
+ *  a zero, ordine a caso). */
+export function playStatsBy(userId: number, field: 'albumId' | 'artistId'): Map<string, { count: number; last: number }> {
+	const rows = getDb()
+		.prepare(
+			// "gid", non "id": in WHERE e GROUP BY vincerebbe la colonna e.id (il brano)
+			`SELECT json_extract(e.json, '$.${field}') AS gid, SUM(p.play_count) AS count, MAX(p.last_played) AS last
+			 FROM plays p JOIN entities e ON e.id = p.entity_id AND e.kind = 'track'
+			 WHERE p.user_id = ? AND gid IS NOT NULL AND gid != '' GROUP BY gid`
+		)
+		.all(userId) as { gid: string; count: number; last: number }[]
+	return new Map(rows.map((r) => [r.gid, { count: r.count, last: r.last }]))
+}
+
 export function playStats(userId: number): Map<string, { count: number; last: number }> {
 	const rows = getDb()
 		.prepare('SELECT entity_id, play_count, last_played FROM plays WHERE user_id = ?')

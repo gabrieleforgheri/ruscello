@@ -55,12 +55,15 @@ class Player {
 			this.playing = true
 			this.buffering = false
 			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'
+			this.report('playing')
 		})
 		a.addEventListener('pause', () => {
 			this.playing = false
 			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'
+			if (!a.ended) this.report('paused')
 			this.save(true)
 		})
+		a.addEventListener('seeked', () => this.report(a.paused ? 'paused' : 'playing'))
 		a.addEventListener('waiting', () => {
 			this.buffering = true
 		})
@@ -72,7 +75,10 @@ class Player {
 			if (Number.isFinite(a.duration) && a.duration > 0) this.duration = a.duration
 			this.position()
 		})
-		a.addEventListener('ended', () => this.ended())
+		a.addEventListener('ended', () => {
+			this.report('stopped')
+			this.ended()
+		})
 		// un brano che non si legge non deve fermare la coda
 		a.addEventListener('error', () => {
 			const trying = this.buffering
@@ -269,6 +275,15 @@ class Player {
 			})
 		}
 		if (playing) api('scrobble', { id: song.id, submission: 'false' }).catch(() => {})
+	}
+
+	/** Al server, a che punto e' e se suona (OpenSubsonic reportPlayback): cosi'
+	 *  un ascolto conta per quanto e' stato davvero ascoltato, pause escluse, e
+	 *  a fine brano subito (listens.ts). Prima il server sapeva solo quando un
+	 *  brano partiva, e lo contava alla sua fine teorica anche se era in pausa. */
+	private report(state: 'playing' | 'paused' | 'stopped') {
+		const song = this.current
+		if (song) api('reportPlayback', { mediaId: song.id, mediaType: 'song', positionMs: Math.round(this.audio.currentTime * 1000), state }).catch(() => {})
 	}
 
 	/** La barra del tempo sulla schermata di blocco. */
