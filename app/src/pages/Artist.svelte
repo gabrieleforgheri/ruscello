@@ -1,0 +1,132 @@
+<script lang="ts">
+	import { artistInfo, getArtist, topSongs, type Album, type Artist, type Song } from '../lib/subsonic.ts'
+	import { player } from '../lib/player.svelte.ts'
+	import { library } from '../lib/library.svelte.ts'
+	import { openSheet } from '../lib/sheet.svelte.ts'
+	import { go } from '../lib/router.svelte.ts'
+	import { css, tintOf } from '../lib/color.ts'
+	import { t } from '../lib/i18n.ts'
+	import TopBar from '../components/TopBar.svelte'
+	import SongRow from '../components/SongRow.svelte'
+	import PlayButton from '../components/PlayButton.svelte'
+	import Icon from '../components/Icon.svelte'
+	import Shelf from '../components/Shelf.svelte'
+	import Card from '../components/Card.svelte'
+	import SectionHeader from '../components/SectionHeader.svelte'
+	import CollectionActions from '../components/CollectionActions.svelte'
+	import Failed from '../components/Failed.svelte'
+
+	/* La pagina di un artista (ArtistView.swift): foto grande col nome sopra,
+	 * i popolari, la discografia divisa in album e singoli, gli artisti simili. */
+	let { id, scrollY }: { id: string; scrollY: number } = $props()
+
+	let artist = $state<Artist>()
+	let photo = $state<string>()
+	let top = $state<Song[]>([])
+	let similar = $state<Artist[]>([])
+	let showAll = $state(false)
+	let error = $state(false)
+	let tint = $state('#3a3a3a')
+
+	async function load() {
+		error = false
+		try {
+			artist = await getArtist(id)
+		} catch {
+			error = true
+			return
+		}
+		tintOf(id).then((c) => c && (tint = css(c)))
+		topSongs(artist.name).then((s) => (top = s)).catch(() => {})
+		artistInfo(id)
+			.then((i) => {
+				photo = i.largeImageUrl || artist?.artistImageUrl
+				similar = i.similarArtist ?? []
+			})
+			.catch(() => (photo = artist?.artistImageUrl))
+	}
+	load()
+
+	const albums = $derived((artist?.album ?? []).toSorted((a, b) => (b.year ?? 0) - (a.year ?? 0)))
+	const full = $derived(albums.filter((a) => (a.songCount ?? 0) > 3))
+	const singles = $derived(albums.filter((a) => (a.songCount ?? 0) <= 3))
+	const context = $derived({ kind: 'artist' as const, title: artist?.name ?? '', id })
+	const followed = $derived(library.has(id))
+	const HEADER = 340
+	const progress = $derived(Math.min(1, Math.max(0, (scrollY - HEADER * 0.62) / 60)))
+	// tirando giu' in cima la foto si allunga invece di staccarsi
+	const stretch = $derived(Math.max(0, -scrollY))
+</script>
+
+{#snippet albumShelf(title: string, list: Album[])}
+	<section>
+		<SectionHeader {title} onall={list.length > 6 ? () => go({ name: 'artist-albums', id }) : undefined} />
+		<Shelf items={list.slice(0, 12)}>
+			{#snippet card(a)}
+				<Card cover={a.coverArt} title={a.name} subtitle={a.year ? String(a.year) : ''} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'album', value: a } })} />
+			{/snippet}
+		</Shelf>
+	</section>
+{/snippet}
+
+<TopBar title={artist?.name ?? ''} {progress} {tint} backdrop />
+{#if error}
+	<Failed onretry={load} />
+{:else}
+	<header style:height="{HEADER}px">
+		<div class="photo" style:background={tint} style:height="{HEADER + stretch}px" style:transform="translateY({-stretch + Math.max(0, scrollY) * 0.4}px)">
+			{#if photo}<img src={photo} alt="" />{/if}
+		</div>
+		<div class="shade"></div>
+		<h1>{artist?.name ?? ''}</h1>
+	</header>
+	<div class="actions">
+		{#if artist}
+			<button class="pill press-soft" class:on={followed} onclick={() => artist && library.toggle({ kind: 'artist', value: artist })}>{followed ? t('Segui già') : t('Segui')}</button>
+			<button class="icon press" onclick={() => artist && openSheet(CollectionActions, { target: { kind: 'artist', value: artist }, onpage: true })} aria-label={t('Altre opzioni')}><Icon name="more" size={22} /></button>
+		{/if}
+		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
+		<span class="grow"></span>
+		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, top)} />
+	</div>
+	{#if top.length}
+		<section class="popular">
+			<h2>{t('Popolari')}</h2>
+			{#each showAll ? top : top.slice(0, 5) as song, i (song.id)}
+				<SongRow {song} look="ranked" rank={i + 1} onplay={() => player.playList(top, i, context)} />
+			{/each}
+			{#if top.length > 5}
+				<button class="more" onclick={() => (showAll = !showAll)}>{showAll ? t('Mostra meno') : t('Vedi altro')}</button>
+			{/if}
+		</section>
+	{/if}
+	{#if full.length}{@render albumShelf(t('Album'), full)}{/if}
+	{#if singles.length}{@render albumShelf(t('Singoli e EP'), singles)}{/if}
+	{#if similar.length}
+		<section>
+			<SectionHeader title={t('Ai fan piace anche')} />
+			<Shelf items={similar}>
+				{#snippet card(a)}
+					<Card src={a.artistImageUrl} cover={a.artistImageUrl ? undefined : a.id} title={a.name} subtitle={t('Artista')} round onclick={() => go({ name: 'artist', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'artist', value: a } })} />
+				{/snippet}
+			</Shelf>
+		</section>
+	{/if}
+{/if}
+
+<style>
+	header { position: relative; overflow: visible; }
+	.photo { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; }
+	.photo img { width: 100%; height: 100%; object-fit: cover; }
+	.shade { position: absolute; inset: 0; background: linear-gradient(transparent 50%, rgb(18 18 18 / 0.4) 75%, var(--base)); }
+	h1 { position: absolute; left: var(--pad); right: var(--pad); bottom: 14px; font-size: clamp(30px, 11vw, 48px); font-weight: 800; line-height: 1.02; letter-spacing: -0.02em; text-shadow: 0 2px 8px rgb(0 0 0 / 0.5); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.actions { position: relative; display: flex; align-items: center; gap: 18px; padding: 4px var(--pad) 20px; }
+	.pill { font-size: 13px; font-weight: 700; padding: 7px 15px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.6); }
+	.pill.on { border-color: rgb(255 255 255 / 0.3); }
+	.icon { color: var(--text-2); display: grid; place-items: center; }
+	.icon.on { color: var(--accent); }
+	.grow { flex: 1; }
+	.popular h2 { font-size: 18px; font-weight: 700; padding: 0 var(--pad); margin-bottom: 6px; }
+	.more { margin: 8px var(--pad) 0; font-size: 13px; font-weight: 700; color: var(--text-2); }
+	section { position: relative; margin-bottom: var(--section); }
+</style>

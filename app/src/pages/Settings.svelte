@@ -1,0 +1,104 @@
+<script lang="ts">
+	import { settings, saveSettings, onWifi, type Quality } from '../lib/settings.svelte.ts'
+	import { downloads, usage } from '../lib/offline.svelte.ts'
+	import { library } from '../lib/library.svelte.ts'
+	import { me } from '../lib/me.svelte.ts'
+	import { openSheet } from '../lib/sheet.svelte.ts'
+	import { toast } from '../lib/toast.svelte.ts'
+	import { t } from '../lib/i18n.ts'
+	import TopBar from '../components/TopBar.svelte'
+	import SortSheet from '../components/SortSheet.svelte'
+	import ConfirmSheet from '../components/ConfirmSheet.svelte'
+	import Icon from '../components/Icon.svelte'
+	import { closeSheet } from '../lib/sheet.svelte.ts'
+
+	/* Impostazioni (SettingsView.swift): qualita' audio, spazio e download,
+	 * i collegamenti all'area personale di yrb4g.com, i crediti. */
+	const LABELS: Record<Quality, string> = {
+		auto: t('Automatica'),
+		normal: t('Normale (128 kbit/s)'),
+		high: t('Alta (320 kbit/s)'),
+		lossless: t('Senza perdita (FLAC)')
+	}
+	const OPTIONS = Object.entries(LABELS) as [Quality, string][]
+	let space = $state<{ used: number; quota: number }>()
+	usage().then((u) => (space = u))
+	const mb = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`)
+
+	function choose(key: 'wifi' | 'cell' | 'download', title: string) {
+		openSheet(SortSheet, { title, options: OPTIONS, selected: settings[key], onselect: (v: string) => ((settings[key] = v as Quality), saveSettings()) })
+	}
+	function clear() {
+		openSheet(ConfirmSheet, {
+			title: t('Rimuovere tutti i download?'),
+			text: t('I brani resteranno ascoltabili in streaming.'),
+			confirm: t('Rimuovi'),
+			onconfirm: async () => {
+				await downloads.clearAll()
+				space = await usage()
+				toast(t('Download rimossi'))
+				closeSheet()
+			}
+		})
+	}
+	const APP = 'https://github.com/fredric27/navify'
+</script>
+
+<TopBar title={t('Impostazioni')} />
+<div class="page">
+	<h1>{t('Impostazioni')}</h1>
+
+	<h2>{t('Account')}</h2>
+	<div class="row"><span>{t('Nome utente')}</span><span class="v">{me.name}</span></div>
+	<a class="row link" href="https://yrb4g.com/account/musica" target="_blank" rel="noopener"><span>{t('Password per le app')}</span><Icon name="external" size={18} /></a>
+	<a class="row link" href="https://yrb4g.com/account/musica#importa" target="_blank" rel="noopener"><span>{t('Importa playlist da altri servizi')}</span><Icon name="external" size={18} /></a>
+	<a class="row link" href="https://yrb4g.com/account" target="_blank" rel="noopener"><span>{t('La tua area personale su yrb4g.com')}</span><Icon name="external" size={18} /></a>
+
+	<h2>{t('Qualità audio')}</h2>
+	<button class="row" onclick={() => choose('wifi', t('Streaming con il Wi-Fi'))}><span>{t('Streaming con il Wi-Fi')}</span><span class="v">{LABELS[settings.wifi]}</span></button>
+	<button class="row" onclick={() => choose('cell', t('Streaming con i dati mobili'))}><span>{t('Streaming con i dati mobili')}</span><span class="v">{LABELS[settings.cell]}</span></button>
+	<button class="row" onclick={() => choose('download', t('Download'))}><span>{t('Download')}</span><span class="v">{LABELS[settings.download]}</span></button>
+	{#if onWifi() === undefined}
+		<p class="note">{t('Questo telefono non dice all’app se è in Wi-Fi: vale la qualità dei dati mobili.')}</p>
+	{/if}
+	<p class="note">{t('La qualità si applica al brano successivo.')}</p>
+
+	<h2>{t('Spazio di archiviazione')}</h2>
+	<div class="row"><span>{t('Brani scaricati')}</span><span class="v">{downloads.ids.size}</span></div>
+	{#if space}
+		<div class="row"><span>{t('Spazio occupato')}</span><span class="v">{mb(space.used)}</span></div>
+		<div class="bar"><div style:width="{Math.min(100, (space.used / Math.max(1, space.quota)) * 100)}%"></div></div>
+		<p class="note">{t('Disponibile per l’app: {0}', mb(space.quota))}</p>
+	{/if}
+	<button class="danger" disabled={!downloads.collections.length} onclick={clear}>{t('Rimuovi tutti i download')}</button>
+
+	<h2>{t('Libreria')}</h2>
+	<div class="row"><span>{t('Brani che ti piacciono')}</span><span class="v">{library.songs.length}</span></div>
+	<div class="row"><span>{t('Album salvati')}</span><span class="v">{library.albums.length}</span></div>
+	<div class="row"><span>{t('Artisti seguiti')}</span><span class="v">{library.artists.length}</span></div>
+	<div class="row"><span>{t('Playlist')}</span><span class="v">{library.playlists.length}</span></div>
+	<button class="row" onclick={() => library.refresh().then(() => toast(t('Libreria aggiornata')))}><span>{t('Ricarica la libreria')}</span></button>
+
+	<h2>{t('Informazioni')}</h2>
+	<div class="row"><span>yG Music</span><span class="v">{__VERSION__}</span></div>
+	<a class="row link" href={APP} target="_blank" rel="noopener">
+		<span>{t('Powered by Navify')}<small>{t('L’app per iPhone di Federico Buffagni da cui è nata questa')}</small></span><Icon name="external" size={18} />
+	</a>
+	<a class="logout" href="/auth/logout">{t('Esci')}</a>
+</div>
+
+<style>
+	.page { padding: calc(var(--safe-top) + 56px) 0 24px; }
+	h1 { font-size: 24px; font-weight: 700; padding: 0 var(--pad) 8px; }
+	h2 { font-size: 13px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.06em; padding: 24px var(--pad) 6px; }
+	.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 13px var(--pad); font-size: 16px; text-align: left; text-decoration: none; }
+	.row .v { color: var(--text-2); font-size: 14px; text-align: right; }
+	.row small { display: block; font-size: 12px; color: var(--text-2); margin-top: 2px; }
+	.link :global(svg) { color: var(--text-2); }
+	.note { font-size: 12px; color: var(--text-2); padding: 4px var(--pad) 0; }
+	.bar { height: 4px; margin: 0 var(--pad); border-radius: 2px; background: var(--surface-highlight); overflow: hidden; }
+	.bar div { height: 100%; background: var(--accent); }
+	.danger { margin: 16px var(--pad) 0; font-size: 14px; font-weight: 700; color: #f15e6c; }
+	.danger:disabled { opacity: 0.4; }
+	.logout { display: block; width: fit-content; margin: 36px auto 0; font-size: 14px; font-weight: 700; padding: 12px 32px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.5); text-decoration: none; }
+</style>

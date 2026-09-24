@@ -1,0 +1,41 @@
+<script lang="ts">
+	import type { Route } from '../lib/router.svelte.ts'
+	import Home from '../pages/Home.svelte'
+	import Search from '../pages/Search.svelte'
+	import Library from '../pages/Library.svelte'
+	import Album from '../pages/Album.svelte'
+	import Artist from '../pages/Artist.svelte'
+	import ArtistAlbums from '../pages/ArtistAlbums.svelte'
+	import Playlist from '../pages/Playlist.svelte'
+	import Liked from '../pages/Liked.svelte'
+	import Genre from '../pages/Genre.svelte'
+	import Albums from '../pages/Albums.svelte'
+	import Settings from '../pages/Settings.svelte'
+	import Stats from '../pages/Stats.svelte'
+	import Downloads from '../pages/Downloads.svelte'
+
+	/* Una pagina della pila: il suo scorrimento e, dentro, la schermata. */
+	let { route, active }: { route: Route; active: boolean } = $props()
+	let scrollY = $state(0)
+</script>
+
+<div class="scroll" onscroll={(e) => (scrollY = e.currentTarget.scrollTop)}>
+	{#if route.name === 'home'}<Home {scrollY} />
+	{:else if route.name === 'search'}<Search {scrollY} {active} />
+	{:else if route.name === 'library'}<Library {scrollY} />
+	{:else if route.name === 'album'}<Album id={route.id} {scrollY} />
+	{:else if route.name === 'artist'}<Artist id={route.id} {scrollY} />
+	{:else if route.name === 'artist-albums'}<ArtistAlbums id={route.id} />
+	{:else if route.name === 'playlist'}<Playlist id={route.id} {scrollY} />
+	{:else if route.name === 'liked'}<Liked {scrollY} />
+	{:else if route.name === 'genre'}<Genre id={route.id} {scrollY} />
+	{:else if route.name === 'albums'}<Albums type={route.id} title={route.title} />
+	{:else if route.name === 'settings'}<Settings />
+	{:else if route.name === 'stats'}<Stats />
+	{:else if route.name === 'downloads'}<Downloads />
+	{/if}
+</div>
+
+<style>
+	.scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; padding-bottom: calc(var(--dock-h) + 24px); }
+</style>

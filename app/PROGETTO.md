@@ -21,19 +21,23 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
 - Commit piccoli e frequenti; questo file si aggiorna quando cambia una decisione o una fase.
 
 ## Fasi
-- [x] 0 scheletro: login SSO, home, album, player in sottofondo, schermata di blocco, AirPlay
-      (in attesa della prova dell'owner su iPhone e Android)
-- [ ] 1 schede Home/Cerca/Libreria, pagine, player grande, coda, shuffle/ripeti, timer, tablet
-- [ ] 2 testi sincronizzati
-- [ ] 3 modifica playlist e copertina (endpoint nuovo in Ruscello)
-- [ ] 4 offline (service worker, Range → 206) e qualità
-- [ ] 5 menu, foglio "Aggiungi alla Home", promozione
+- [x] 0 scheletro: login SSO, player in sottofondo, schermata di blocco (provato dall'owner su iPhone)
+- [x] 1 schede Home/Cerca/Libreria, pagine, player grande, coda, shuffle/ripeti, timer, tablet
+- [x] 2 testi sincronizzati
+- [x] 3 modifica playlist e copertina (`/app/api/playlist/:id/copertina`, `src/covers.ts`)
+- [x] 4 offline (service worker `app/sw.js`, Range → 206) e qualità
+- [x] 5 menu, statistiche, foglio "Aggiungi alla Home"
+- [ ] prova dell'owner su iPhone e Android delle fasi 1–5
+- [ ] promozione: `appUtenti` = `*`, `/` sul telefono → `/app/`, passo in `/account/musica` e bottone nella tile (repo yG)
 
 ## Dove sta cosa
 - `src/app.ts` (Ruscello): serve `dist/` su `/app/`, login, porta di prova.
   `src/sso.ts` `backTo`: dopo il login si torna alla pagina dell'app.
+- `src/app.ts` `/app/api/*`: chi sei, statistiche (solo le proprie), copertina playlist.
 - `app/src/lib/`: `subsonic.ts` (client, niente credenziali: vale il cookie),
-  `player.svelte.ts` (motore audio), `router.svelte.ts`, `i18n.ts` + `en.json`.
+  `queue.ts` (regole della coda, pure e provate), `player.svelte.ts` (motore audio),
+  `router.svelte.ts` (schede, pile, cronologia e strati), `gestures.ts`, `offline.svelte.ts`,
+  `i18n.ts` + `en.json`.
 - `app/src/pages/`, `app/src/components/`: le schermate, sul modello dei file Swift
   di Navify con lo stesso nome.
 
@@ -50,3 +54,10 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
 - Nei file sotto `index.html` e CSS i percorsi si scrivono senza `/app` (`/fonti/…`):
   Vite aggiunge la base da solo.
 - I testi passati a `t()` devono essere letterali, o il controllo delle traduzioni non li vede.
+- Gesti: lo scorrimento lo decide `touch-action` prima di noi. Orizzontali su `pan-y`,
+  verticali solo su zone `none` (testata dei menu `.sheet-head`, copertina del player).
+- Menu, player, coda e testi aggiungono una voce alla cronologia (`pushOverlay`): il tasto
+  indietro di Android li chiude prima di cambiare pagina.
+- Offline: le copertine si tengono solo per le cose scaricate (tre misure: 120/300/600,
+  `Cover.svelte` arrotonda); le altre non si mettono in cache o crescerebbe senza fine.
+- In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.

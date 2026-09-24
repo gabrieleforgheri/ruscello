@@ -12,8 +12,12 @@ test('ogni testo ha la traduzione inglese', () => {
 	const missing = new Set<string>()
 	for (const f of files) {
 		const src = readFileSync(join(root, f), 'utf8')
-		for (const [, args] of src.matchAll(/\btn?\(([^)]*)\)/g))
-			for (const [, key] of args!.matchAll(/'((?:[^'\\]|\\.)+)'/g)) if (!(key! in en)) missing.add(`${f}: ${key}`)
+		// t('chiave', ...) e tn(n, 'uno', 'molti')
+		const keys = [
+			...[...src.matchAll(/(?<![\w.$])t\(\s*(['"])((?:(?!\1)[^\\]|\\.)+)\1/g)].map((m) => m[2]!),
+			...[...src.matchAll(/(?<![\w.$])tn\([^,]+,\s*'([^']+)',\s*'([^']+)'/g)].flatMap((m) => [m[1]!, m[2]!])
+		]
+		for (const key of keys) if (!(key.replace(/\\'/g, "'") in en)) missing.add(`${f}: ${key}`)
 	}
 	assert.deepEqual([...missing], [])
 })

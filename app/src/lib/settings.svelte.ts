@@ -1,0 +1,41 @@
+/* Le impostazioni dell'app, in questo telefono (localStorage). */
+export type Quality = 'auto' | 'normal' | 'high' | 'lossless'
+
+const KEY = 'yg-music:impostazioni'
+const saved = (() => {
+	try {
+		return JSON.parse(localStorage.getItem(KEY) ?? '{}')
+	} catch {
+		return {}
+	}
+})()
+
+export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality }>({
+	wifi: saved.wifi ?? 'high',
+	cell: saved.cell ?? 'normal',
+	download: saved.download ?? 'high'
+})
+
+export function saveSettings() {
+	try {
+		localStorage.setItem(KEY, JSON.stringify(settings))
+	} catch {}
+}
+
+/** Come Ruscello legge la qualita' (src/quality.ts): format=raw e' il file
+ *  originale (FLAC), maxBitRate un tetto; niente = la predefinita del server. */
+export function qualityParams(q: Quality): { format?: string; maxBitRate?: number } {
+	if (q === 'lossless') return { format: 'raw' }
+	if (q === 'high') return { format: 'mp3', maxBitRate: 320 }
+	if (q === 'normal') return { maxBitRate: 128 }
+	return {}
+}
+
+/** Wi-Fi o dati mobili. Android lo dice (navigator.connection); iPhone no,
+ *  e allora vale la qualita' dei dati mobili, che non consuma a sorpresa. */
+export function onWifi(): boolean | undefined {
+	const type = (navigator as Navigator & { connection?: { type?: string } }).connection?.type
+	return type === undefined ? undefined : type === 'wifi' || type === 'ethernet'
+}
+
+export const streamQuality = (): Quality => (onWifi() ? settings.wifi : settings.cell)

@@ -1,26 +1,48 @@
 import { api, coverUrl, streamUrl, type Song } from './subsonic.ts'
+import * as Q from './queue.ts'
+import { t } from './i18n.ts'
+import { qualityParams, streamQuality } from './settings.svelte.ts'
 
 /* Il motore audio. Un solo <audio> per tutta la vita dell'app: su iPhone e'
  * cio' che permette di passare al brano dopo con lo schermo spento (cambiando
  * src dentro "ended"). Due elementi alternati darebbero il passaggio senza
  * pausa, ma iOS non lascia partire il secondo quando l'app e' in sottofondo.
- * Niente Web Audio per lo stesso motivo: iOS lo sospende in sottofondo. */
+ * Niente Web Audio per lo stesso motivo: iOS lo sospende in sottofondo.
+ * La coda e le sue regole sono in queue.ts. */
+
+/** Da dove e' partita la riproduzione: la riga "In riproduzione da" e il
+ *  bottone verde di quella pagina, che diventa pausa invece di ricominciare. */
+export type Context = { kind: 'album' | 'playlist' | 'artist' | 'liked' | 'search' | 'genre' | 'queue'; title: string; id?: string }
+export type Sleep = { minutes: number; at: number } | { endOfTrack: true }
+
+const SAVED = 'yg-music:sessione'
+
+/** Il file di un brano, nella qualita' della rete in uso. Se il brano e'
+ *  scaricato lo stesso indirizzo lo serve il service worker dal telefono
+ *  (public/sw.js), anche senza rete. */
+const sourceFor = (song: Song): string => streamUrl(song.id, qualityParams(streamQuality()))
 
 class Player {
-	queue = $state<Song[]>([])
-	index = $state(0)
+	q = $state<Q.Queue>(Q.empty())
+	context = $state<Context>()
+	repeat = $state<Q.Repeat>('off')
 	playing = $state(false)
 	buffering = $state(false)
 	time = $state(0)
 	duration = $state(0)
-	current = $derived(this.queue[this.index] as Song | undefined)
-	/** Da dove e' partita la coda ("album:12"): il bottone verde di quella
-	 *  pagina diventa pausa, come in Spotify, invece di ricominciare. */
-	context = $state<string>()
+	sleep = $state<Sleep>()
 	/** AirPlay: il selettore c'e' solo in Safari. */
 	airplay = $state(false)
+	/** Il player a tutto schermo e, sopra, la coda. */
+	open = $state(false)
+	queueOpen = $state(false)
+
+	current = $derived(Q.current(this.q)?.song)
+	upcoming = $derived(Q.upcoming(this.q))
 
 	readonly audio = new Audio()
+	private sleepTimer?: ReturnType<typeof setTimeout>
+	private lastSave = 0
 
 	constructor() {
 		const a = this.audio
@@ -35,12 +57,26 @@ class Player {
 		a.addEventListener('pause', () => {
 			this.playing = false
 			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'
+			this.save(true)
 		})
-		a.addEventListener('waiting', () => (this.buffering = true))
-		a.addEventListener('timeupdate', () => (this.time = a.currentTime))
-		a.addEventListener('durationchange', () => (this.duration = Number.isFinite(a.duration) ? a.duration : (this.current?.duration ?? 0)))
-		a.addEventListener('ended', () => this.next(true))
-		a.addEventListener('error', () => (this.buffering = false))
+		a.addEventListener('waiting', () => {
+			this.buffering = true
+		})
+		a.addEventListener('timeupdate', () => {
+			this.time = a.currentTime
+			this.save()
+		})
+		a.addEventListener('durationchange', () => {
+			if (Number.isFinite(a.duration) && a.duration > 0) this.duration = a.duration
+			this.position()
+		})
+		a.addEventListener('ended', () => this.ended())
+		// un brano che non si legge non deve fermare la coda
+		a.addEventListener('error', () => {
+			const trying = this.buffering
+			this.buffering = false
+			if (trying) this.next()
+		})
 		a.addEventListener('webkitplaybacktargetavailabilitychanged', ((e: Event & { availability: string }) => {
 			this.airplay = e.availability === 'available'
 		}) as EventListener)
@@ -51,32 +87,59 @@ class Player {
 			ms.setActionHandler('pause', () => a.pause())
 			ms.setActionHandler('previoustrack', () => this.previous())
 			ms.setActionHandler('nexttrack', () => this.next())
-			ms.setActionHandler('seekto', (d) => d.seekTime !== undefined && (a.currentTime = d.seekTime))
+			ms.setActionHandler('seekto', (d) => d.seekTime !== undefined && this.seek(d.seekTime))
 		}
+		this.restore()
 	}
 
-	/** Parte da `start` in una lista (un album, una playlist). Va chiamata da
-	 *  un tocco: la prima riproduzione iOS la concede solo cosi'. */
-	playList(songs: Song[], start = 0, context?: string) {
+	/** Parte da `start` in una lista. Va chiamata da un tocco: la prima
+	 *  riproduzione iOS la concede solo cosi'. */
+	playList(songs: Song[], start = 0, context?: Context) {
+		if (!songs.length) return
 		this.context = context
-		this.queue = songs
-		this.index = start
+		this.q = Q.start(songs, start, this.q.shuffle)
 		this.load(true)
 	}
 
-	private load(autoplay: boolean) {
+	/** Il bottone shuffle delle intestazioni: tutto mescolato, dal primo. */
+	playShuffled(songs: Song[], context?: Context) {
+		if (!songs.length) return
+		this.context = context
+		this.q = Q.startShuffled(songs)
+		this.load(true)
+	}
+
+	/** Il bottone verde di una pagina: se la coda viene da li', play/pausa. */
+	playFrom(context: Context, songs: Song[]) {
+		if (this.isFrom(context)) this.toggle()
+		else this.playList(songs, 0, context)
+	}
+
+	isFrom(context: Context) {
+		return this.context?.kind === context.kind && this.context.id === context.id
+	}
+
+	private load(autoplay: boolean, at = 0) {
 		const song = this.current
 		if (!song) return
-		this.time = 0
+		const a = this.audio
+		this.time = at
 		this.duration = song.duration ?? 0
 		this.buffering = autoplay
-		this.audio.src = streamUrl(song.id)
+		a.src = sourceFor(song)
+		// il punto si puo' impostare solo quando il file dice quanto e' lungo
+		if (at) a.addEventListener('loadedmetadata', () => (a.currentTime = at), { once: true })
 		if (autoplay) this.play()
-		this.announce(song)
+		this.announce(song, autoplay)
+		this.save(true)
 	}
 
 	play() {
-		this.audio.play().catch(() => (this.buffering = false))
+		// dopo una riapertura il brano c'e' ma il file no ancora
+		if (!this.audio.src && this.current) return this.load(true, this.time)
+		this.audio.play().catch(() => {
+			this.buffering = false
+		})
 	}
 
 	toggle() {
@@ -84,32 +147,101 @@ class Player {
 		else this.audio.pause()
 	}
 
-	/** `ended` arriva alla fine di un brano: dopo l'ultimo ci si ferma. */
-	next(ended = false) {
-		if (this.index + 1 < this.queue.length) {
-			this.index++
-			this.load(true)
-		} else if (ended) {
-			this.playing = false
-			this.audio.currentTime = 0
+	private ended() {
+		if (this.sleep && 'endOfTrack' in this.sleep) {
+			this.setSleep(undefined)
+			this.seek(0)
+			return
 		}
+		if (this.repeat === 'one') {
+			this.seek(0)
+			this.play()
+			return
+		}
+		this.advance(1, this.repeat)
+	}
+
+	/** Il tasto avanti ignora "ripeti brano" e passa comunque al dopo. */
+	next() {
+		this.advance(1, this.repeat === 'one' ? 'all' : this.repeat)
 	}
 
 	/** Come Spotify: oltre i 3 secondi riparte il brano, prima torna a quello di prima. */
 	previous() {
-		if (this.audio.currentTime > 3 || this.index === 0) this.audio.currentTime = 0
-		else {
-			this.index--
-			this.load(true)
+		if (this.audio.currentTime > 3) this.seek(0)
+		else this.advance(-1, this.repeat)
+	}
+
+	private advance(delta: 1 | -1, repeat: Q.Repeat) {
+		const i = Q.step(this.q, delta, repeat)
+		if (i === undefined) {
+			// fine della coda: ci si ferma sull'ultimo brano, come Spotify
+			this.audio.pause()
+			this.seek(0)
+			return
 		}
+		this.q = { ...this.q, index: i }
+		this.load(true)
+	}
+
+	jump(key: number) {
+		const i = this.q.list.findIndex((e) => e.key === key)
+		if (i < 0) return
+		this.q = { ...this.q, index: i }
+		this.load(true)
 	}
 
 	seek(seconds: number) {
-		this.audio.currentTime = seconds
+		this.time = seconds
+		if (this.audio.src) this.audio.currentTime = seconds
+		this.position()
+	}
+
+	toggleShuffle() {
+		this.q = Q.setShuffle(this.q, !this.q.shuffle)
+		this.save(true)
+	}
+
+	cycleRepeat() {
+		this.repeat = this.repeat === 'off' ? 'all' : this.repeat === 'all' ? 'one' : 'off'
+		this.save(true)
+	}
+
+	enqueue(songs: Song[], where: 'next' | 'last') {
+		const wasEmpty = !this.current
+		this.q = Q.enqueue(this.q, songs, where)
+		if (wasEmpty) this.load(true)
+		this.save(true)
+	}
+
+	remove(key: number) {
+		this.q = Q.remove(this.q, key)
+		this.save(true)
+	}
+
+	move(from: number, to: number) {
+		this.q = Q.move(this.q, from, to)
+		this.save(true)
+	}
+
+	clearUpcoming() {
+		this.q = Q.clearUpcoming(this.q)
+		this.save(true)
+	}
+
+	setSleep(sleep: { minutes: number } | { endOfTrack: true } | undefined) {
+		clearTimeout(this.sleepTimer)
+		if (sleep && 'minutes' in sleep) {
+			this.sleep = { minutes: sleep.minutes, at: Date.now() + sleep.minutes * 60_000 }
+			this.sleepTimer = setTimeout(() => {
+				this.audio.pause()
+				this.sleep = undefined
+			}, sleep.minutes * 60_000)
+		} else this.sleep = sleep
 	}
 
 	/** Schermata di blocco e "sto ascoltando" su Ruscello. */
-	private announce(song: Song) {
+	private announce(song: Song, playing: boolean) {
 		if (navigator.mediaSession) {
 			const art = coverUrl(song.coverArt, 512)
 			navigator.mediaSession.metadata = new MediaMetadata({
@@ -119,12 +251,62 @@ class Player {
 				artwork: art ? [{ src: new URL(art, location.href).href, sizes: '512x512', type: 'image/jpeg' }] : []
 			})
 		}
-		api('scrobble', { id: song.id, submission: 'false' }).catch(() => {})
+		if (playing) api('scrobble', { id: song.id, submission: 'false' }).catch(() => {})
+	}
+
+	/** La barra del tempo sulla schermata di blocco. */
+	private position() {
+		const d = this.duration
+		if (!navigator.mediaSession?.setPositionState || !d) return
+		try {
+			navigator.mediaSession.setPositionState({ duration: d, position: Math.min(this.time, d), playbackRate: 1 })
+		} catch {}
 	}
 
 	showAirPlay() {
 		;(this.audio as HTMLAudioElement & { webkitShowPlaybackTargetPicker?: () => void }).webkitShowPlaybackTargetPicker?.()
 	}
+
+	/** Come Navify: chiudendo l'app si ricorda la coda e il punto; alla
+	 *  riapertura il mini player ricompare in pausa, dov'era. */
+	private save(force = false) {
+		if (!force && Date.now() - this.lastSave < 4000) return
+		this.lastSave = Date.now()
+		try {
+			if (!this.current) localStorage.removeItem(SAVED)
+			else localStorage.setItem(SAVED, JSON.stringify({ q: this.q, context: this.context, repeat: this.repeat, time: this.time }))
+		} catch {}
+	}
+
+	private restore() {
+		try {
+			const s = JSON.parse(localStorage.getItem(SAVED) ?? 'null')
+			if (!s?.q?.list?.length) return
+			// chiavi nuove, cosi' non si scontrano con quelle create da qui in poi;
+			// la stessa voce in list e source resta lo stesso oggetto
+			const seen = new Map<number, Q.Entry>()
+			const fresh = (e: Q.Entry) => seen.get(e.key) ?? seen.set(e.key, Q.entry(e.song, e.manual)).get(e.key)!
+			this.q = { ...s.q, list: s.q.list.map(fresh), source: s.q.source.map(fresh) }
+			this.context = s.context
+			this.repeat = s.repeat ?? 'off'
+			this.time = s.time ?? 0
+			this.duration = this.current?.duration ?? 0
+			if (this.current) this.announce(this.current, false)
+		} catch {}
+	}
 }
 
 export const player = new Player()
+
+/** "In riproduzione da…": il tipo della sorgente, sopra il suo nome. */
+export function contextLabel(c?: Context): string {
+	switch (c?.kind) {
+		case 'album': return t('In riproduzione dall\'album')
+		case 'playlist': return t('In riproduzione dalla playlist')
+		case 'artist': return t('In riproduzione dall\'artista')
+		case 'liked': return t('In riproduzione dalla tua libreria')
+		case 'search': return t('In riproduzione dalla ricerca')
+		case 'genre': return t('In riproduzione dal genere')
+		default: return t('In riproduzione')
+	}
+}

@@ -7,12 +7,17 @@ export type Song = {
 	title: string
 	artist?: string
 	artistId?: string
+	artists?: { id: string; name: string }[]
 	album?: string
 	albumId?: string
 	coverArt?: string
 	duration?: number
 	track?: number
+	discNumber?: number
+	year?: number
+	genre?: string
 	starred?: string
+	explicitStatus?: string
 }
 
 export type Album = {
@@ -22,23 +27,57 @@ export type Album = {
 	artistId?: string
 	coverArt?: string
 	songCount?: number
+	duration?: number
 	year?: number
+	genre?: string
+	starred?: string
 	song?: Song[]
 }
 
+export type Artist = {
+	id: string
+	name: string
+	coverArt?: string
+	artistImageUrl?: string
+	albumCount?: number
+	starred?: string
+	album?: Album[]
+}
+
+export type Playlist = {
+	id: string
+	name: string
+	comment?: string
+	owner?: string
+	public?: boolean
+	songCount?: number
+	duration?: number
+	coverArt?: string
+	changed?: string
+	entry?: Song[]
+}
+
+export type Genre = { value: string; songCount?: number; albumCount?: number }
+export type LyricLine = { start?: number; value: string }
+export type Lyrics = { synced?: boolean; line?: LyricLine[] }
+
 const COMMON = { f: 'json', v: '1.16.1', c: 'yG Music' }
+type Params = Record<string, string | number | boolean | undefined | (string | number)[]>
 
 /** La sessione e' finita (30 giorni, o "Esci" altrove): api() rimanda al
  *  login, che poi torna alla pagina in cui si era. */
 export class NoSession extends Error {}
 
-function query(params: Record<string, string | number | undefined>): string {
+function query(params: Params): string {
 	const q = new URLSearchParams(COMMON)
-	for (const [k, v] of Object.entries(params)) if (v !== undefined) q.set(k, String(v))
+	for (const [k, v] of Object.entries(params)) {
+		if (Array.isArray(v)) for (const x of v) q.append(k, String(x))
+		else if (v !== undefined) q.set(k, String(v))
+	}
 	return q.toString()
 }
 
-export async function api<T = Record<string, unknown>>(method: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+export async function api<T = Record<string, unknown>>(method: string, params: Params = {}): Promise<T> {
 	const res = await fetch(`/rest/${method}?${query(params)}`, { credentials: 'same-origin' })
 	const body = (await res.json())['subsonic-response']
 	if (body.status !== 'ok') {
@@ -53,8 +92,50 @@ export async function api<T = Record<string, unknown>>(method: string, params: R
 }
 
 export const coverUrl = (id: string | undefined, size = 300) => (id ? `/rest/getCoverArt?${query({ id, size })}` : '')
-export const streamUrl = (id: string, maxBitRate?: number) => `/rest/stream?${query({ id, maxBitRate })}`
+export const streamUrl = (id: string, quality: { format?: string; maxBitRate?: number } = {}) => `/rest/stream?${query({ id, ...quality })}`
 
 export function login() {
 	location.href = `/auth/login?torna=${encodeURIComponent(location.pathname)}`
+}
+
+/* ---------- le chiamate che usano le pagine ---------- */
+
+export const albumList = (type: string, size = 20, extra: Params = {}) =>
+	api<{ albumList2: { album?: Album[] } }>('getAlbumList2', { type, size, ...extra }).then((r) => r.albumList2.album ?? [])
+
+export const getAlbum = (id: string) => api<{ album: Album }>('getAlbum', { id }).then((r) => r.album)
+export const getArtist = (id: string) => api<{ artist: Artist }>('getArtist', { id }).then((r) => r.artist)
+export const getPlaylist = (id: string) => api<{ playlist: Playlist }>('getPlaylist', { id }).then((r) => r.playlist)
+export const getPlaylists = () => api<{ playlists: { playlist?: Playlist[] } }>('getPlaylists').then((r) => r.playlists.playlist ?? [])
+export const getGenres = () => api<{ genres: { genre?: Genre[] } }>('getGenres').then((r) => r.genres.genre ?? [])
+
+export const artistInfo = (id: string) =>
+	api<{ artistInfo2: { largeImageUrl?: string; biography?: string; similarArtist?: Artist[] } }>('getArtistInfo2', { id, count: 12 }).then((r) => r.artistInfo2)
+
+export const topSongs = (artist: string) =>
+	api<{ topSongs: { song?: Song[] } }>('getTopSongs', { artist, count: 10 }).then((r) => r.topSongs.song ?? [])
+
+export const similarSongs = (id: string, count = 50) =>
+	api<{ similarSongs2: { song?: Song[] } }>('getSimilarSongs2', { id, count }).then((r) => r.similarSongs2.song ?? [])
+
+export const songsByGenre = (genre: string, count = 50) =>
+	api<{ songsByGenre: { song?: Song[] } }>('getSongsByGenre', { genre, count }).then((r) => r.songsByGenre.song ?? [])
+
+export type Starred = { artist: Artist[]; album: Album[]; song: Song[] }
+export const getStarred = () =>
+	api<{ starred2: Partial<Starred> }>('getStarred2').then((r) => ({ artist: r.starred2.artist ?? [], album: r.starred2.album ?? [], song: r.starred2.song ?? [] }))
+
+export type SearchResult = { artist: Artist[]; album: Album[]; song: Song[] }
+export const search = (query: string, size = 20) =>
+	api<{ searchResult3: Partial<SearchResult> }>('search3', { query, artistCount: size, albumCount: size, songCount: size * 2 }).then((r) => ({
+		artist: r.searchResult3.artist ?? [],
+		album: r.searchResult3.album ?? [],
+		song: r.searchResult3.song ?? []
+	}))
+
+/** Testi sincronizzati (OpenSubsonic); se non ci sono, quelli semplici. */
+export async function lyrics(id: string): Promise<Lyrics | undefined> {
+	const r = await api<{ lyricsList?: { structuredLyrics?: Lyrics[] } }>('getLyricsBySongId', { id })
+	const all = r.lyricsList?.structuredLyrics ?? []
+	return all.find((l) => l.synced && l.line?.some((x) => x.start !== undefined)) ?? all[0]
 }

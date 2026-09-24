@@ -1,27 +1,182 @@
-/* Le pagine dell'app sono indirizzi veri (/app/album/12): il server risponde
- * con index.html a ognuno (src/app.ts), e un link condiviso o una ricarica
- * riaprono la stessa pagina. */
+/* La navigazione, come in Navify (MainTabView.swift) e in Spotify: tre schede,
+ * ognuna con la sua pila di pagine che si conserva cambiando scheda;
+ * ritoccare la scheda attiva torna in cima.
+ *
+ * Ogni pagina e' un indirizzo vero (/app/album/12): il server risponde con
+ * index.html a ognuno (src/app.ts), e un link o una ricarica riaprono la
+ * stessa pagina. La cronologia del browser segue la pila: il tasto indietro di
+ * Android e il gesto dal bordo (Stack.svelte) passano entrambi da popstate. */
 
-export type Route = { name: 'home' } | { name: 'album'; id: string }
+export type Tab = 'home' | 'search' | 'library'
+export type Route =
+	| { name: 'home' }
+	| { name: 'search' }
+	| { name: 'library' }
+	| { name: 'album'; id: string }
+	| { name: 'artist'; id: string }
+	| { name: 'playlist'; id: string }
+	| { name: 'genre'; id: string }
+	| { name: 'liked' }
+	| { name: 'albums'; id: string; title: string }
+	| { name: 'artist-albums'; id: string }
+	| { name: 'settings' }
+	| { name: 'stats' }
+	| { name: 'downloads' }
 
-function parse(path: string): Route {
-	const m = path.match(/^\/app\/album\/([^/]+)/)
-	if (m) return { name: 'album', id: decodeURIComponent(m[1]!) }
-	return { name: 'home' }
+export type Page = { key: number; route: Route; state: 'enter' | 'idle' | 'leave' }
+
+const ROOT: Record<Tab, Route> = { home: { name: 'home' }, search: { name: 'search' }, library: { name: 'library' } }
+/** Quanto dura l'entrata o l'uscita di una pagina (Stack.svelte usa lo stesso). */
+export const SLIDE_MS = 320
+
+export function pathOf(route: Route): string {
+	const e = encodeURIComponent
+	switch (route.name) {
+		case 'home': return '/app/'
+		case 'search': return '/app/cerca'
+		case 'library': return '/app/libreria'
+		case 'album': return `/app/album/${e(route.id)}`
+		case 'artist': return `/app/artista/${e(route.id)}`
+		case 'artist-albums': return `/app/artista/${e(route.id)}/discografia`
+		case 'playlist': return `/app/playlist/${e(route.id)}`
+		case 'genre': return `/app/genere/${e(route.id)}`
+		case 'albums': return `/app/album-di/${e(route.id)}?titolo=${e(route.title)}`
+		case 'liked': return '/app/brani-che-ti-piacciono'
+		case 'settings': return '/app/impostazioni'
+		case 'stats': return '/app/statistiche'
+		case 'downloads': return '/app/scaricati'
+	}
 }
 
-export const router = $state({ route: parse(location.pathname) })
+/** Da un indirizzo alla scheda e alla pila che lo mostrano. */
+export function parse(path: string, search = ''): { tab: Tab; routes: Route[] } {
+	const [a = '', b, c] = path.replace(/^\/app\/?/, '').split('/').map(decodeURIComponent)
+	const tab: Tab = ['cerca', 'genere'].includes(a) ? 'search' : ['libreria', 'brani-che-ti-piacciono', 'scaricati'].includes(a) ? 'library' : 'home'
+	const routes: Route[] = [ROOT[tab]]
+	if (a === 'album' && b) routes.push({ name: 'album', id: b })
+	else if (a === 'artista' && b) {
+		routes.push({ name: 'artist', id: b })
+		if (c === 'discografia') routes.push({ name: 'artist-albums', id: b })
+	} else if (a === 'playlist' && b) routes.push({ name: 'playlist', id: b })
+	else if (a === 'genere' && b) routes.push({ name: 'genre', id: b })
+	else if (a === 'album-di' && b) routes.push({ name: 'albums', id: b, title: new URLSearchParams(search).get('titolo') ?? '' })
+	else if (a === 'brani-che-ti-piacciono') routes.push({ name: 'liked' })
+	else if (a === 'impostazioni') routes.push({ name: 'settings' })
+	else if (a === 'statistiche') routes.push({ name: 'stats' })
+	else if (a === 'scaricati') routes.push({ name: 'downloads' })
+	return { tab, routes }
+}
 
-export function go(path: string) {
-	history.pushState({ app: true }, '', path)
-	router.route = parse(path)
+let key = 0
+const page = (route: Route, state: Page['state'] = 'idle'): Page => ({ key: ++key, route, state })
+const live = (tab: Tab) => nav.stacks[tab].filter((p) => p.state !== 'leave')
+
+const first = parse(location.pathname, location.search)
+export const nav = $state({
+	tab: first.tab,
+	stacks: {
+		home: [page(ROOT.home)],
+		search: [page(ROOT.search)],
+		library: [page(ROOT.library)],
+		[first.tab]: first.routes.map((r) => page(r))
+	} as Record<Tab, Page[]>,
+	/** Lo spostamento del dito durante il gesto indietro, in pixel. */
+	drag: 0
+})
+
+// Ogni voce della cronologia sa di quale scheda e a che profondita' e':
+// popstate taglia la pila fin li'.
+const mark = (tab: Tab, depth: number) => ({ app: true, tab, depth })
+history.replaceState(mark(first.tab, first.routes.length - 1), '')
+
+export const top = (tab: Tab = nav.tab) => live(tab).at(-1)!
+
+/* Menu, player grande, coda e menu laterale sono "sopra" la pagina: ognuno
+ * aggiunge una voce alla cronologia, cosi' il tasto indietro di Android li
+ * chiude prima di cambiare pagina. La voce porta il numero di strati aperti. */
+const overlays: (() => void)[] = []
+let pending: Route | undefined
+
+export function pushOverlay(close: () => void) {
+	overlays.push(close)
+	const s = history.state ?? {}
+	history.pushState({ ...s, ov: overlays.length }, '')
+}
+
+/** Chiude lo strato piu' in alto (tocco fuori, trascinamento, X). */
+export function popOverlay() {
+	if (overlays.length) history.back()
+}
+
+export function go(route: Route) {
+	// da un menu o dal player: prima si chiude tutto, poi si apre la pagina
+	if (overlays.length) {
+		pending = route
+		history.go(-overlays.length)
+		return
+	}
+	const p = page(route, 'enter')
+	nav.stacks[nav.tab].push(p)
+	history.pushState(mark(nav.tab, live(nav.tab).length - 1), '', pathOf(route))
+	// due fotogrammi: il primo mette la pagina fuori schermo, il secondo la fa scorrere dentro
+	requestAnimationFrame(() => requestAnimationFrame(() => (nav.stacks[nav.tab].find((x) => x.key === p.key)!.state = 'idle')))
 }
 
 export function back() {
-	if (history.state?.app) history.back()
-	else go('/app/')
+	if (live(nav.tab).length > 1) history.back()
 }
 
-addEventListener('popstate', () => {
-	router.route = parse(location.pathname)
+/** Porta la pila a `depth + 1` pagine: l'ultima tolta esce scorrendo, le
+ *  altre (un salto di piu' livelli) spariscono subito. */
+function trim(tab: Tab, depth: number) {
+	const pages = live(tab)
+	if (pages.length < depth + 1) {
+		// la pila e' piu' corta della voce (si era tornati in cima con la
+		// scheda): la si ricostruisce dall'indirizzo
+		nav.stacks[tab] = parse(location.pathname, location.search).routes.map((r) => page(r))
+		return
+	}
+	if (pages.length === depth + 1) return
+	const gone = pages.slice(depth + 1)
+	const last = gone.pop()!
+	nav.stacks[tab] = nav.stacks[tab].filter((p) => !gone.includes(p))
+	last.state = 'leave'
+	nav.drag = 0
+	setTimeout(() => {
+		nav.stacks[tab] = nav.stacks[tab].filter((p) => p.key !== last.key)
+	}, SLIDE_MS)
+}
+
+addEventListener('popstate', (e) => {
+	const s = e.state as { app?: boolean; tab?: Tab; depth?: number; ov?: number } | null
+	const ov = s?.ov ?? 0
+	if (overlays.length > ov) {
+		while (overlays.length > ov) overlays.pop()!()
+		if (!ov && pending) {
+			const r = pending
+			pending = undefined
+			go(r)
+		}
+		return
+	}
+	if (!s?.app || !s.tab) {
+		const r = parse(location.pathname, location.search)
+		nav.tab = r.tab
+		nav.stacks[r.tab] = r.routes.map((x) => page(x))
+		return
+	}
+	nav.tab = s.tab
+	trim(s.tab, s.depth ?? 0)
 })
+
+/** Tocco su una scheda: se e' gia' quella attiva si torna in cima. */
+export function selectTab(tab: Tab) {
+	if (tab === nav.tab) {
+		if (live(tab).length === 1) return
+		trim(tab, 0)
+		history.replaceState(mark(tab, 0), '', pathOf(ROOT[tab]))
+		return
+	}
+	nav.tab = tab
+	history.pushState(mark(tab, live(tab).length - 1), '', pathOf(top(tab).route))
+}
