@@ -1,10 +1,33 @@
 <script lang="ts" module>
+	import type { Album, Artist, Song } from '../lib/subsonic.ts'
+	import { player as audio } from '../lib/player.svelte.ts'
+	import { go as goTo } from '../lib/router.svelte.ts'
+
 	/** Quello che si cerca: sul computer lo scrive il campo in alto (DesktopTop). */
 	export const query = $state({ q: '' })
+
+	/* Le ricerche recenti: qui sotto il campo del telefono, nella tendina del
+	 * campo in alto sul computer. */
+	export type Recent = { kind: 'song'; value: Song } | { kind: 'album'; value: Album } | { kind: 'artist'; value: Artist }
+	const RECENTS = 'yg-music:ricerche'
+	export const searchRecents = $state<{ items: Recent[] }>({ items: JSON.parse(localStorage.getItem(RECENTS) ?? '[]') })
+	export function remember(item: Recent) {
+		searchRecents.items = [item, ...searchRecents.items.filter((r) => r.value.id !== item.value.id)].slice(0, 20)
+		localStorage.setItem(RECENTS, JSON.stringify(searchRecents.items))
+	}
+	export function forget(id?: string) {
+		searchRecents.items = id ? searchRecents.items.filter((r) => r.value.id !== id) : []
+		localStorage.setItem(RECENTS, JSON.stringify(searchRecents.items))
+	}
+	export function openRecent(item: Recent) {
+		remember(item)
+		if (item.kind === 'song') audio.playList([item.value], 0, { kind: 'search', title: item.value.title })
+		else goTo({ name: item.kind, id: item.value.id })
+	}
 </script>
 
 <script lang="ts">
-	import { getGenres, search, type Album, type Artist, type Genre, type SearchResult, type Song } from '../lib/subsonic.ts'
+	import { getGenres, search, type Genre, type SearchResult } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
@@ -22,9 +45,7 @@
 	 * scrive e poi i risultati mentre si digita, filtrabili per tipo. */
 	let { scrollY, active }: { scrollY: number; active: boolean } = $props()
 
-	type Recent = { kind: 'song'; value: Song } | { kind: 'album'; value: Album } | { kind: 'artist'; value: Artist }
-	const RECENTS = 'yg-music:ricerche'
-	let recents = $state<Recent[]>(JSON.parse(localStorage.getItem(RECENTS) ?? '[]'))
+	const recents = $derived(searchRecents.items)
 	let searching = $state(false)
 	let scope = $state<'all' | 'song' | 'artist' | 'album'>('all')
 	let result = $state<SearchResult>()
@@ -53,19 +74,7 @@
 		}, 250)
 	})
 
-	function remember(item: Recent) {
-		recents = [item, ...recents.filter((r) => r.value.id !== item.value.id)].slice(0, 20)
-		localStorage.setItem(RECENTS, JSON.stringify(recents))
-	}
-	function forget(id?: string) {
-		recents = id ? recents.filter((r) => r.value.id !== id) : []
-		localStorage.setItem(RECENTS, JSON.stringify(recents))
-	}
-	function open(item: Recent) {
-		remember(item)
-		if (item.kind === 'song') player.playList([item.value], 0, { kind: 'search', title: item.value.title })
-		else go({ name: item.kind, id: item.value.id })
-	}
+	const open = openRecent
 
 	function start() {
 		searching = true
@@ -142,7 +151,7 @@
 			<button class="cancel" onclick={cancel}>{t('Annulla')}</button>
 		</div>{/if}
 		{#if !query.q.trim()}
-			{#if recents.length}
+			{#if recents.length && !layout.desktop}
 				<div class="recent-head">
 					<h2>{t('Ricerche recenti')}</h2>
 					<button onclick={() => forget()}>{t('Cancella')}</button>
