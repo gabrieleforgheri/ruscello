@@ -1,28 +1,19 @@
 import express, { type Router } from 'express'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { getSetting, type User } from './db.ts'
-import { pageSession, sessionUser, webSsoConfig } from './sso.ts'
+import { pageSession, sessionUser } from './sso.ts'
 import { isImage, MAX_COVER, saveCover } from './covers.ts'
 import { writable } from './playlists.ts'
 import * as stats from './stats.ts'
 
-/* yG Music: la web app per il telefono (cartella app/, Svelte), su /app/.
- * Rifà Navify (github.com/fredric27/navify) nel browser, per chi ha un iPhone
- * e non puo' installare app fuori dall'App Store. Il progetto e le decisioni
- * sono in app/PROGETTO.md.
+/* yG Music: il player di music.yrb4g.com, nel browser e installato sul
+ * telefono (cartella app/, Svelte). Rifa' Navify (github.com/fredric27/navify)
+ * nel browser, perche' su iPhone non si installano app fuori dall'App Store.
+ * Dal 24/09/2026 sostituisce Feishin anche sul computer: / porta qui (web.ts).
+ * Il progetto e le decisioni sono in app/PROGETTO.md.
  *
- * Stessa origine del player: il cookie della sessione (sso.ts) vale anche per
- * le chiamate /rest dell'app, e il login e' lo stesso.
- *
- * IN PROVA. La apre solo chi e' amministratore su Ruscello o e' scritto in
- * `appUtenti`; gli altri tornano a Feishin. Quando l'app sostituisce Feishin
- * sul telefono, `appUtenti` diventa "*". */
-
-export function appAllowed(user: Pick<User, 'username' | 'is_admin'>, list = getSetting('appUtenti')): boolean {
-	const names = list.split(/[\s,]+/).filter(Boolean)
-	return user.is_admin === 1 || names.includes('*') || names.includes(user.username)
-}
+ * Stessa origine dell'API: il cookie della sessione (sso.ts) vale anche per
+ * le chiamate /rest dell'app, e il login e' quello di yrb4g.com. */
 
 export function appRouter(dir: string): Router | undefined {
 	if (!existsSync(join(dir, 'index.html'))) return undefined
@@ -38,14 +29,9 @@ export function appRouter(dir: string): Router | undefined {
 
 	// Ogni altro percorso e' una pagina dell'app (il router e' nel client).
 	router.get('/{*pagina}', (req, res) => {
-		const session = webSsoConfig() ? pageSession(req) : undefined
-		if (!session) {
-			// senza il login di yrb4g.com l'app non ha modo di entrare
-			res.redirect(webSsoConfig() ? `/auth/login?torna=${encodeURIComponent(req.originalUrl)}` : '/')
-			return
-		}
-		if (!appAllowed(session.user)) {
-			res.redirect('/')
+		// senza sessione si passa dal login di yrb4g.com e si torna qui
+		if (!pageSession(req)) {
+			res.redirect(`/auth/login?torna=${encodeURIComponent(req.originalUrl)}`)
 			return
 		}
 		res.type('html').set('Cache-Control', 'no-cache').send(indexHtml)

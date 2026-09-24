@@ -37,10 +37,6 @@ export const PARAMS: Param[] = [
 	/* ---------- generale ---------- */
 	{ key: 'serverName', section: 'generale', group: 'Server', label: 'Nome del server', default: 'Ruscello', kind: 'text' },
 	{
-		key: 'loginNotice', section: 'generale', group: 'Server', label: 'Avviso sulla pagina di login', kind: 'text', default: '',
-		help: 'Compare sopra il modulo di login del player nel browser; gli indirizzi https:// diventano link. Vuoto = nessun avviso.'
-	},
-	{
 		key: 'accountStrategy', section: 'generale', group: 'Server', label: 'Uso degli account Deezer', default: 'round-robin', kind: 'select',
 		options: [['round-robin', 'Round robin'], ['first-available', 'Sempre il primo disponibile']]
 	},
@@ -56,10 +52,6 @@ export const PARAMS: Param[] = [
 		key: 'adminSessionHours', section: 'generale', group: 'Amministrazione', label: 'Durata della sessione admin (ore)',
 		default: 12, min: 0.25, step: 0.25, help: 'Vale per i login fatti da qui in poi.'
 	}),
-	{
-		key: 'appUtenti', section: 'generale', group: 'Server', label: 'Chi apre yG Music (/app/)', kind: 'text', default: '',
-		help: 'La web app per il telefono, in prova. Nomi utente separati da spazi; * = tutti. Gli amministratori la aprono sempre.'
-	},
 	n({
 		key: 'webSessionDays', section: 'generale', group: 'Server', label: 'Durata della sessione del player nel browser (giorni)',
 		default: 30, min: 1, step: 1, help: 'Dopo il login con yrb4g.com. Vale per i login fatti da qui in poi.'

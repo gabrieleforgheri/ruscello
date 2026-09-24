@@ -5,12 +5,12 @@ Web app per il telefono su `music.yrb4g.com/app/`: rifà Navify
 nel browser, perché su iPhone non si installano app fuori dall'App Store.
 
 ## Decisioni dell'owner (24/09/2026)
-- Su `/app/`, per tutti da quando `appUtenti` = `*` (pannello → Generale; prima solo admin).
-  Il computer resta su Feishin.
+- Su `/app/`, per tutti; dal 24/09 sostituisce Feishin anche sul computer (tolto
+  dall'immagine; `/` porta a `/app/`, `src/web.ts`).
 - Aspetto di Navify: `#121212`, verde `#1DB954`, Plus Jakarta Sans. Nome "yG Music",
   icona yG; "Powered by Navify" con link al repo nel menu.
 - Italiano e inglese (lingua del telefono). iPhone e Android curati (l'owner prova
-  su Android vero). Tablet con impaginazione vera; il computer resta su Feishin.
+  su Android vero). Tablet e computer con la colonna a sinistra.
 - Prima versione: Home, Cerca, Libreria, album/artista/playlist, player e coda,
   testi sincronizzati, offline come Navify, modifica playlist con copertina.
   Qualità audio per Wi-Fi/dati/download. Menu: statistiche, link all'area
@@ -27,7 +27,9 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
 - [x] 4 offline (service worker `app/sw.js`, Range → 206) e qualità
 - [x] 5 menu, statistiche, foglio "Aggiungi alla Home"
 - [x] prova dell'owner su iPhone (barra di stato, mini player, cima delle pagine)
-- [x] promozione (24/09): `appUtenti` = `*`; su `/` telefoni e tablet (puntatore "coarse") vanno a `/app/` (`TO_APP` in `src/web.ts`, `?classico` resta su Feishin); in yG la sezione "Installala sul telefono" in `/account/musica` e il bottone nella tile
+- [x] promozione (24/09): per tutti; in yG la sezione "Installala sul telefono" in `/account/musica` e il bottone nella tile
+- [x] Feishin tolto (24/09): `/` → `/app/` per tutti, niente più `appUtenti`, `loginNotice`, `playerLogin`
+- Icona: `brand/` (180, 192, 512, 512 maskable, favicon, logo), dalla nota "g" blu dell'owner su `#121212`
 
 ## Dove sta cosa
 - `src/app.ts` (Ruscello): serve `dist/` su `/app/`, login, porta di prova.

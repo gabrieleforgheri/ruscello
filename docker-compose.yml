@@ -30,8 +30,8 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_GROUP: ${OIDC_GROUP:-svc-ruscello-admin}
-      # Il player nel browser col login di yrb4g.com (src/sso.ts). Senza,
-      # music.yrb4g.com mostra il modulo di Feishin (password per le app).
+      # yG Music, il player nel browser, si apre col login di yrb4g.com
+      # (src/sso.ts). Senza, il player non si apre; le app Subsonic si'.
       WEB_OIDC_ISSUER: ${WEB_OIDC_ISSUER:-}
       WEB_OIDC_CLIENT_ID: ${WEB_OIDC_CLIENT_ID:-}
       WEB_OIDC_CLIENT_SECRET: ${WEB_OIDC_CLIENT_SECRET:-}

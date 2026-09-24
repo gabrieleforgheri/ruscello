@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import express from 'express'
 import { initSecrets } from './secrets.ts'
-import { getUser, initDb, setSetting } from './db.ts'
-import { backTo, playerLogin, webAuthRouter } from './sso.ts'
-import { appAllowed, appRouter } from './app.ts'
+import { getUser, initDb } from './db.ts'
+import { backTo, webAuthRouter } from './sso.ts'
+import { appRouter } from './app.ts'
 import { initCovers } from './covers.ts'
 import { create } from './playlists.ts'
 import { subsonicRouter } from './subsonic/index.ts'
@@ -38,13 +38,10 @@ process.env.WEB_OIDC_ISSUER = issuer
 process.env.WEB_OIDC_CLIENT_ID = 'web'
 process.env.WEB_OIDC_CLIENT_SECRET = 'segreto'
 
-// un Feishin finto: quanto basta a webRouter
-const web = join(dir, 'web')
-mkdirSync(join(web, 'assets'), { recursive: true })
-writeFileSync(join(web, 'index.html'), '<html><head><title>Feishin</title></head><body></body></html>')
-writeFileSync(join(web, 'settings.js.template'), 'window.SERVER_URL="${SERVER_URL}"')
-writeFileSync(join(web, 'assets', 'manifest.webmanifest'), '{}')
-// e una yG Music finta (app.ts)
+// le icone (web.ts) e una yG Music finta (app.ts)
+const brand = join(dir, 'brand')
+mkdirSync(brand)
+writeFileSync(join(brand, 'favicon.ico'), 'ico')
 const appDir = join(dir, 'app')
 mkdirSync(join(appDir, 'assets'), { recursive: true })
 writeFileSync(join(appDir, 'index.html'), '<html><title>yG Music</title></html>')
@@ -55,7 +52,7 @@ const app = express()
 app.use('/rest', subsonicRouter())
 app.use('/auth', webAuthRouter())
 app.use('/app', appRouter(appDir)!)
-app.use(webRouter(web)!)
+app.use(webRouter(brand))
 const server = app.listen(0)
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 after(() => {
@@ -75,10 +72,12 @@ async function login(who: Record<string, unknown>, from = '/auth/login') {
 	return get(`/auth/callback?code=buono&state=${state}`, { cookie: cookieOf(start) })
 }
 
-test('senza sessione il player porta dritto al login di yrb4g.com', async () => {
+test('la radice porta a yG Music, e senza sessione al login di yrb4g.com', async () => {
 	const res = await get('/')
 	assert.equal(res.status, 302)
-	assert.equal(res.headers.get('location'), '/auth/login')
+	assert.equal(res.headers.get('location'), '/app/')
+	assert.equal((await get('/app/')).headers.get('location'), '/auth/login?torna=%2Fapp%2F')
+	assert.equal((await get('/favicon.ico')).status, 200)
 	const start = await get('/auth/login')
 	assert.ok(start.headers.get('location')!.startsWith(`${issuer}authorize?`))
 	assert.ok(start.headers.get('location')!.includes(encodeURIComponent(`${base}/auth/callback`)))
@@ -92,21 +91,21 @@ test('chi non e\' in svc-musica trova una pagina nostra, non una sessione', asyn
 	assert.equal(getUser('fuori'), undefined, 'nessun utente musica creato')
 })
 
-test('col gruppo: sessione, utente collegato per email, e il player si apre gia\' collegato', async () => {
+test('col gruppo: sessione, utente collegato per email, e yG Music si apre', async () => {
 	const res = await login({ email: 'Tizio@E.invalid', preferred_username: 'tizio', groups: ['svc-musica'] })
 	assert.equal(res.status, 302)
-	assert.equal(res.headers.get('location'), '/')
+	assert.equal(res.headers.get('location'), '/app/')
 	const cookie = cookieOf(res)
 	assert.match(cookie, /^ruscello_web=/)
 	assert.match(res.headers.getSetCookie().join(), /HttpOnly; SameSite=Lax; Max-Age=2592000/)
 	assert.equal(getUser('tizio')?.email, 'tizio@e.invalid')
 
-	const page = await (await get('/', { cookie })).text()
-	assert.ok(page.includes('store_authentication') && page.includes('"u":"tizio"'))
-	assert.ok(!page.includes(cookie.split('=')[1]!), 'il token non finisce nella pagina')
+	const page = await get('/app/', { cookie })
+	assert.equal(page.status, 200)
+	assert.ok(!(await page.text()).includes(cookie.split('=')[1]!), 'il token non finisce nella pagina')
 
 	// Subsonic col cookie: solo dallo stesso sito
-	const ping = (headers: Record<string, string>) => get('/rest/ping?u=tizio&t=sso&s=sso&f=json&c=Feishin&v=1.16.1', headers).then((r) => r.json() as Promise<{ 'subsonic-response': { status: string } }>)
+	const ping = (headers: Record<string, string>) => get('/rest/ping?u=tizio&t=sso&s=sso&f=json&c=yG%20Music&v=1.16.1', headers).then((r) => r.json() as Promise<{ 'subsonic-response': { status: string } }>)
 	assert.equal((await ping({ cookie, 'sec-fetch-site': 'same-origin' }))['subsonic-response'].status, 'ok')
 	assert.equal((await ping({ cookie, 'sec-fetch-site': 'cross-site' }))['subsonic-response'].status, 'failed', 'un link da un altro sito non usa la sessione')
 	assert.equal((await ping({ cookie }))['subsonic-response'].status, 'failed', 'senza Sec-Fetch-Site niente sessione')
@@ -116,7 +115,7 @@ test('col gruppo: sessione, utente collegato per email, e il player si apre gia\
 	assert.match(await out.text(), /Sei uscito dalla musica/)
 	assert.match(out.headers.getSetCookie().join(), /ruscello_web=;.*Max-Age=0/)
 	assert.equal((await ping({ cookie, 'sec-fetch-site': 'same-origin' }))['subsonic-response'].status, 'failed')
-	assert.equal((await get('/', { cookie })).headers.get('location'), '/auth/login')
+	assert.equal((await get('/app/', { cookie })).headers.get('location'), '/auth/login?torna=%2Fapp%2F')
 })
 
 test('un ritorno senza il cookie del login riparte da capo invece di dare errore', async () => {
@@ -124,20 +123,14 @@ test('un ritorno senza il cookie del login riparte da capo invece di dare errore
 	assert.equal(res.headers.get('location'), '/auth/login')
 })
 
-test('lo script del player non si puo\' chiudere con un nome utente', () => {
-	const s = playerLogin({ username: '</script><b>', is_admin: 0 }, 'token', 'Musica')
-	assert.equal(s.match(/<\/script>/g)?.length, 1)
-	assert.ok(!s.includes('token"'), 'nella pagina c\'e\' solo un\'impronta del token')
-})
-
 test('dopo il login si torna solo a una pagina della web app', () => {
 	assert.equal(backTo('/app/album/12'), '/app/album/12')
 	assert.equal(backTo('/app/'), '/app/')
 	for (const bad of ['//altro.sito/app/', '/app//altro.sito', '/app/\\altro.sito', 'https://altro.sito/app/', '/admin/', undefined, ['/app/']])
-		assert.equal(backTo(bad), '/', String(bad))
+		assert.equal(backTo(bad), '/app/', String(bad))
 })
 
-test('yG Music: login, ritorno alla pagina chiesta, e in prova solo per chi e\' ammesso', async () => {
+test('yG Music: login e ritorno alla pagina chiesta', async () => {
 	const manifest = await get('/app/manifest.webmanifest')
 	assert.equal(manifest.status, 200, 'il manifest si scarica senza cookie')
 	assert.equal(manifest.headers.get('content-type'), 'application/manifest+json; charset=utf-8')
@@ -149,21 +142,10 @@ test('yG Music: login, ritorno alla pagina chiesta, e in prova solo per chi e\' 
 	assert.equal(res.headers.get('location'), '/app/album/7')
 	const cookie = cookieOf(res)
 
-	setSetting('appUtenti', '')
-	assert.equal((await get('/app/album/7', { cookie })).headers.get('location'), '/', 'non ammesso: torna a Feishin')
-	setSetting('appUtenti', 'altro prova')
 	const page = await get('/app/album/7', { cookie })
 	assert.equal(page.status, 200)
 	assert.match(await page.text(), /yG Music/)
 	assert.equal(page.headers.get('cache-control'), 'no-cache')
-})
-
-test('chi apre yG Music: amministratori, i nomi scritti, o tutti con *', () => {
-	assert.ok(appAllowed({ username: 'a', is_admin: 1 }, ''))
-	assert.ok(!appAllowed({ username: 'a', is_admin: 0 }, ''))
-	assert.ok(appAllowed({ username: 'a', is_admin: 0 }, 'b, a'))
-	assert.ok(!appAllowed({ username: 'a', is_admin: 0 }, 'ab'))
-	assert.ok(appAllowed({ username: 'a', is_admin: 0 }, '*'))
 })
 
 test('API di yG Music: solo con la sessione e dallo stesso sito', async () => {
@@ -196,11 +178,3 @@ test('copertina di una playlist: solo il proprietario, solo immagini vere', asyn
 	assert.deepEqual(Buffer.from(await cover.arrayBuffer()), jpeg)
 })
 
-test('telefono e tablet su / vanno a yG Music, solo se la possono aprire', async () => {
-	const cookie = cookieOf(await login({ email: 'tel@e.invalid', preferred_username: 'tel', groups: ['svc-musica'] }))
-	setSetting('appUtenti', '')
-	assert.ok(!(await (await get('/', { cookie })).text()).includes("location.replace('/app/')"), 'non ammesso: niente rimando, o sarebbe un giro senza fine')
-	setSetting('appUtenti', '*')
-	assert.ok((await (await get('/', { cookie })).text()).includes("location.replace('/app/')"))
-	setSetting('appUtenti', '')
-})

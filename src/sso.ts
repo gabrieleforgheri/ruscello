@@ -4,20 +4,15 @@ import { authorizeUrl, cookies, exchangeCode, OidcError, oidcConfig, origin, sea
 import { createWebSession, deleteWebSession, param, webSessionUser, type User } from './db.ts'
 import { userForIdentity } from './portale.ts'
 
-/* Il player nel browser (music.yrb4g.com) si apre col login di yrb4g.com,
- * senza password per le app.
- *
- * COME, SENZA TOCCARE FEISHIN. Feishin parla solo Subsonic: a ogni chiamata
- * manda u= e t+s=, e non sa niente di OIDC. Quindi:
+/* yG Music (app.ts, /app/) si apre col login di yrb4g.com, senza password
+ * per le app:
  *   1. /auth/login e /auth/callback fanno il code flow con authentik
  *      (application `musica-web`, blueprint 200 nel repo yG) e aprono una
  *      sessione qui, in `web_sessions`, con un cookie HttpOnly;
- *   2. la pagina del player, prima che Feishin parta, gli scrive in
- *      localStorage un server gia' "collegato" (playerLogin), con una
- *      credenziale finta;
- *   3. le chiamate a /rest dallo stesso sito portano il cookie, e auth.ts
- *      riconosce la sessione (sessionUser) prima di guardare u e t+s.
- * Le app del telefono non hanno il cookie e restano sulle password per le app.
+ *   2. le chiamate a /rest dall'app portano il cookie, e auth.ts riconosce la
+ *      sessione (sessionUser) prima di guardare u e t+s.
+ * Le app Subsonic del telefono non hanno il cookie e restano sulle password
+ * per le app.
  *
  * CHI ENTRA: il gruppo svc-musica, ricontrollato qui sul claim `groups`.
  * L'application su authentik NON ha una policy sul gruppo, di proposito: chi
@@ -25,9 +20,9 @@ import { userForIdentity } from './portale.ts'
  * normale non deve mai vedere pagine di authentik tranne il login. Lo
  * fermiamo qui, con una pagina nostra.
  *
- * EMERGENZA: se authentik e' giu', il player nel browser non si apre (le app
- * si'). Si tolgono le WEB_OIDC_* dal .env e si riavvia: torna il modulo di
- * Feishin con nome utente e password per le app. */
+ * SE AUTHENTIK E' GIU' yG Music non si apre (le app Subsonic si'): non c'e'
+ * piu' un modulo con utente e password nel browser (era quello di Feishin,
+ * tolto il 24/09/2026). */
 
 const COOKIE = 'ruscello_web'
 const FLOW = 'ruscello_web_oidc'
@@ -54,27 +49,13 @@ export function pageSession(req: Request): { user: User; token: string } | undef
 	return user && token ? { user, token } : undefined
 }
 
-/** Lo script che precede Feishin nella pagina. Scrive in localStorage il
- *  server "collegato" come lo scrive il modulo di login di Feishin
- *  (store_authentication, zustand, versione 2); la credenziale e' finta,
- *  perche' vale il cookie. Lo fa solo per una sessione nuova: il marcatore e'
- *  un'impronta del token, non il token, che resta HttpOnly.
- *  Se poi compare il modulo di login, qualcuno ha premuto "Esci" in Feishin
- *  (o la sessione e' finita): si chiude anche la nostra, invece di mostrare
- *  un modulo che chiede la password per le app. */
-export function playerLogin(user: Pick<User, 'username' | 'is_admin'>, token: string, serverName: string): string {
-	const mark = createHash('sha256').update(token).digest('hex').slice(0, 16)
-	const data = JSON.stringify({ u: user.username, admin: user.is_admin === 1, name: serverName, mark }).replace(/</g, '\\u003c')
-	return `<script>(()=>{const d=${data},k='store_authentication';let s;try{s=JSON.parse(localStorage.getItem(k))}catch{}if(localStorage.getItem('ruscello-sso')!==d.mark){const id=s?.state?.currentServer?.id||'ruscello',srv={id,name:d.name,type:'subsonic',url:location.origin,username:d.u,userId:d.u,isAdmin:d.admin,credential:'u='+encodeURIComponent(d.u)+'&s=sso&t=sso'};localStorage.setItem(k,JSON.stringify({state:{...(s?.state||{}),serverList:{[id]:srv},currentServer:srv},version:2}));localStorage.setItem('ruscello-sso',d.mark)}new MutationObserver((_,o)=>{if(document.querySelector('input[type=password]')){o.disconnect();location.href='/auth/logout'}}).observe(document.documentElement,{childList:true,subtree:true})})()</script>`
-}
-
 const redirectUri = (req: Request) => `${origin(req)}/auth/callback`
 
 /** Dove tornare dopo il login: solo le pagine della web app (app.ts). Un
  *  indirizzo qualsiasi farebbe del login un rimando verso altri siti
  *  ("//altro.sito" e' un indirizzo assoluto per il browser). */
 export function backTo(path: unknown): string {
-	return typeof path === 'string' && /^\/app\/[^\\]*$/.test(path) && !path.startsWith('/app//') ? path : '/'
+	return typeof path === 'string' && /^\/app\/[^\\]*$/.test(path) && !path.startsWith('/app//') ? path : '/app/'
 }
 const secure = (req: Request) => origin(req).startsWith('https:')
 
@@ -99,7 +80,7 @@ export function webAuthRouter(): Router {
 	router.get('/login', async (req, res) => {
 		const cfg = webSsoConfig()
 		if (!cfg) {
-			res.redirect('/')
+			page(res, 503, 'Il login non è configurato', 'Mancano le credenziali del login di yrb4g.com (WEB_OIDC_*): le app sul telefono funzionano lo stesso.', [])
 			return
 		}
 		try {
@@ -118,7 +99,7 @@ export function webAuthRouter(): Router {
 		const flow = sealed<{ state: string; nonce: string; back?: string; exp: number }>(req, FLOW)
 		seal(res, FLOW, undefined, '/auth', secure(req))
 		const retry = (text: string, status = 400) => page(res, status, 'Accesso non riuscito', text, [['/auth/login', 'Riprova'], [HOME, 'Torna a yrb4g.com']])
-		if (!cfg) return res.redirect('/')
+		if (!cfg) return res.redirect('/auth/login')
 		// il ritorno da un login lasciato a meta' in un'altra scheda: si riparte
 		if (!flow || req.query.state !== flow.state) return res.redirect('/auth/login')
 		if (req.query.error) return retry(String(req.query.error_description ?? req.query.error), 403)
@@ -141,7 +122,7 @@ export function webAuthRouter(): Router {
 		const token = cookies(req)[COOKIE]
 		if (token) deleteWebSession(token)
 		res.append('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax${secure(req) ? '; Secure' : ''}; Max-Age=0`)
-		page(res, 200, 'Sei uscito dalla musica', 'Il tuo account yrb4g.com resta aperto.', [['/auth/login', 'Rientra'], [HOME, 'Torna a yrb4g.com']])
+		page(res, 200, 'Sei uscito dalla musica', 'Il tuo account yrb4g.com resta aperto.', [['/auth/login?torna=%2Fapp%2F', 'Rientra'], [HOME, 'Torna a yrb4g.com']])
 	})
 
 	return router

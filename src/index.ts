@@ -54,16 +54,10 @@ const api = base()
 api.use('/rest', subsonicRouter())
 // il login del player nel browser con yrb4g.com (sso.ts)
 api.use('/auth', webAuthRouter())
-// yG Music, la web app per il telefono (app.ts): prima di Feishin, che serve
-// la radice
+// yG Music, il player nel browser e sul telefono (app.ts); la radice ci porta
 const app = appRouter(process.env.APP_DIR ?? join(here, '..', 'app', 'dist'))
 if (app) api.use('/app', app)
-const web = webRouter(process.env.WEB_DIR ?? join(here, '..', 'web'), join(here, '..', 'brand'))
-if (web) api.use(web)
-else
-	api.get('/', (_req, res) => {
-		res.type('text/plain').send(`${getSetting('serverName')} — API Subsonic su /rest`)
-	})
+api.use(webRouter(join(here, '..', 'brand')))
 
 const admin = base('1mb')
 // il login con authentik sta fuori dal controllo di accesso: e' da li' che si entra
@@ -78,7 +72,7 @@ admin.get('/', (_req, res) => res.redirect('/admin/'))
 api.listen(port, () => {
 	console.log(`${getSetting('serverName')}`)
 	console.log(`  client Subsonic/Navidrome: porta ${port}`)
-	if (web) console.log(`  interfaccia web:           porta ${port}, /`)
+	if (app) console.log(`  yG Music:                  porta ${port}, /app/`)
 })
 admin.listen(adminPort, () => {
 	console.log(`  amministrazione:           porta ${adminPort}, /admin/`)
