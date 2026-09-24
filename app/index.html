@@ -10,12 +10,13 @@
 		<meta name="color-scheme" content="dark" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="mobile-web-app-capable" content="yes" />
-		<!-- Niente "black-translucent": su iOS 26 con la barra trasparente la
-		     sfumatura Liquid Glass copre l'intestazione, e iOS toglie comunque
-		     l'altezza della barra dal fondo dell'app, lasciando una fascia vuota
-		     sotto le schede (WebKit bug 301108). Con la barra opaca l'app parte
-		     sotto di essa e arriva al bordo; il colore lo da' theme-color, che
-		     l'app cambia con la pagina (lib/statusbar.svelte.ts). -->
+		<!-- black-translucent: l'app va sotto l'ora, e li' si vede il colore della
+		     pagina (la copertina nel player), come Spotify. Con la barra opaca iOS 26
+		     la teneva scura: nell'app installata non cambia colore ne' con
+		     theme-color ne' col fondo della pagina. Il prezzo: la sfumatura Liquid
+		     Glass in cima e la fascia in fondo (WebKit 301108, fixBottomBand).
+		     iOS legge questo meta solo quando si aggiunge l'app alla Home. -->
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 		<meta name="apple-mobile-web-app-title" content="yG Music" />
 		<meta name="format-detection" content="telephone=no" />
 		<link rel="manifest" href="/manifest.webmanifest" />

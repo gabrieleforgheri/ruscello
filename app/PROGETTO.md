@@ -81,15 +81,13 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
   indietro di Android li chiude prima di cambiare pagina.
 - Offline: le copertine si tengono solo per le cose scaricate (tre misure: 120/300/600,
   `Cover.svelte` arrotonda); le altre non si mettono in cache o crescerebbe senza fine.
-- iOS 26, app installata: con `black-translucent` la barra di stato si riempie della
-  sfumatura Liquid Glass sopra l'intestazione, e l'altezza della barra manca in fondo
-  (fascia vuota sotto le schede, WebKit bug 301108; nessun CSS ci arriva). Quindi barra
-  opaca, colorata da `theme-color` che segue la pagina (`lib/statusbar.svelte.ts`).
-  iOS legge lo stile della barra solo all'installazione: un'app aggiunta prima va
-  reinstallata; finché no, `fixBottomBand()` toglie il margine doppio in fondo.
-  Provato sull'iPhone dell'owner (iOS 26, 24/09): nell'app installata la barra di stato
-  NON cambia colore mentre l'app e' aperta, ne' con theme-color ne' col fondo della
-  pagina. Il colore della copertina sotto l'ora si avrebbe solo con black-translucent.
+- iOS 26, app installata: la barra di stato opaca NON cambia colore mentre l'app e' aperta,
+  ne' con `theme-color` ne' col fondo della pagina (provato sull'iPhone dell'owner, 24/09).
+  Quindi `black-translucent` (24/09, scelta dell'owner): la pagina va sotto l'ora, a costo
+  della sfumatura Liquid Glass in cima e della fascia in fondo (l'altezza della barra manca
+  all'app, WebKit bug 301108; nessun CSS ci arriva: `fixBottomBand()` toglie almeno il
+  margine doppio). iOS legge lo stile della barra solo all'installazione: cambiarlo vuol
+  dire togliere l'app dalla Home e riaggiungerla. `theme-color` resta per Android.
 - In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.
 - Sfondi colorati assoluti in cima alle pagine (`.bg`): `z-index: -1`, se no sul computer
   coprono le righe (non posizionate) e il titolo sparisce.

@@ -1,6 +1,8 @@
 /* Il colore della barra di stato (meta theme-color): il fondo delle schede,
  * la tinta della copertina su album, playlist e artista, quella del player
- * quando e' aperto. App.svelte sceglie quale vale e lo scrive nel meta. */
+ * quando e' aperto. App.svelte sceglie quale vale e lo scrive nel meta.
+ * Serve ad Android e a Safari: l'app installata su iOS ha la barra
+ * trasparente (index.html) e sotto l'ora mostra la pagina stessa. */
 export const BASE = '#121212'
 export const statusbar = $state({ page: BASE })
 
@@ -12,11 +14,9 @@ export function setThemeColor(color: string) {
 	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', value)
 }
 
-/* La fascia vuota in fondo (WebKit bug 301108). Un'app aggiunta alla Home
- * quando la barra era ancora "black-translucent" la tiene cosi' finche' non
- * la si reinstalla: iOS legge quel meta solo all'installazione. In quel caso
- * l'app e' disegnata da sotto la barra di stato (safe-area top > 0) ma e'
- * piu' bassa dello schermo, e la parte che manca in fondo copre gia' la
+/* La fascia vuota in fondo (WebKit bug 301108): con la barra
+ * "black-translucent" (index.html) l'app e' disegnata da sotto la barra di
+ * stato (safe-area top > 0) ma e' piu' bassa dello schermo, e la parte che manca in fondo copre gia' la
  * barretta di iPhone: aggiungere anche il margine di sicurezza raddoppiava
  * lo spazio vuoto sotto le schede. */
 export function fixBottomBand() {
