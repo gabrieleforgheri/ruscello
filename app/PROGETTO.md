@@ -64,4 +64,6 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
   sfumatura Liquid Glass sopra l'intestazione, e l'altezza della barra manca in fondo
   (fascia vuota sotto le schede, WebKit bug 301108; nessun CSS ci arriva). Quindi barra
   opaca, colorata da `theme-color` che segue la pagina (`lib/statusbar.svelte.ts`).
+  iOS legge lo stile della barra solo all'installazione: un'app aggiunta prima va
+  reinstallata; finché no, `fixBottomBand()` toglie il margine doppio in fondo.
 - In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.
