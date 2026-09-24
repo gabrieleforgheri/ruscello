@@ -60,4 +60,8 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
   indietro di Android li chiude prima di cambiare pagina.
 - Offline: le copertine si tengono solo per le cose scaricate (tre misure: 120/300/600,
   `Cover.svelte` arrotonda); le altre non si mettono in cache o crescerebbe senza fine.
+- iOS 26, app installata: con `black-translucent` la barra di stato si riempie della
+  sfumatura Liquid Glass sopra l'intestazione, e l'altezza della barra manca in fondo
+  (fascia vuota sotto le schede, WebKit bug 301108; nessun CSS ci arriva). Quindi barra
+  opaca, colorata da `theme-color` che segue la pagina (`lib/statusbar.svelte.ts`).
 - In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.

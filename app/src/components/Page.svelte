@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { setContext } from 'svelte'
 	import type { Route } from '../lib/router.svelte.ts'
+	import { statusbar, BASE } from '../lib/statusbar.svelte.ts'
 	import Home from '../pages/Home.svelte'
 	import Search from '../pages/Search.svelte'
 	import Library from '../pages/Library.svelte'
@@ -17,6 +19,13 @@
 	/* Una pagina della pila: il suo scorrimento e, dentro, la schermata. */
 	let { route, active }: { route: Route; active: boolean } = $props()
 	let scrollY = $state(0)
+
+	// la tinta della pagina (copertina, foto dell'artista) colora la barra di stato
+	let tint = $state<string>()
+	setContext('tinta-pagina', (c: string) => (tint = c))
+	$effect(() => {
+		if (active) statusbar.page = tint ?? BASE
+	})
 </script>
 
 <div class="scroll" onscroll={(e) => (scrollY = e.currentTarget.scrollTop)}>

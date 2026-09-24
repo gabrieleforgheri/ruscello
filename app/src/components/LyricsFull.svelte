@@ -35,7 +35,7 @@
 		</div>
 		<span class="icon"></span>
 	</div>
-	<div class="lines" bind:this={box} ontouchmove={() => (follow = false)} onwheel={() => (follow = false)}>
+	<div class="lines" role="presentation" bind:this={box} ontouchmove={() => (follow = false)} onwheel={() => (follow = false)}>
 		{#each lines as line, i}
 			<button class="line" class:sung={synced && i <= at} class:now={i === at} disabled={!synced} onclick={() => line.start !== undefined && (player.seek(line.start / 1000), (follow = true))}>
 				{line.value || '♪'}

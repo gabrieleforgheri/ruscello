@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getContext } from 'svelte'
 	import { library } from '../lib/library.svelte.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
@@ -15,6 +16,7 @@
 	/* Brani che ti piacciono (LikedSongsView.swift): i brani con la stella,
 	 * dal piu' recente. */
 	let { scrollY }: { scrollY: number } = $props()
+	getContext<((c: string) => void) | undefined>('tinta-pagina')?.('#5038a0')
 	let filter = $state('')
 	let sort = $state<SongSort>('custom')
 	const shown = $derived(arrange(library.songs, sort, filter))

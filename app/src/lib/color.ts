@@ -48,6 +48,11 @@ export function extract(px: Uint8ClampedArray | number[]): HSV | null {
 	}
 }
 
+/** #rrggbb: la forma che theme-color capisce ovunque. */
+export function hex(c: HSV): string {
+	return '#' + css(c).match(/\d+/g)!.map((n) => Number(n).toString(16).padStart(2, '0')).join('')
+}
+
 export function css({ h, s, v }: HSV): string {
 	const f = (n: number) => {
 		const k = (n + h * 6) % 6

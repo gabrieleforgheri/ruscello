@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getContext } from 'svelte'
 	import { artistInfo, getArtist, topSongs, type Album, type Artist, type Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
@@ -52,6 +53,8 @@
 	const singles = $derived(albums.filter((a) => (a.songCount ?? 0) <= 3))
 	const context = $derived({ kind: 'artist' as const, title: artist?.name ?? '', id })
 	const followed = $derived(library.has(id))
+	const setTint = getContext<((c: string) => void) | undefined>('tinta-pagina')
+	$effect(() => setTint?.(tint))
 	const HEADER = 340
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - HEADER * 0.62) / 60)))
 	// tirando giu' in cima la foto si allunga invece di staccarsi

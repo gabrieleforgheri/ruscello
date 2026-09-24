@@ -16,6 +16,7 @@
 	import SideMenu from './components/SideMenu.svelte'
 	import Toasts from './components/Toasts.svelte'
 	import InstallSheet from './components/InstallSheet.svelte'
+	import { statusbar, setThemeColor, BASE } from './lib/statusbar.svelte.ts'
 
 	/* L'impalcatura (MainTabView.swift): le tre pile di pagine, sopra la
 	 * sfumatura, il mini player e le schede; sul tablet le schede diventano
@@ -37,6 +38,9 @@
 		const id = player.current?.coverArt
 		tintOf(id).then((c) => c && (lyricsTint = css(c)))
 	})
+
+	// la barra di stato prende il colore di quello che c'e' sotto
+	$effect(() => setThemeColor(screens.lyrics ? lyricsTint : screens.queue ? BASE : screens.player ? lyricsTint : statusbar.page))
 
 	/* L'invito a installare: su Android l'evento del browser, su iPhone il
 	 * foglio coi passi, una volta sola e solo se non e' gia' installata. */

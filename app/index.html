@@ -10,7 +10,12 @@
 		<meta name="color-scheme" content="dark" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="mobile-web-app-capable" content="yes" />
-		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<!-- Niente "black-translucent": su iOS 26 con la barra trasparente la
+		     sfumatura Liquid Glass copre l'intestazione, e iOS toglie comunque
+		     l'altezza della barra dal fondo dell'app, lasciando una fascia vuota
+		     sotto le schede (WebKit bug 301108). Con la barra opaca l'app parte
+		     sotto di essa e arriva al bordo; il colore lo da' theme-color, che
+		     l'app cambia con la pagina (lib/statusbar.svelte.ts). -->
 		<meta name="apple-mobile-web-app-title" content="yG Music" />
 		<meta name="format-detection" content="telephone=no" />
 		<link rel="manifest" href="/manifest.webmanifest" />

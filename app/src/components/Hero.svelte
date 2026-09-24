@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { getContext } from 'svelte'
 	import Cover from './Cover.svelte'
 	/* La testata di album e playlist (AlbumView.swift): la tinta della
 	 * copertina sfuma dall'alto nel fondo; la copertina rimpicciolisce e
 	 * svanisce mentre si scorre. */
 	let { cover, src, tint, scrollY, placeholder = 'note' }: { cover?: string; src?: string; tint: string; scrollY: number; placeholder?: 'note' | 'playlist' } = $props()
+	const setTint = getContext<((c: string) => void) | undefined>('tinta-pagina')
+	$effect(() => setTint?.(tint))
 	const shrink = $derived(Math.min(1, Math.max(0, scrollY / 280)))
 </script>
 
