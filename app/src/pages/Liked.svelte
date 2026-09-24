@@ -19,7 +19,10 @@
 	getContext<((c: string) => void) | undefined>('tinta-pagina')?.('#5038a0')
 	let filter = $state('')
 	let sort = $state<SongSort>('custom')
-	const shown = $derived(arrange(library.songs, sort, filter))
+	// la ricerca sceglie da dove partire, non cosa suonare: in coda va tutta la lista, come Spotify
+	const all = $derived(arrange(library.songs, sort, ''))
+	const shown = $derived(filter ? arrange(library.songs, sort, filter) : all)
+	const play = (at: number) => player.playList(all.map((x) => x.song), all.findIndex((x) => x.index === at), context)
 	const context = { kind: 'liked' as const, title: t('Brani che ti piacciono'), id: 'liked' }
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - 100) / 60)))
 	const SORTS: [SongSort, string][] = [['custom', t('Aggiunti di recente')], ['title', t('Titolo')], ['artist', t('Artista')], ['album', t('Album')]]
@@ -37,11 +40,11 @@
 		</button>
 		<span class="grow"></span>
 		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
-		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, shown.map((x) => x.song))} />
+		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
 	</div>
 </div>
-{#each shown as { song }, i (song.id)}
-	<SongRow {song} index={i + 1} onplay={() => player.playList(shown.map((x) => x.song), i, context)} />
+{#each shown as { song, index }, i (song.id)}
+	<SongRow {song} index={i + 1} onplay={() => play(index)} />
 {:else}
 	{#if library.loaded}
 		<div class="empty">

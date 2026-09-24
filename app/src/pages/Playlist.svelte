@@ -45,7 +45,10 @@
 
 	const own = $derived(!id.startsWith('dp-'))
 	const songs = $derived(playlist?.entry ?? [])
-	const shown = $derived(arrange(songs, sort, filter))
+	// la ricerca sceglie da dove partire, non cosa suonare: in coda va tutta la playlist, come Spotify
+	const all = $derived(arrange(songs, sort, ''))
+	const shown = $derived(filter ? arrange(songs, sort, filter) : all)
+	const play = (at: number) => player.playList(all.map((x) => x.song), all.findIndex((x) => x.index === at), context)
 	const context = $derived({ kind: 'playlist' as const, title: playlist?.name ?? '', id })
 	const saved = $derived(library.has(id))
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - 160) / 60)))
@@ -104,7 +107,7 @@
 		</button>
 		<span class="grow"></span>
 		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
-		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, shown.map((x) => x.song))} />
+		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
 	</div>
 	{#if own && playlist}
 		<div class="chips">
@@ -115,7 +118,7 @@
 	<FindBar bind:value={filter} sortLabel={SORTS.find(([v]) => v === sort)?.[1]} onsort={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })} />
 	<div class="tracks">
 		{#each shown as { song, index }, i (song.id + index)}
-			<SongRow {song} index={i + 1} onplay={() => player.playList(shown.map((x) => x.song), i, context)} playlist={own ? { id, index, onremove: () => removeAt(index) } : undefined} />
+			<SongRow {song} index={i + 1} onplay={() => play(index)} playlist={own ? { id, index, onremove: () => removeAt(index) } : undefined} />
 		{:else}
 			{#if playlist}
 				<p class="empty">{filter ? t('Nessun risultato per "{0}"', filter) : t('Questa playlist è vuota')}</p>
