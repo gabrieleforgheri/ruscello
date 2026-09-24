@@ -195,3 +195,12 @@ test('copertina di una playlist: solo il proprietario, solo immagini vere', asyn
 	assert.equal(cover.headers.get('cache-control'), 'no-cache')
 	assert.deepEqual(Buffer.from(await cover.arrayBuffer()), jpeg)
 })
+
+test('telefono e tablet su / vanno a yG Music, solo se la possono aprire', async () => {
+	const cookie = cookieOf(await login({ email: 'tel@e.invalid', preferred_username: 'tel', groups: ['svc-musica'] }))
+	setSetting('appUtenti', '')
+	assert.ok(!(await (await get('/', { cookie })).text()).includes("location.replace('/app/')"), 'non ammesso: niente rimando, o sarebbe un giro senza fine')
+	setSetting('appUtenti', '*')
+	assert.ok((await (await get('/', { cookie })).text()).includes("location.replace('/app/')"))
+	setSetting('appUtenti', '')
+})

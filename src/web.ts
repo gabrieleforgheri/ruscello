@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getSetting } from './db.ts'
 import { pageSession, playerLogin, webSsoConfig } from './sso.ts'
+import { appAllowed } from './app.ts'
 
 /* Interfaccia web: Feishin, servito da Ruscello sulla stessa origine
  * dell'API. I client Subsonic chiamano solo /rest/..., quindi la radice e'
@@ -26,6 +27,13 @@ export function settingsJs(template: string, values: Record<string, string>): st
  *  non nelle impostazioni di Feishin, che valgono solo al primo avvio di un
  *  browser: chi l'aveva gia' aperto non vedrebbe il cambio. */
 const BRAND_HEAD = `<link rel="icon" href="/brand/favicon.ico" /><link rel="apple-touch-icon" href="/brand/icon-180.png" /><style>img[alt="OpenSubsonic"]{content:url(/brand/logo.png)}img[alt="OpenSubsonic"]~[data-size="sm"]{display:none}</style>`
+
+/** Telefoni e tablet vanno a yG Music (/app/, app.ts); il computer resta su
+ *  Feishin. Lo decide il browser (puntatore "coarse" = dito), non il server:
+ *  Safari su iPad si presenta come un Mac. `?classico` lascia Feishin anche
+ *  al telefono. Solo per chi l'app la puo' aprire, o /app/ lo rimanderebbe
+ *  qui e qui a /app/, all'infinito. */
+export const TO_APP = `<script>if(matchMedia('(pointer: coarse)').matches&&!/[?&]classico/.test(location.search))location.replace('/app/')</script>`
 
 /** Un solo concetto di artista. Feishin distingue "Artisti" e "Artisti album"
  *  (una distinzione di Navidrome), ma qui sono la stessa lista: resta solo
@@ -116,7 +124,7 @@ export function webRouter(dir: string, brandDir?: string): Router | undefined {
 			.send(
 				indexHtml
 					.replace(/<link rel="icon"[^>]*>/, brand ? '' : '$&')
-					.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(name)}</title>${retitle}${brand ? BRAND_HEAD : ''}${ONE_ARTIST_CONCEPT}${noReleaseNotes}${session ? playerLogin(session.user, session.token, name) : loginNotice(getSetting('loginNotice'))}`)
+					.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(name)}</title>${session && appAllowed(session.user) ? TO_APP : ''}${retitle}${brand ? BRAND_HEAD : ''}${ONE_ARTIST_CONCEPT}${noReleaseNotes}${session ? playerLogin(session.user, session.token, name) : loginNotice(getSetting('loginNotice'))}`)
 			)
 	})
 	// L'app installabile ("aggiungi alla schermata Home") prende nome e icone da

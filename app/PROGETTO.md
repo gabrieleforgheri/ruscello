@@ -5,9 +5,8 @@ Web app per il telefono su `music.yrb4g.com/app/`: rifà Navify
 nel browser, perché su iPhone non si installano app fuori dall'App Store.
 
 ## Decisioni dell'owner (24/09/2026)
-- In prova su `/app/`: la aprono gli admin di Ruscello e chi è in `appUtenti`
-  (pannello → Generale). Feishin resta su `/`. Promozione: `appUtenti` = `*` e
-  il telefono su `/` va a `/app/`.
+- Su `/app/`, per tutti da quando `appUtenti` = `*` (pannello → Generale; prima solo admin).
+  Il computer resta su Feishin.
 - Aspetto di Navify: `#121212`, verde `#1DB954`, Plus Jakarta Sans. Nome "yG Music",
   icona yG; "Powered by Navify" con link al repo nel menu.
 - Italiano e inglese (lingua del telefono). iPhone e Android curati (l'owner prova
@@ -27,8 +26,8 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
 - [x] 3 modifica playlist e copertina (`/app/api/playlist/:id/copertina`, `src/covers.ts`)
 - [x] 4 offline (service worker `app/sw.js`, Range → 206) e qualità
 - [x] 5 menu, statistiche, foglio "Aggiungi alla Home"
-- [ ] prova dell'owner su iPhone e Android delle fasi 1–5
-- [ ] promozione: `appUtenti` = `*`, `/` sul telefono → `/app/`, passo in `/account/musica` e bottone nella tile (repo yG)
+- [x] prova dell'owner su iPhone (barra di stato, mini player, cima delle pagine)
+- [x] promozione (24/09): `appUtenti` = `*`; su `/` telefoni e tablet (puntatore "coarse") vanno a `/app/` (`TO_APP` in `src/web.ts`, `?classico` resta su Feishin); in yG la sezione "Installala sul telefono" in `/account/musica` e il bottone nella tile
 
 ## Dove sta cosa
 - `src/app.ts` (Ruscello): serve `dist/` su `/app/`, login, porta di prova.
