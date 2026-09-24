@@ -68,6 +68,11 @@
 
 	// la barra di stato prende il colore di quello che c'e' sotto
 	$effect(() => setThemeColor(screens.lyrics ? lyricsTint : screens.queue ? BASE : screens.player ? lyricsTint : statusbar.page))
+	// nella scheda del browser il brano che suona, come Spotify; in pausa il nome dell'app.
+	// (in copia di un altro dispositivo, Connect, player.playing segue quello che suona)
+	$effect(() => {
+		document.title = player.playing && player.current ? `${player.current.title} • ${player.current.artist}` : 'yG Music'
+	})
 
 	/* L'invito a installare: su Android l'evento del browser, su iPhone il
 	 * foglio coi passi, una volta sola e solo se non e' gia' installata. */
