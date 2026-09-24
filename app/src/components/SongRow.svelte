@@ -55,7 +55,7 @@
 {#if layout.desktop}
 	<!-- sul computer: colonne come Spotify desktop; il numero diventa play al
 	     passaggio del mouse, il tasto destro apre il menu -->
-	<div class="drow" class:current role="button" tabindex="0" onclick={onplay} onkeydown={(e) => e.key === 'Enter' && onplay()} oncontextmenu={(e) => (e.preventDefault(), menu())}>
+	<div class="drow" class:current class:withplays={!!plays} role="button" tabindex="0" onclick={onplay} onkeydown={(e) => e.key === 'Enter' && onplay()} oncontextmenu={(e) => (e.preventDefault(), menu())}>
 		<span class="num">
 			{#if current && player.playing}<span class="eq"><Equalizer /></span>{:else}<span class="n">{rank ?? index ?? ''}</span>{/if}
 			<span class="hover"><Icon name={current && player.playing ? 'pause' : 'play'} size={14} /></span>
@@ -175,7 +175,9 @@
 	.dsave, .dmore { opacity: 0; }
 	.dsave.on { opacity: 1; }
 	.drow:hover .dsave, .drow:hover .dmore { opacity: 1; }
-	.dplays { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+	/* gli ascolti in una colonna stretta a destra: il titolo si prende il resto */
+	.drow.withplays { grid-template-columns: 32px minmax(0, 1fr) 128px 32px 52px 32px; }
+	.dplays { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
 	.dur { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
 	.icon:hover { color: var(--text); }
 	/* colonna centrale stretta (pannelli aperti su uno schermo piccolo): via l'album */

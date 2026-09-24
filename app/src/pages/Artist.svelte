@@ -127,7 +127,10 @@
 {/if}
 
 <style>
-	header { position: relative; overflow: visible; }
+	/* la foto scende piu' lenta della pagina (parallasse): senza il taglio in fondo
+	   usciva dalla testata e si vedeva dietro ai tasti. In alto resta libera, per
+	   allungarsi quando si tira giu' */
+	header { position: relative; overflow: visible; clip-path: inset(-100vh 0 0 0); }
 	.photo { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; }
 	.photo img { width: 100%; height: 100%; object-fit: cover; }
 	.shade { position: absolute; inset: 0; background: linear-gradient(transparent 50%, rgb(18 18 18 / 0.4) 75%, var(--base)); }
