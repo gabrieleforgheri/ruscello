@@ -33,6 +33,10 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
       testate orizzontali, righe a colonne, play sulle card, menu al centro, scorciatoie
       (spazio, ⌘/Ctrl+frecce, Esc). "Computer" = ≥900px con mouse (`lib/layout.svelte.ts`):
       un iPad in orizzontale resta tablet.
+- [x] computer come Spotify desktop (24/09): barra in alto con Home e ricerca (`DesktopTop`, il testo
+      sta in `query` di `Search.svelte`), libreria a sinistra (`Library` con `side`), pannello
+      "in riproduzione" a destra (`NowPanel`, la copertina nella barra lo apre e chiude), mini player
+      in finestra (`MiniWindow`, Document PiP, solo Chrome/Edge), schermo intero vero.
 - Icona: `brand/` (180, 192, 512, 512 maskable, favicon, logo), dalla nota "g" blu dell'owner su `#121212`
 
 ## Dove sta cosa
@@ -72,3 +76,5 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
   iOS legge lo stile della barra solo all'installazione: un'app aggiunta prima va
   reinstallata; finché no, `fixBottomBand()` toglie il margine doppio in fondo.
 - In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.
+- Sfondi colorati assoluti in cima alle pagine (`.bg`): `z-index: -1`, se no sul computer
+  coprono le righe (non posizionate) e il titolo sparisce.

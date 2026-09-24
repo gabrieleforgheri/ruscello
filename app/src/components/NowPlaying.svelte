@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { player, contextLabel } from '../lib/player.svelte.ts'
+	import { player, contextLabel, contextRoute } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { screens, open } from '../lib/screens.svelte.ts'
-	import { popOverlay, go, type Route } from '../lib/router.svelte.ts'
+	import { popOverlay, go } from '../lib/router.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { css, darkened, tintOf } from '../lib/color.ts'
 	import { drag } from '../lib/gestures.ts'
@@ -48,12 +48,6 @@
 	let scrolled = $state(0)
 	let playerHeight = $state(700)
 
-	function contextRoute(): Route | undefined {
-		const c = player.context
-		if (!c?.id) return
-		if (c.kind === 'album' || c.kind === 'playlist' || c.kind === 'artist' || c.kind === 'genre') return { name: c.kind, id: c.id }
-		if (c.kind === 'liked') return { name: 'liked' }
-	}
 </script>
 
 {#if song}
@@ -75,7 +69,7 @@
 			>
 				<div class="bar grab">
 					<button class="icon" onclick={popOverlay} aria-label={t('Chiudi')}><Icon name="down" size={22} weight={2.4} /></button>
-					<button class="from" onclick={() => { const r = contextRoute(); if (r) go(r) }}>
+					<button class="from" onclick={() => { const r = contextRoute(player.context); if (r) go(r) }}>
 						<span class="kind">{contextLabel(player.context)}</span>
 						<span class="ctx ellipsis">{player.context?.title ?? ''}</span>
 					</button>

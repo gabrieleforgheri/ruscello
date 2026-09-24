@@ -1,9 +1,15 @@
+<script lang="ts" module>
+	/** Quello che si cerca: sul computer lo scrive il campo in alto (DesktopTop). */
+	export const query = $state({ q: '' })
+</script>
+
 <script lang="ts">
 	import { getGenres, search, type Album, type Artist, type Genre, type SearchResult, type Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { t } from '../lib/i18n.ts'
+	import { layout } from '../lib/layout.svelte.ts'
 	import SongRow from '../components/SongRow.svelte'
 	import Cover from '../components/Cover.svelte'
 	import Chip from '../components/Chip.svelte'
@@ -20,7 +26,6 @@
 	const RECENTS = 'yg-music:ricerche'
 	let recents = $state<Recent[]>(JSON.parse(localStorage.getItem(RECENTS) ?? '[]'))
 	let searching = $state(false)
-	let q = $state('')
 	let scope = $state<'all' | 'song' | 'artist' | 'album'>('all')
 	let result = $state<SearchResult>()
 	let loading = $state(false)
@@ -31,17 +36,17 @@
 	getGenres().then((g) => (genres = g.toSorted((a, b) => (b.songCount ?? 0) - (a.songCount ?? 0)))).catch(() => {})
 
 	$effect(() => {
-		const query = q.trim()
+		const text = query.q.trim()
 		clearTimeout(timer)
-		if (!query) {
+		if (!text) {
 			result = undefined
 			return
 		}
 		loading = true
 		// un attimo di pausa fra una lettera e l'altra: niente richiesta per ogni tasto
 		timer = setTimeout(async () => {
-			const r = await search(query, 20).catch(() => undefined)
-			if (query === q.trim()) {
+			const r = await search(text, 20).catch(() => undefined)
+			if (text === query.q.trim()) {
 				result = r
 				loading = false
 			}
@@ -68,14 +73,14 @@
 	}
 	function cancel() {
 		searching = false
-		q = ''
+		query.q = ''
 		input?.blur()
 	}
 
 	/* Il risultato principale: l'artista se il nome coincide, altrimenti il primo brano. */
 	const top = $derived.by((): Recent | undefined => {
 		if (!result) return
-		const low = q.trim().toLowerCase()
+		const low = query.q.trim().toLowerCase()
 		const artist = result.artist.find((a) => a.name.toLowerCase() === low)
 		if (artist) return { kind: 'artist', value: artist }
 		const album = result.album.find((a) => a.name.toLowerCase() === low)
@@ -83,7 +88,7 @@
 		if (result.song[0]) return { kind: 'song', value: result.song[0] }
 		if (result.artist[0]) return { kind: 'artist', value: result.artist[0] }
 	})
-	const context = $derived({ kind: 'search' as const, title: t('"{0}" nella ricerca', q.trim()) })
+	const context = $derived({ kind: 'search' as const, title: t('"{0}" nella ricerca', query.q.trim()) })
 	const TINTS = ['#dc148c', '#006450', '#8400e7', '#1e3264', '#e8115b', '#148a08', '#bc5900', '#e1118c', '#608108', '#477d95', '#ba5d07', '#7358ff']
 </script>
 
@@ -106,44 +111,50 @@
 	</div>
 {/snippet}
 
-{#if !searching}
+{#snippet browse()}
+	{#if genres.length}
+		<h2>{t('Sfoglia tutto')}</h2>
+		<div class="genres">
+			{#each genres as g, i (g.value)}
+				<button class="genre press-soft" style:background={TINTS[i % TINTS.length]} onclick={() => go({ name: 'genre', id: g.value })}>{g.value}</button>
+			{/each}
+		</div>
+	{/if}
+{/snippet}
+
+<!-- sul computer il campo e' nella barra in alto: qui solo recenti, generi e risultati -->
+{#if !searching && !layout.desktop}
 	<div class="rest">
 		<h1 style:padding-top="calc(var(--safe-top) + 14px)">{t('Cerca')}</h1>
 		<div class="sticky">
 			<button class="fake" onclick={start}><Icon name="search" size={20} weight={2.4} />{t('Cosa vuoi ascoltare?')}</button>
 		</div>
-		{#if genres.length}
-			<h2>{t('Sfoglia tutto')}</h2>
-			<div class="genres">
-				{#each genres as g, i (g.value)}
-					<button class="genre press-soft" style:background={TINTS[i % TINTS.length]} onclick={() => go({ name: 'genre', id: g.value })}>{g.value}</button>
-				{/each}
-			</div>
-		{/if}
+		{@render browse()}
 	</div>
 {:else}
 	<div class="active">
-		<div class="bar">
+		{#if !layout.desktop}<div class="bar">
 			<label class="field">
 				<Icon name="search" size={18} weight={2.4} />
-				<input bind:this={input} bind:value={q} placeholder={t('Cosa vuoi ascoltare?')} type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" onkeydown={(e) => e.key === 'Enter' && input?.blur()} />
-				{#if q}<button class="clear" onclick={() => ((q = ''), input?.focus())} aria-label={t('Cancella')}><Icon name="close" size={14} weight={2.6} /></button>{/if}
+				<input bind:this={input} bind:value={query.q} placeholder={t('Cosa vuoi ascoltare?')} type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" onkeydown={(e) => e.key === 'Enter' && input?.blur()} />
+				{#if query.q}<button class="clear" onclick={() => ((query.q = ''), input?.focus())} aria-label={t('Cancella')}><Icon name="close" size={14} weight={2.6} /></button>{/if}
 			</label>
 			<button class="cancel" onclick={cancel}>{t('Annulla')}</button>
-		</div>
-		{#if !q.trim()}
+		</div>{/if}
+		{#if !query.q.trim()}
 			{#if recents.length}
 				<div class="recent-head">
 					<h2>{t('Ricerche recenti')}</h2>
 					<button onclick={() => forget()}>{t('Cancella')}</button>
 				</div>
 				{#each recents as item (item.value.id)}{@render line(item, true)}{/each}
-			{:else}
+			{:else if !layout.desktop}
 				<div class="empty">
 					<p class="title">{t('Ascolta quello che ti piace')}</p>
 					<p>{t('Cerca artisti, brani e album.')}</p>
 				</div>
 			{/if}
+			{#if layout.desktop}{@render browse()}{/if}
 		{:else}
 			<div class="chips">
 				{#each [['all', t('Tutti')], ['song', t('Brani')], ['artist', t('Artisti')], ['album', t('Album')]] as [value, label]}
@@ -152,7 +163,7 @@
 			</div>
 			{#if result && !result.song.length && !result.album.length && !result.artist.length && !loading}
 				<div class="empty">
-					<p class="title">{t('Nessun risultato per "{0}"', q.trim())}</p>
+					<p class="title">{t('Nessun risultato per "{0}"', query.q.trim())}</p>
 					<p>{t('Controlla di averlo scritto bene, o prova con meno parole.')}</p>
 				</div>
 			{:else if result}
@@ -206,6 +217,7 @@
 	.genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 0 var(--pad); }
 	.genre { height: 100px; border-radius: 6px; padding: 12px; text-align: left; font-size: 16px; font-weight: 700; display: flex; align-items: flex-start; overflow: hidden; word-break: break-word; }
 	.active { padding-top: var(--safe-top); }
+	:global(html.desktop) .active { padding-top: 16px; }
 	.bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 8px var(--pad); background: var(--base); padding-top: max(8px, var(--safe-top)); margin-top: calc(-1 * var(--safe-top)); }
 	.field { flex: 1; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px; border-radius: 6px; background: var(--field); color: var(--text); }
 	.field input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); font: inherit; font-size: 16px; -webkit-user-select: text; user-select: text; }

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { library } from '../lib/library.svelte.ts'
+	import { player } from '../lib/player.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
 	import { go, type Route } from '../lib/router.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
@@ -16,8 +17,11 @@
 
 	/* La tua libreria (LibraryView.swift): "Brani che ti piacciono" fissato in
 	 * cima, poi playlist, album e artisti salvati, con filtri, ordinamento e
-	 * lista o griglia. */
-	let { scrollY }: { scrollY: number } = $props()
+	 * lista o griglia. Sul computer sta sempre nella colonna a sinistra
+	 * (`side`), come "La tua libreria" di Spotify desktop. */
+	let { scrollY, side = false }: { scrollY: number; side?: boolean } = $props()
+	// la sorgente che sta suonando ha il titolo verde, come in Spotify
+	const playing = (kind: string, id: string) => player.context?.kind === kind && player.context.id === id
 
 	type Filter = 'all' | 'playlist' | 'album' | 'artist' | 'downloaded'
 	type Sort = 'recent' | 'alpha' | 'creator'
@@ -52,9 +56,10 @@
 	}
 </script>
 
+<div class="lib" class:side>
 <div class="head" class:shadow={scrollY > 4}>
 	<div class="title-row">
-		<button class="me press" onclick={openMenu} aria-label={t('Profilo e impostazioni')}><Avatar name={me.name} size={32} /></button>
+		{#if !side}<button class="me press" onclick={openMenu} aria-label={t('Profilo e impostazioni')}><Avatar name={me.name} size={32} /></button>{/if}
 		<h1>{t('La tua libreria')}</h1>
 		<button class="icon press" onclick={() => openSheet(CreateSheet, {})} aria-label={t('Crea')}><Icon name="plus" size={24} /></button>
 	</div>
@@ -82,7 +87,7 @@
 		<button class="item" onclick={() => go({ name: 'liked' })}>
 			<div class="art liked"><Icon name="heart-fill" size={grid ? 48 : 22} /></div>
 			<div class="text">
-				<p class="name ellipsis">{t('Brani che ti piacciono')}</p>
+				<p class="name ellipsis" class:now={playing('liked', 'liked')}>{t('Brani che ti piacciono')}</p>
 				<p class="sub ellipsis"><span class="pin"><Icon name="pin" size={12} /></span>{tn(library.songs.length, 'Playlist • 1 brano', 'Playlist • {0} brani')}</p>
 			</div>
 		</button>
@@ -91,7 +96,7 @@
 		<button class="item" onclick={() => go(item.route)} oncontextmenu={(e) => (e.preventDefault(), openSheet(CollectionActions, { target: item.target() as never }))}>
 			<div class="art" class:round={item.kind === 'artist'}><Cover id={item.cover} src={item.src} size={grid ? 300 : 140} round={item.kind === 'artist'} placeholder={item.kind === 'artist' ? 'artist' : item.kind === 'playlist' ? 'playlist' : 'note'} /></div>
 			<div class="text">
-				<p class="name ellipsis">{item.title}</p>
+				<p class="name ellipsis" class:now={playing(item.kind, item.id)}>{item.title}</p>
 				<p class="sub ellipsis">
 					{#if downloads.has(item.id)}<span class="dl"><Icon name="downloaded" size={12} /></span>{/if}{item.subtitle}
 				</p>
@@ -102,6 +107,7 @@
 {#if library.loaded && !items.length && !showLiked}
 	<div class="empty"><p class="title">{EMPTY[filter][0]}</p><p>{EMPTY[filter][1]}</p></div>
 {/if}
+</div>
 
 <style>
 	.head { position: sticky; top: 0; z-index: 5; background: var(--base); padding-top: var(--safe-top); transition: box-shadow 0.2s; }
@@ -130,4 +136,20 @@
 	.grid .art { width: 100%; }
 	.empty { padding: 48px 32px; text-align: center; font-size: 14px; color: var(--text-2); background: #0b0b0b; }
 	.empty .title { font-size: 18px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+	.name.now { color: var(--accent); }
+	/* nella colonna del computer: righe piu' fitte che si evidenziano al passaggio */
+	.side { --pad: 12px; }
+	.side h1 { font-size: 16px; }
+	.side .title-row { padding-top: 16px; }
+	.side .icon { width: 32px; height: 32px; border-radius: 50%; }
+	.side .icon:hover { background: rgb(255 255 255 / 0.08); color: var(--text); }
+	.side .tools, .side .items, .side .empty { background: none; }
+	.side .items { min-height: 0; padding: 4px 8px 8px; }
+	.side .item { padding: 8px; border-radius: 6px; }
+	.side .item:hover { background: rgb(255 255 255 / 0.07); }
+	.side .art { width: 48px; }
+	.side .name { font-size: 15px; }
+	.side .sub { font-size: 13px; }
+	.side .grid { padding: 8px 12px; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+	.side .grid .item { padding: 8px; }
 </style>

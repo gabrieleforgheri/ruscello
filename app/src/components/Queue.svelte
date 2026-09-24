@@ -8,11 +8,11 @@
 	import Icon from './Icon.svelte'
 	import Equalizer from './Equalizer.svelte'
 	import SleepTimer from './SleepTimer.svelte'
-	import { layout } from '../lib/layout.svelte.ts'
+	import { togglePanel } from '../lib/layout.svelte.ts'
 
 	/** embedded: nel pannello a destra del computer, invece che sopra il player */
 	let { embedded = false }: { embedded?: boolean } = $props()
-	const close = () => (embedded ? (layout.panel = null) : popOverlay())
+	const close = () => (embedded ? togglePanel('queue') : popOverlay())
 
 	/* La coda (QueueView.swift), sopra il player: il brano in corso, i "Prossimi
 	 * in coda" messi a mano, poi il resto della sorgente. Le righe si
@@ -73,9 +73,10 @@
 <style>
 	.queue { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--base); padding-top: var(--safe-top); animation: up 0.35s var(--ease); }
 	@keyframes up { from { transform: translateY(100%); } }
-	.embedded { position: relative; inset: auto; z-index: auto; height: 100%; padding-top: 0; animation: none; background: var(--surface); border-radius: 8px; overflow: hidden; }
+	.embedded { position: relative; inset: auto; z-index: auto; height: 100%; padding-top: 0; animation: none; background: var(--base); border-radius: 8px; overflow: hidden; }
 	.embedded .bar h2 { text-align: left; padding-left: 4px; }
 	.embedded .bar { flex-direction: row-reverse; }
+	.embedded .bar span.icon { display: none; }
 	.row:hover { background: rgb(255 255 255 / 0.06); }
 	.bar { display: flex; align-items: center; padding: 6px 12px; }
 	.bar h2 { flex: 1; text-align: center; font-size: 16px; font-weight: 700; }

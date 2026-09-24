@@ -6,14 +6,14 @@
 	import { t } from '../lib/i18n.ts'
 	import Icon from './Icon.svelte'
 	import Scrubber from './Scrubber.svelte'
-	import { layout } from '../lib/layout.svelte.ts'
+	import { togglePanel } from '../lib/layout.svelte.ts'
 
 	/* Il testo a tutto schermo (LyricsView.swift): la riga cantata resta al
 	 * centro; toccare una riga salta a quel punto del brano. Se si scorre a
 	 * mano si smette di seguire finche' non si torna al centro. */
 	/** embedded: nel pannello a destra del computer; i comandi stanno nella barra in basso */
 	let { tint, embedded = false }: { tint: string; embedded?: boolean } = $props()
-	const close = () => (embedded ? (layout.panel = null) : popOverlay())
+	const close = () => (embedded ? togglePanel('lyrics') : popOverlay())
 	const lines = $derived(nowLyrics.value?.line ?? [])
 	const synced = $derived(isSynced(nowLyrics.value))
 	const at = $derived(synced ? activeLine(lines, player.time) : -1)

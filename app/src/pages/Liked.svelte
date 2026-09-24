@@ -52,7 +52,8 @@
 {/each}
 
 <style>
-	.bg { position: absolute; top: 0; left: 0; right: 0; height: 340px; background: linear-gradient(#5038a0, var(--base)); pointer-events: none; }
+	/* sotto le righe: sul computer le righe non sono posizionate e la coprirebbe */
+	.bg { position: absolute; z-index: -1; top: 0; left: 0; right: 0; height: 340px; background: linear-gradient(#5038a0, var(--base)); pointer-events: none; }
 	.bg::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 100vh; background: #5038a0; }
 	.head { position: relative; padding-top: calc(var(--safe-top) + 60px); }
 	h1 { font-size: 24px; font-weight: 700; padding: 0 var(--pad); }

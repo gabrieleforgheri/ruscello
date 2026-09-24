@@ -2,6 +2,7 @@ import { api, coverUrl, streamUrl, type Song } from './subsonic.ts'
 import * as Q from './queue.ts'
 import { t } from './i18n.ts'
 import { qualityParams, streamQuality } from './settings.svelte.ts'
+import type { Route } from './router.svelte.ts'
 
 /* Il motore audio. Un solo <audio> per tutta la vita dell'app: su iPhone e'
  * cio' che permette di passare al brano dopo con lo schermo spento (cambiando
@@ -325,4 +326,11 @@ export function contextLabel(c?: Context): string {
 		case 'genre': return t('In riproduzione dal genere')
 		default: return t('In riproduzione')
 	}
+}
+
+/** La pagina da cui e' partita la riproduzione, se ce n'e' una. */
+export function contextRoute(c?: Context): Route | undefined {
+	if (!c?.id) return
+	if (c.kind === 'album' || c.kind === 'playlist' || c.kind === 'artist' || c.kind === 'genre') return { name: c.kind, id: c.id }
+	if (c.kind === 'liked') return { name: 'liked' }
 }

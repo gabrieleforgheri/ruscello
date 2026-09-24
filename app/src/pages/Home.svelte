@@ -127,6 +127,8 @@
 </div>
 
 <style>
+	/* sul computer il profilo e' nella barra in alto */
+	:global(html.desktop) .me { display: none; }
 	.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: calc(var(--safe-top) + 10px) var(--pad) 10px; background: var(--bg); }
 	h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
 	.page { padding-top: 8px; }

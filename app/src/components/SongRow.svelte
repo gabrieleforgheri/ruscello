@@ -172,4 +172,9 @@
 	.drow:hover .dsave, .drow:hover .dmore { opacity: 1; }
 	.dur { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
 	.icon:hover { color: var(--text); }
+	/* colonna centrale stretta (pannelli aperti su uno schermo piccolo): via l'album */
+	@container (max-width: 620px) {
+		.drow { grid-template-columns: 32px minmax(0, 1fr) 32px 52px 32px; }
+		.dalbum { display: none; }
+	}
 </style>
