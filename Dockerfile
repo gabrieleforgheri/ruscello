@@ -18,6 +18,15 @@ RUN find /usr/share/nginx/html -name '*.map' -delete \
 		-e 's/"Artista Album"/"Artista"/g' -e 's/"Artisti Album"/"Artisti"/g' \
 		/usr/share/nginx/html/assets/index-*.js
 
+# yG Music, la web app per il telefono (app/, Svelte): si compila qui e
+# nell'immagine finale va solo dist/, servita da src/app.ts su /app/.
+FROM node:26-alpine AS app
+WORKDIR /app
+COPY app/package.json app/package-lock.json ./
+RUN npm ci
+COPY app ./
+RUN npm run build
+
 # blowfish-cbc (decifratura degli stream Deezer) e' un modulo nativo: si compila
 # in uno stage a parte, cosi' l'immagine finale resta senza toolchain.
 FROM node:26-alpine AS deps
@@ -33,6 +42,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
 COPY --from=web /usr/share/nginx/html ./web
+COPY --from=app /app/dist ./app/dist
 COPY brand ./brand
 VOLUME /data
 EXPOSE 4533

@@ -1,0 +1,61 @@
+/* Colori e misure di Navify (Sources/DesignSystem/Theme.swift), ricavati da
+ * Spotify su iPhone a 393 punti di larghezza. */
+@font-face {
+	font-family: 'Plus Jakarta Sans';
+	font-weight: 300 800;
+	font-display: swap;
+	src: url(/fonti/plus-jakarta-sans-latin.woff2) format('woff2');
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Plus Jakarta Sans';
+	font-weight: 300 800;
+	font-display: swap;
+	src: url(/fonti/plus-jakarta-sans-latin-ext.woff2) format('woff2');
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+	--base: #121212;
+	--surface: #181818;
+	--surface-highlight: #242424;
+	--field: #2a2a2a;
+	--sheet: #1f1f1f;
+	--accent: #1db954;
+	--accent-bright: #1ed760;
+	--text: #fff;
+	--text-2: #b3b3b3;
+	--text-3: #6a6a6a;
+	--placeholder: #282828;
+	--divider: rgb(255 255 255 / 0.08);
+
+	--pad: 16px;
+	--section: 24px;
+	--card-gap: 14px;
+	--shelf-card: 146px;
+	--row-art: 48px;
+	--mini-h: 56px;
+	--tab-h: 49px;
+	--art-r: 4px;
+	--card-r: 8px;
+
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
+	--ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+	color-scheme: dark;
+	font-family: 'Plus Jakarta Sans', -apple-system, system-ui, sans-serif;
+	-webkit-font-smoothing: antialiased;
+	-webkit-text-size-adjust: 100%;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--base); color: var(--text); overscroll-behavior: none; }
+/* un'app non seleziona il testo e non mostra il riquadro grigio al tocco */
+body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+img { display: block; }
+h1, h2, h3, p { margin: 0; }
+.ellipsis { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }

@@ -1,0 +1,7 @@
+# data/ e' la cache della musica: senza questa riga ogni build la mandava
+# intera a docker, anche se nessun COPY la usa
+data
+.env
+node_modules
+app/node_modules
+app/dist
