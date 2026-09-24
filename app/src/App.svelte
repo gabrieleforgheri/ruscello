@@ -23,6 +23,7 @@
 	import DesktopTop from './components/DesktopTop.svelte'
 	import NowPanel from './components/NowPanel.svelte'
 	import Library from './pages/Library.svelte'
+	import { install, promptInstall } from './lib/install.svelte.ts'
 
 	/* L'impalcatura (MainTabView.swift): le tre pile di pagine, sopra la
 	 * sfumatura, il mini player e le schede; sul tablet le schede diventano
@@ -69,15 +70,10 @@
 	/* L'invito a installare: su Android l'evento del browser, su iPhone il
 	 * foglio coi passi, una volta sola e solo se non e' gia' installata. */
 	const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
-	let installPrompt: { prompt: () => Promise<unknown> } | undefined
-	addEventListener('beforeinstallprompt', (e) => {
-		e.preventDefault()
-		installPrompt = e as unknown as { prompt: () => Promise<unknown> }
-	})
 	if (!standalone && !localStorage.getItem('yg-music:invito')) {
 		setTimeout(() => {
 			localStorage.setItem('yg-music:invito', '1')
-			openSheet(InstallSheet, { prompt: installPrompt })
+			openSheet(InstallSheet, { prompt: install.prompt && { prompt: promptInstall } })
 		}, 2500)
 	}
 

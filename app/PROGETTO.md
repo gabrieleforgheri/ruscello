@@ -33,7 +33,8 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
       testate orizzontali, righe a colonne, play sulle card, menu al centro, scorciatoie
       (spazio, ⌘/Ctrl+frecce, Esc). "Computer" = ≥900px con mouse (`lib/layout.svelte.ts`):
       un iPad in orizzontale resta tablet.
-- [x] computer come Spotify desktop (24/09): barra in alto con Home e ricerca (`DesktopTop`, il testo
+- [x] computer come Spotify desktop (24/09): barra in alto con Home, ricerca, "Installa l'app" (`lib/install.svelte.ts`)
+      e la tendina dell'avatar al posto del menu laterale (`DesktopTop`, il testo
       sta in `query` di `Search.svelte`), libreria a sinistra (`Library` con `side`), pannello
       "in riproduzione" a destra (`NowPanel`, la copertina nella barra lo apre e chiude), mini player
       in finestra (`MiniWindow`, Document PiP, solo Chrome/Edge), schermo intero vero.

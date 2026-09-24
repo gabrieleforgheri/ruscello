@@ -6,9 +6,11 @@
 	import { t } from '../lib/i18n.ts'
 	import Icon, { type IconName } from './Icon.svelte'
 	import Avatar from './Avatar.svelte'
+	import { layout } from '../lib/layout.svelte.ts'
 
 	/* Il menu laterale (SideMenu.swift), dall'iniziale in cima alla Home:
-	 * statistiche, scaricati, impostazioni, l'area personale e i crediti. */
+	 * statistiche, scaricati, impostazioni, l'area personale e i crediti.
+	 * Sul computer al suo posto c'e' la tendina sotto l'avatar (DesktopTop). */
 	let dx = $state(0)
 	const ITEMS: [IconName, string, () => void][] = [
 		['stats', t('Statistiche di ascolto'), () => go({ name: 'stats' })],
@@ -17,7 +19,7 @@
 	]
 </script>
 
-{#if menu.open}
+{#if menu.open && !layout.desktop}
 	<div class="layer">
 		<button class="veil" onclick={closeMenu} aria-label={t('Chiudi')}></button>
 		<nav
