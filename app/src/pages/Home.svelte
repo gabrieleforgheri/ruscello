@@ -93,7 +93,7 @@
 		return [...local, ...server].filter((x) => !seen.has(x.key) && seen.add(x.key)).slice(0, 12)
 	})
 	const albumMenu = (a: Album) => openSheet(CollectionActions, { target: { kind: 'album', value: a } })
-	const playAlbum = async (a: Album) => player.playList((await getAlbum(a.id)).song ?? [], 0, { kind: 'album', title: a.name, id: a.id })
+	const playAlbum = async (a: Album) => player.playAll((await getAlbum(a.id)).song ?? [], { kind: 'album', title: a.name, id: a.id })
 </script>
 
 {#snippet albumShelf(title: string, albums: Album[], type?: string)}

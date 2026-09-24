@@ -84,7 +84,7 @@
 
 <svelte:window onkeydown={keys} />
 
-<div class="app" class:wide class:desktop style:--dock-h={desktop ? '0px' : wide ? (player.current ? 'calc(var(--mini-h) + 16px + var(--safe-bottom))' : '0px') : dock}>
+<div class="app" class:wide class:desktop style:--bar-h={desktop && player.remote ? '96px' : undefined} style:--dock-h={desktop ? '0px' : wide ? (player.current ? 'calc(var(--mini-h) + 16px + var(--safe-bottom))' : '0px') : dock}>
 	{#if desktop}
 		<DesktopTop />
 		<aside class="lib-side" onscroll={(e) => (libScroll = e.currentTarget.scrollTop)}><Library scrollY={libScroll} side /></aside>

@@ -37,6 +37,21 @@ class Player {
 	/** Il volume (solo sul computer: su iPhone lo decidono i tasti del telefono). */
 	volume = $state(Number(localStorage.getItem('yg-music:volume') ?? 1))
 	muted = $state(false)
+	/** Connect (connect.svelte.ts): la musica suona su un altro dispositivo.
+	 *  Allora qui la coda e il tempo sono una copia della sua, l'audio e' fermo,
+	 *  e i comandi vanno a lui. */
+	remote = $state<{ id: string; name: string; kind: string }>()
+	/** Lo imposta connect.svelte.ts: manda un comando al dispositivo remoto. */
+	sendRemote?: (command: string, value?: unknown) => void
+	/** Crescono a ogni salto nel brano e a ogni play o pausa dell'audio:
+	 *  Connect lo dice agli altri (playing da solo non basta: in copia di un
+	 *  altro dispositivo e' gia' vero quando qui si riprende la musica). */
+	seeks = $state(0)
+	audioEvents = $state(0)
+	private remoteClock = { position: 0, at: 0, playing: false }
+	/** Quando qui e' partita la musica: per qualche secondo Connect non la
+	 *  cede a un elenco arrivato prima che il server sapesse di noi. */
+	startedAt = 0
 
 	current = $derived(Q.current(this.q)?.song)
 	upcoming = $derived(Q.upcoming(this.q))
@@ -55,12 +70,14 @@ class Player {
 			this.playing = true
 			this.buffering = false
 			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'
+			this.audioEvents++
 			this.report('playing')
 		})
 		a.addEventListener('pause', () => {
 			this.playing = false
 			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'
 			if (!a.ended) this.report('paused')
+			if (!this.remote) this.audioEvents++
 			this.save(true)
 		})
 		a.addEventListener('seeked', () => this.report(a.paused ? 'paused' : 'playing'))
@@ -98,6 +115,11 @@ class Player {
 			ms.setActionHandler('seekto', (d) => d.seekTime !== undefined && this.seek(d.seekTime))
 		}
 		this.restore()
+		// in copia di un altro dispositivo il tempo avanza da se'
+		setInterval(() => {
+			const c = this.remoteClock
+			if (this.remote && c.playing) this.time = Math.min(this.duration || Infinity, c.position + (Date.now() - c.at) / 1000)
+		}, 500)
 	}
 
 	/** Parte da `start` in una lista. Va chiamata da un tocco: la prima
@@ -106,6 +128,7 @@ class Player {
 		if (!songs.length) return
 		this.context = context
 		this.q = Q.start(songs, start, this.q.shuffle)
+		if (this.remote) return this.sendSession(true)
 		this.load(true)
 	}
 
@@ -114,13 +137,22 @@ class Player {
 		if (!songs.length) return
 		this.context = context
 		this.q = Q.startShuffled(songs)
+		if (this.remote) return this.sendSession(true)
 		this.load(true)
+	}
+
+	/** Tutta una lista, come il bottone verde di Spotify: con lo shuffle
+	 *  acceso parte da un brano a caso, non sempre dal primo (col primo fisso
+	 *  e il resto mescolato, shuffle + play dava ogni volta la stessa canzone). */
+	playAll(songs: Song[], context?: Context) {
+		if (this.q.shuffle) this.playShuffled(songs, context)
+		else this.playList(songs, 0, context)
 	}
 
 	/** Il bottone verde di una pagina: se la coda viene da li', play/pausa. */
 	playFrom(context: Context, songs: Song[]) {
 		if (this.isFrom(context)) this.toggle()
-		else this.playList(songs, 0, context)
+		else this.playAll(songs, context)
 	}
 
 	isFrom(context: Context) {
@@ -135,6 +167,7 @@ class Player {
 		this.duration = song.duration ?? 0
 		this.buffering = autoplay
 		a.src = sourceFor(song)
+		if (autoplay) this.startedAt = Date.now()
 		// il punto si puo' impostare solo quando il file dice quanto e' lungo
 		if (at) a.addEventListener('loadedmetadata', () => (a.currentTime = at), { once: true })
 		if (autoplay) this.play()
@@ -143,6 +176,8 @@ class Player {
 	}
 
 	play() {
+		if (this.remote) return this.sendRemote?.('play')
+		this.startedAt = Date.now()
 		// dopo una riapertura il brano c'e' ma il file no ancora
 		if (!this.audio.src && this.current) return this.load(true, this.time)
 		this.audio.play().catch(() => {
@@ -151,6 +186,7 @@ class Player {
 	}
 
 	toggle() {
+		if (this.remote) return this.sendRemote?.(this.playing ? 'pause' : 'play')
 		if (this.audio.paused) this.play()
 		else this.audio.pause()
 	}
@@ -171,11 +207,13 @@ class Player {
 
 	/** Il tasto avanti ignora "ripeti brano" e passa comunque al dopo. */
 	next() {
+		if (this.remote) return this.sendRemote?.('next')
 		this.advance(1, this.repeat === 'one' ? 'all' : this.repeat)
 	}
 
 	/** Come Spotify: oltre i 3 secondi riparte il brano, prima torna a quello di prima. */
 	previous() {
+		if (this.remote) return this.sendRemote?.('previous')
 		if (this.audio.currentTime > 3) this.seek(0)
 		else this.advance(-1, this.repeat)
 	}
@@ -196,10 +234,17 @@ class Player {
 		const i = this.q.list.findIndex((e) => e.key === key)
 		if (i < 0) return
 		this.q = { ...this.q, index: i }
+		if (this.remote) return this.sendSession(true)
 		this.load(true)
 	}
 
 	seek(seconds: number) {
+		if (this.remote) {
+			this.remoteClock = { ...this.remoteClock, position: seconds, at: Date.now() }
+			this.time = seconds
+			return this.sendRemote?.('seek', seconds)
+		}
+		this.seeks++
 		this.time = seconds
 		if (this.audio.src) this.audio.currentTime = seconds
 		this.position()
@@ -222,34 +267,107 @@ class Player {
 
 	toggleShuffle() {
 		this.q = Q.setShuffle(this.q, !this.q.shuffle)
-		this.save(true)
+		this.changed()
 	}
 
 	cycleRepeat() {
 		this.repeat = this.repeat === 'off' ? 'all' : this.repeat === 'all' ? 'one' : 'off'
-		this.save(true)
+		this.changed()
 	}
 
 	enqueue(songs: Song[], where: 'next' | 'last') {
 		const wasEmpty = !this.current
 		this.q = Q.enqueue(this.q, songs, where)
+		if (this.remote) return this.sendSession(wasEmpty)
 		if (wasEmpty) this.load(true)
 		this.save(true)
 	}
 
 	remove(key: number) {
 		this.q = Q.remove(this.q, key)
-		this.save(true)
+		this.changed()
 	}
 
 	move(from: number, to: number) {
 		this.q = Q.move(this.q, from, to)
-		this.save(true)
+		this.changed()
 	}
 
 	clearUpcoming() {
 		this.q = Q.clearUpcoming(this.q)
-		this.save(true)
+		this.changed()
+	}
+
+	/** Coda o ripetizione cambiate qui: se la musica e' altrove, a lui. */
+	private changed() {
+		if (this.remote) this.sendSession(false)
+		else this.save(true)
+	}
+
+	/* ---------- Connect ---------- */
+
+	/** Coda, sorgente e ripetizione, da mandare a un altro dispositivo. */
+	session() {
+		return { q: this.q, context: this.context, repeat: this.repeat }
+	}
+
+	private sendSession(play: boolean) {
+		this.sendRemote?.('session', { session: this.session(), play })
+	}
+
+	/** Una sessione arrivata da un altro dispositivo. Le chiavi si rifanno,
+	 *  come alla riapertura, perche' non si scontrino con quelle di qui. */
+	private adopt(s: { q: Q.Queue; context?: Context; repeat?: Q.Repeat }) {
+		const seen = new Map<number, Q.Entry>()
+		const fresh = (e: Q.Entry) => seen.get(e.key) ?? seen.set(e.key, Q.entry(e.song, e.manual)).get(e.key)!
+		this.q = { ...s.q, list: s.q.list.map(fresh), source: s.q.source.map(fresh) }
+		this.context = s.context
+		this.repeat = s.repeat ?? 'off'
+	}
+
+	/** Qui arriva una sessione da suonare (dal dispositivo che comanda). Se il
+	 *  brano e' lo stesso non si ricomincia; `play` fa partire da capo. */
+	applySession(s: { q: Q.Queue; context?: Context; repeat?: Q.Repeat }, play: boolean) {
+		const before = this.current?.id
+		this.adopt(s)
+		if (play || this.current?.id !== before) this.load(true)
+		else this.save(true)
+	}
+
+	/** In copia: la coda di chi suona. */
+	mirrorSession(s: { q: Q.Queue; context?: Context; repeat?: Q.Repeat }) {
+		this.adopt(s)
+	}
+
+	/** In copia: brano, tempo e pausa di chi suona. */
+	mirrorStatus(st: { song?: Song; playing: boolean; position: number; duration: number }) {
+		if (st.song && this.current?.id !== st.song.id) {
+			const i = this.q.list.findIndex((e, j) => j >= this.q.index && e.song.id === st.song!.id)
+			const k = i >= 0 ? i : this.q.list.findIndex((e) => e.song.id === st.song!.id)
+			if (k >= 0) this.q = { ...this.q, index: k }
+			else this.q = { list: [Q.entry(st.song)], index: 0, source: [], shuffle: this.q.shuffle }
+		}
+		if (!this.audio.paused) this.audio.pause()
+		this.audio.removeAttribute('src')
+		this.playing = st.playing
+		this.buffering = false
+		this.duration = st.duration || this.current?.duration || 0
+		this.remoteClock = { position: st.position, at: Date.now(), playing: st.playing }
+		this.time = st.position
+	}
+
+	/** La musica di un altro dispositivo, da suonare qui da `at` secondi. */
+	takeOver(s: { q: Q.Queue; context?: Context; repeat?: Q.Repeat }, at: number) {
+		this.remote = undefined
+		this.adopt(s)
+		this.load(true, at)
+	}
+
+	/** "Ascolta qui": la musica passa a questo dispositivo, da dov'era. Va
+	 *  chiamata da un tocco, come ogni prima riproduzione su iPhone. */
+	playHere() {
+		this.remote = undefined
+		this.load(true, this.time)
 	}
 
 	setSleep(sleep: { minutes: number } | { endOfTrack: true } | undefined) {

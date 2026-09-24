@@ -6,6 +6,7 @@ import { isImage, MAX_COVER, saveCover } from './covers.ts'
 import { writable } from './playlists.ts'
 import * as stats from './stats.ts'
 import { home } from './home.ts'
+import { connectEnabled, connectRouter } from './connect.ts'
 
 /* yG Music: il player di music.yrb4g.com, nel browser e installato sul
  * telefono (cartella app/, Svelte). Rifa' Navify (github.com/fredric27/navify)
@@ -53,7 +54,7 @@ function apiRouter() {
 
 	// chi e' collegato: l'iniziale in cima alla Home e il menu
 	api.get('/io', (req, res) => {
-		res.json({ username: req.user!.username, admin: req.user!.is_admin === 1 })
+		res.json({ username: req.user!.username, admin: req.user!.is_admin === 1, connect: connectEnabled(req.user!.id) })
 	})
 
 	// Le statistiche d'ascolto dell'utente (le stesse del pannello, stats.ts),
@@ -70,6 +71,9 @@ function apiRouter() {
 		const seeds = ([] as unknown[]).concat(req.query.seme ?? []).map(String).slice(0, 5)
 		res.json(await home(req.user!.id, seeds))
 	})
+
+	// Connect: i dispositivi dell'utente si vedono e si comandano (connect.ts)
+	api.use(connectRouter())
 
 	api.post('/playlist/:id/copertina', express.raw({ type: ['image/jpeg', 'image/png'], limit: MAX_COVER }), (req, res) => {
 		let playlist

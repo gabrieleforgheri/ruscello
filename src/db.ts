@@ -166,6 +166,15 @@ CREATE TABLE IF NOT EXISTS web_sessions (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS web_sessions_user ON web_sessions(user_id);
+
+-- Le preferenze di un utente che valgono su tutti i suoi dispositivi (yG
+-- Music: "connect", il controllo da un dispositivo all'altro).
+CREATE TABLE IF NOT EXISTS user_prefs (
+  user_id INTEGER NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
 `
 
 export function initDb(dataDir: string): DatabaseSync {
@@ -339,7 +348,18 @@ export function deleteUser(id: number) {
 		d.prepare('DELETE FROM plays WHERE user_id = ?').run(id)
 		d.prepare('DELETE FROM listens WHERE user_id = ?').run(id)
 		d.prepare('DELETE FROM ratings WHERE user_id = ?').run(id)
+		d.prepare('DELETE FROM user_prefs WHERE user_id = ?').run(id)
 	})
+}
+
+export function getUserPref(userId: number, key: string): string | undefined {
+	return (getDb().prepare('SELECT value FROM user_prefs WHERE user_id = ? AND key = ?').get(userId, key) as { value: string } | undefined)?.value
+}
+
+export function setUserPref(userId: number, key: string, value: string) {
+	getDb()
+		.prepare('INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value')
+		.run(userId, key, value)
 }
 
 /* ---------- app password ---------- */

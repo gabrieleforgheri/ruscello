@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clearUpcoming, enqueue, move, remove, setShuffle, start, step, upcoming, type Queue } from './queue.ts'
+import { clearUpcoming, enqueue, move, remove, setShuffle, start, startShuffled, step, upcoming, type Queue } from './queue.ts'
 
 // Gli stessi casi di QueueOrderingTests.swift in Navify, piu' i nostri.
 const songs = (...ids: string[]) => ids.map((id) => ({ id, title: id }))
@@ -73,4 +73,11 @@ test('fine coda: ci si ferma, o si ricomincia con "ripeti tutto"', () => {
 	assert.equal(step({ ...q, index: 0 }, -1, 'off'), 0)
 	assert.equal(step({ ...q, index: 0 }, -1, 'all'), 1)
 	assert.deepEqual(ids(clearUpcoming(start(songs('a', 'b', 'c'), 0, false))), [])
+})
+
+test('shuffle + play di tutta la lista: non parte per forza dal primo brano', () => {
+	const q = startShuffled(songs('a', 'b', 'c', 'd'), () => 0)
+	assert.notEqual(q.list[0]!.song.id, 'a')
+	assert.equal(q.shuffle, true)
+	assert.deepEqual(q.list.map((e) => e.song.id).toSorted(), ['a', 'b', 'c', 'd'])
 })

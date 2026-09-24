@@ -101,7 +101,7 @@
 			return openContextMenu(e, [
 				{ icon: item.followed ? 'close' : 'plus', label: item.followed ? t('Smetti di seguire') : t('Segui'), accent: item.followed, run: () => library.toggle({ kind: 'artist', value: a }) },
 				pin,
-				{ icon: 'radio', label: t("Radio dell'artista"), run: async () => player.playList(await similarSongs(a.id, 50), 0, { kind: 'artist', title: t('Radio di {0}', a.name) }) },
+				{ icon: 'radio', label: t("Radio dell'artista"), run: async () => player.playAll(await similarSongs(a.id, 50), { kind: 'artist', title: t('Radio di {0}', a.name) }) },
 				null,
 				share
 			])

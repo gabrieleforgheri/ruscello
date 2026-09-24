@@ -15,6 +15,8 @@
 	import LyricsCard from './LyricsCard.svelte'
 	import SongActions from './SongActions.svelte'
 	import SleepTimer from './SleepTimer.svelte'
+	import DeviceSheet from './DeviceSheet.svelte'
+	import { connect } from '../lib/connect.svelte.ts'
 
 	/* Il player a tutto schermo (NowPlayingView.swift). Si chiude
 	 * trascinandolo giu' dalla parte alta; la copertina si scorre di lato per
@@ -122,8 +124,11 @@
 						</button>
 					</div>
 					<div class="bottom">
-						{#if player.airplay}
-							<button class="t press" onclick={() => player.showAirPlay()} aria-label="AirPlay"><Icon name="airplay" size={20} /></button>
+						<!-- il dispositivo, come Spotify: verde col nome se suona altrove -->
+						{#if player.remote}
+							<button class="device press" onclick={() => openSheet(DeviceSheet, {})}><Icon name={player.remote.kind === 'phone' ? 'phone' : player.remote.kind === 'tablet' ? 'tablet' : 'laptop'} size={20} weight={1.7} /><span class="ellipsis">{player.remote.name}</span></button>
+						{:else if connect.enabled || player.airplay}
+							<button class="t press" onclick={() => openSheet(DeviceSheet, {})} aria-label={t('Connetti a un dispositivo')}><Icon name="devices" size={22} weight={1.7} /></button>
 						{:else}<span></span>{/if}
 						<div class="right">
 							<button class="t press" class:on={!!player.sleep} onclick={() => openSheet(SleepTimer, {})} aria-label={t('Timer di spegnimento')}>
@@ -196,6 +201,7 @@
 	.playbtn { width: 64px; height: 64px; border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; }
 	.bottom { display: flex; justify-content: space-between; align-items: center; margin: 8px -10px 0; }
 	.right { display: flex; gap: 8px; }
+	.device { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 60%; height: 44px; padding: 0 10px; color: var(--accent-bright); font-size: 14px; font-weight: 600; }
 	.below { padding: 8px 12px calc(var(--safe-bottom) + 24px); display: flex; flex-direction: column; gap: 16px; }
 	.about { display: block; width: 100%; text-align: left; border-radius: 12px; overflow: hidden; background: var(--surface-highlight); }
 	.photo { height: 220px; background: var(--deep) center / cover; display: flex; align-items: flex-start; padding: 14px; }

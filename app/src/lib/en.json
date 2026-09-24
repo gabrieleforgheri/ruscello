@@ -467,5 +467,21 @@
 	"Copia il link": "Copy link",
 	"Crea playlist": "Create playlist",
 	"Modifica dettagli": "Edit details",
-	"Radio dell'artista": "Go to artist radio"
+	"Radio dell'artista": "Go to artist radio",
+	"Questo dispositivo": "This device",
+	"Pronto": "Ready",
+	"Apri yG Music su un altro dispositivo con lo stesso account: comparirà qui, e potrai passargli la musica.": "Open yG Music on another device with the same account: it will show up here, and you can move the music to it.",
+	"Il controllo da altri dispositivi è spento.": "Control from other devices is off.",
+	"Altoparlanti e TV vicini": "Nearby speakers and TVs",
+	"Tablet Android": "Android tablet",
+	"Computer": "Computer",
+	"Il dispositivo non risponde": "The device isn't responding",
+	"Tocca play per ascoltare qui": "Tap play to listen here",
+	"Controllo da altri dispositivi acceso": "Control from other devices on",
+	"Controllo da altri dispositivi spento": "Control from other devices off",
+	"Dispositivi": "Devices",
+	"Controlla la musica da altri dispositivi": "Control music from other devices",
+	"Su tutti i tuoi dispositivi: vedi dove suona la musica, comandala e passala da uno all’altro.": "On all your devices: see where music is playing, control it and move it from one to another.",
+	"Nome di questo dispositivo": "This device's name",
+	"Nome salvato": "Name saved"
 }

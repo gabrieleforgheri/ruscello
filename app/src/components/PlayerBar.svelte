@@ -11,6 +11,9 @@
 	import Icon from './Icon.svelte'
 	import Scrubber from './Scrubber.svelte'
 	import MiniWindow from './MiniWindow.svelte'
+	import DeviceSheet from './DeviceSheet.svelte'
+	import { openSheet } from '../lib/sheet.svelte.ts'
+	import { connect } from '../lib/connect.svelte.ts'
 
 	/* La barra dei comandi in basso, sul computer, come Spotify desktop: a
 	 * sinistra il brano (la copertina apre e chiude il pannello "in
@@ -95,7 +98,7 @@
 	<div class="right">
 		<button class="icon" class:on={layout.panel === 'lyrics'} disabled={!song} onclick={() => togglePanel('lyrics')} title={t('Testo')}><Icon name="mic" size={17} />{#if layout.panel === 'lyrics'}<i class="dot"></i>{/if}</button>
 		<button class="icon" class:on={layout.panel === 'queue'} onclick={() => togglePanel('queue')} title={t('Coda')}><Icon name="queue" size={17} />{#if layout.panel === 'queue'}<i class="dot"></i>{/if}</button>
-		{#if player.airplay}<button class="icon" onclick={() => player.showAirPlay()} title="AirPlay"><Icon name="airplay" size={17} /></button>{/if}
+		{#if connect.enabled || player.airplay}<button class="icon" class:on={!!player.remote} onclick={() => openSheet(DeviceSheet, {})} title={t('Connetti a un dispositivo')}><Icon name="devices" size={18} weight={1.7} /></button>{/if}
 		<button class="icon" onclick={() => player.toggleMute()} title={vol ? t('Silenzia') : t('Riattiva audio')}><Icon name={!vol ? 'mute' : vol < 0.5 ? 'volume-low' : 'volume'} size={17} /></button>
 		<div
 			class="vol"
@@ -117,9 +120,14 @@
 		<button class="icon" disabled={!song} onclick={fullscreen} title={t('Schermo intero')}><Icon name="fullscreen" size={17} /></button>
 	</div>
 </footer>
+<!-- come Spotify desktop: la striscia verde quando la musica suona su un altro dispositivo -->
+{#if player.remote}
+	<button class="elsewhere" onclick={() => openSheet(DeviceSheet, {})}><Icon name="volume" size={14} />{t('In riproduzione su {0}', player.remote.name)}</button>
+{/if}
 
 <style>
-	.bar { display: grid; grid-template-columns: minmax(180px, 30%) minmax(300px, 40%) minmax(180px, 30%); align-items: center; height: var(--bar-h); padding: 0 8px; background: #000; }
+	.elsewhere { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; height: 24px; padding: 0 24px; background: var(--accent-bright); color: #000; font-size: 13px; font-weight: 700; }
+	.bar { display: grid; grid-template-columns: minmax(180px, 30%) minmax(300px, 40%) minmax(180px, 30%); align-items: center; height: 72px; padding: 0 8px; background: #000; }
 	.now { display: flex; align-items: center; gap: 12px; min-width: 0; }
 	.art { width: 56px; flex: none; border-radius: 4px; overflow: hidden; margin-left: 8px; }
 	.what { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }

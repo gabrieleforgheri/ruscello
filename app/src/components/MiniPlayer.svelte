@@ -8,6 +8,9 @@
 	import { t } from '../lib/i18n.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
+	import { connect } from '../lib/connect.svelte.ts'
+	import { openSheet } from '../lib/sheet.svelte.ts'
+	import DeviceSheet from './DeviceSheet.svelte'
 
 	/* La barra compatta sopra le schede (MiniPlayerBar.swift): tinta della
 	 * copertina scurita, AirPlay, salva, play/pausa e il filo dell'avanzamento.
@@ -37,10 +40,12 @@
 		<div class="art"><Cover id={song.coverArt} size={120} /></div>
 		<div class="text">
 			<p class="title ellipsis">{song.title}</p>
-			{#if song.artist}<p class="artist ellipsis">{song.artist}</p>{/if}
+			<!-- come Spotify: se suona su un altro dispositivo, il suo nome in verde al posto dell'artista -->
+			{#if player.remote}<p class="artist ellipsis remote"><Icon name="volume" size={12} />{player.remote.name}</p>
+			{:else if song.artist}<p class="artist ellipsis">{song.artist}</p>{/if}
 		</div>
-		{#if player.airplay}
-			<button class="icon" onclick={(e) => (e.stopPropagation(), player.showAirPlay())} aria-label="AirPlay"><Icon name="airplay" size={18} /></button>
+		{#if connect.enabled || player.airplay}
+			<button class="icon" class:on={!!player.remote} onclick={(e) => (e.stopPropagation(), openSheet(DeviceSheet, {}))} aria-label={t('Connetti a un dispositivo')}><Icon name="devices" size={20} weight={1.7} /></button>
 		{/if}
 		<button class="icon" class:on={liked} onclick={(e) => (e.stopPropagation(), saveSong(song))} aria-label={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
 			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={22} weight={1.6} />
@@ -58,6 +63,7 @@
 	.text { flex: 1; min-width: 0; }
 	.title { font-size: 14px; font-weight: 600; }
 	.artist { font-size: 12px; color: rgb(255 255 255 / 0.7); }
+	.remote { display: flex; align-items: center; gap: 4px; color: var(--accent-bright); }
 	.icon { width: 34px; height: 34px; display: grid; place-items: center; flex: none; }
 	.icon.on { color: var(--accent); }
 	.track { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / 0.22); }

@@ -154,7 +154,7 @@ test('API di yG Music: solo con la sessione e dallo stesso sito', async () => {
 	assert.equal((await get('/app/api/io', { cookie })).status, 401, 'senza Sec-Fetch-Site niente')
 	assert.equal((await get('/app/api/io', { 'sec-fetch-site': 'same-origin' })).status, 401, 'senza cookie niente')
 	const io = await (await get('/app/api/io', { cookie, 'sec-fetch-site': 'same-origin' })).json()
-	assert.deepEqual(io, { username: 'api', admin: false })
+	assert.deepEqual(io, { username: 'api', admin: false, connect: true })
 	const stats = (await (await get('/app/api/statistiche?range=7d', { cookie, 'sec-fetch-site': 'same-origin' })).json()) as { overview: { listens: number }; people?: unknown }
 	assert.equal(stats.overview.listens, 0)
 	assert.equal(stats.people, undefined, 'niente dati degli altri utenti')
@@ -178,3 +178,57 @@ test('copertina di una playlist: solo il proprietario, solo immagini vere', asyn
 	assert.deepEqual(Buffer.from(await cover.arrayBuffer()), jpeg)
 })
 
+
+test('Connect: i dispositivi si vedono, il comando arriva, spento non si apre', async () => {
+	const cookie = cookieOf(await login({ email: 'conn@e.invalid', preferred_username: 'conn', groups: ['svc-musica'] }))
+	const h = { cookie, 'sec-fetch-site': 'same-origin' }
+	// legge gli eventi di un flusso finche' `until` non e' contento
+	const open = async (device: string) => {
+		const ctrl = new AbortController()
+		const res = await fetch(`${base}/app/api/connect?device=${device}&name=${device}&kind=computer`, { headers: h, signal: ctrl.signal })
+		const reader = res.body!.getReader()
+		let buf = ''
+		const next = async (event: string, until: (d: any) => boolean = () => true) => {
+			for (;;) {
+				const m = [...buf.matchAll(/event: (\w+)\ndata: (.*)\n\n/g)].find((x) => x[1] === event && until(JSON.parse(x[2]!)))
+				if (m) {
+					buf = buf.slice(m.index! + m[0].length)
+					return JSON.parse(m[2]!)
+				}
+				const { value } = await reader.read()
+				buf += new TextDecoder().decode(value)
+			}
+		}
+		return { res, next, close: () => ctrl.abort() }
+	}
+	const post = (path: string, body: unknown) => fetch(`${base}/app/api${path}`, { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+	const a = await open('a')
+	const b = await open('b')
+	after(() => (a.close(), b.close())) // un'asserzione fallita non lascia il server appeso
+	assert.match(a.res.headers.get('content-type') ?? '', /^text\/event-stream/)
+	await a.next('devices', (d) => d.devices.length === 2)
+	assert.equal((await post('/connect/stato', { device: 'b', status: { song: { id: 'tr-1' }, playing: true, position: 12, duration: 200, session: 1 }, session: { q: 'coda' }, claim: true })).status, 200)
+	const seen = await a.next('devices', (d) => d.active === 'b')
+	// un aggiornamento senza claim (a suonava ancora) non si riprende la musica
+	await post('/connect/stato', { device: 'a', status: { song: { id: 'tr-2' }, playing: true, position: 1, duration: 200, session: 1 } })
+	assert.equal((await a.next('devices', (d) => d.devices.find((x: any) => x.id === 'a')?.status?.playing)).active, 'b')
+	assert.equal(seen.devices.find((d: any) => d.id === 'b').status.song.id, 'tr-1')
+	assert.deepEqual((await (await fetch(`${base}/app/api/connect/sessione?device=b`, { headers: h })).json()).session, { q: 'coda' })
+	await post('/connect/comando', { target: 'b', command: 'pause', from: 'a' })
+	assert.deepEqual(await b.next('command'), { command: 'pause', value: null, from: 'a' })
+	// b si ricollega (ricarica la pagina): la chiusura del vecchio flusso non lo toglie
+	const b2 = await open('b')
+	after(() => b2.close())
+	b.close()
+	await new Promise((r) => setTimeout(r, 100))
+	assert.equal((await post('/connect/comando', { target: 'b', command: 'play', from: 'a' })).status, 200, 'b c\'e\' ancora')
+	assert.equal((await b2.next('command')).command, 'play')
+	b2.close()
+	await a.next('devices', (d) => d.devices.length === 1 && d.active === null)
+	a.close()
+
+	await fetch(`${base}/app/api/impostazioni`, { method: 'PUT', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ connect: false }) })
+	assert.equal((await fetch(`${base}/app/api/connect?device=c`, { headers: h })).status, 409)
+	assert.equal((await (await fetch(`${base}/app/api/io`, { headers: h })).json()).connect, false)
+})

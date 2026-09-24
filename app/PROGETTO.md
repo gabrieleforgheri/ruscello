@@ -45,6 +45,12 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
       suonato, subito, e gli artisti seme). Si ricarica tornandoci, dopo un brano nuovo o un "mi piace".
       Il player manda `reportPlayback` (pause e fine brano). Decisione dell'owner: i consigli ci sono.
 
+- [x] Connect (24/09), come Spotify Connect: i dispositivi dell'utente si vedono, uno suona alla
+      volta, gli altri fanno da telecomando (`player.remote`) e possono prendersi la musica o
+      passarla. Server `src/connect.ts` (in memoria, SSE + POST, attivo = chi fa `claim`), app
+      `lib/connect.svelte.ts`, `DeviceSheet`. Si spegne per utente in Impostazioni (`user_prefs`).
+      Identita' per scheda (sessionStorage), nome per browser.
+
 ## Dove sta cosa
 - `src/app.ts` (Ruscello): serve `dist/` su `/app/`, login, porta di prova.
   `src/sso.ts` `backTo`: dopo il login si torna alla pagina dell'app.
@@ -87,3 +93,6 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
 - In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.
 - Sfondi colorati assoluti in cima alle pagine (`.bg`): `z-index: -1`, se no sul computer
   coprono le righe (non posizionate) e il titolo sparisce.
+- Connect: iPhone non fa partire l'audio senza un tocco su quel telefono: "passa la musica"
+  verso un iPhone che non ha ancora suonato mostra "Tocca play per ascoltare qui".
+  EventSource non riprova dopo una risposta d'errore (502 in un riavvio): si riapre a mano.

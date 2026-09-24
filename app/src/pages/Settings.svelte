@@ -11,6 +11,7 @@
 	import ConfirmSheet from '../components/ConfirmSheet.svelte'
 	import Icon from '../components/Icon.svelte'
 	import { closeSheet } from '../lib/sheet.svelte.ts'
+	import { connect, thisDevice, setConnectEnabled, renameDevice } from '../lib/connect.svelte.ts'
 
 	/* Impostazioni (SettingsView.swift): qualita' audio, spazio e download,
 	 * i collegamenti all'area personale di yrb4g.com, i crediti. */
@@ -42,6 +43,17 @@
 		})
 	}
 	const APP = 'https://github.com/fredric27/navify'
+	let busy = $state(false)
+	async function toggleConnect() {
+		busy = true
+		try {
+			await setConnectEnabled(!connect.enabled)
+			toast(connect.enabled ? t('Controllo da altri dispositivi acceso') : t('Controllo da altri dispositivi spento'))
+		} catch {
+			toast(t('Non è stato possibile salvare'))
+		}
+		busy = false
+	}
 </script>
 
 <TopBar title={t('Impostazioni')} />
@@ -53,6 +65,17 @@
 	<a class="row link" href="https://yrb4g.com/account/musica" target="_blank" rel="noopener"><span>{t('Password per le app')}</span><Icon name="external" size={18} /></a>
 	<a class="row link" href="https://yrb4g.com/account/musica#importa" target="_blank" rel="noopener"><span>{t('Importa playlist da altri servizi')}</span><Icon name="external" size={18} /></a>
 	<a class="row link" href="https://yrb4g.com/account" target="_blank" rel="noopener"><span>{t('La tua area personale su yrb4g.com')}</span><Icon name="external" size={18} /></a>
+
+	<h2>{t('Dispositivi')}</h2>
+	<!-- Connect: vale per tutti i dispositivi dell'utente (sul server, src/connect.ts) -->
+	<button class="row" onclick={toggleConnect} disabled={busy} role="switch" aria-checked={connect.enabled}>
+		<span>{t('Controlla la musica da altri dispositivi')}<small>{t('Su tutti i tuoi dispositivi: vedi dove suona la musica, comandala e passala da uno all’altro.')}</small></span>
+		<span class="switch" class:on={connect.enabled}></span>
+	</button>
+	<label class="row">
+		<span>{t('Nome di questo dispositivo')}</span>
+		<input class="name" value={thisDevice.name} maxlength="60" onchange={(e) => (renameDevice(e.currentTarget.value), toast(t('Nome salvato')))} />
+	</label>
 
 	<h2>{t('Qualità audio')}</h2>
 	<button class="row" onclick={() => choose('wifi', t('Streaming con il Wi-Fi'))}><span>{t('Streaming con il Wi-Fi')}</span><span class="v">{LABELS[settings.wifi]}</span></button>
@@ -98,6 +121,11 @@
 	.note { font-size: 12px; color: var(--text-2); padding: 4px var(--pad) 0; }
 	.bar { height: 4px; margin: 0 var(--pad); border-radius: 2px; background: var(--surface-highlight); overflow: hidden; }
 	.bar div { height: 100%; background: var(--accent); }
+	.switch { position: relative; flex: none; width: 44px; height: 26px; border-radius: 13px; background: var(--surface-highlight); transition: background 0.2s; }
+	.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.2s var(--ease); }
+	.switch.on { background: var(--accent); }
+	.switch.on::after { transform: translateX(18px); }
+	.name { width: 45%; min-width: 0; background: var(--field); border: 0; border-radius: 4px; padding: 8px 10px; color: var(--text); font: inherit; font-size: 14px; text-align: right; user-select: text; -webkit-user-select: text; }
 	.danger { margin: 16px var(--pad) 0; font-size: 14px; font-weight: 700; color: #f15e6c; }
 	.danger:disabled { opacity: 0.4; }
 	.logout { display: block; width: fit-content; margin: 36px auto 0; font-size: 14px; font-weight: 700; padding: 12px 32px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.5); text-decoration: none; }
