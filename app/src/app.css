@@ -51,8 +51,7 @@
 }
 
 * { box-sizing: border-box; }
-/* --canvas: il colore della barra di stato (statusbar.svelte.ts) */
-html, body { margin: 0; height: 100%; background: var(--canvas, var(--base)); color: var(--text); overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; background: var(--base); color: var(--text); overscroll-behavior: none; }
 /* un'app non seleziona il testo e non mostra il riquadro grigio al tocco */
 body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
