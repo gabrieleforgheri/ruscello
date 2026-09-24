@@ -36,7 +36,7 @@
 				<button class="item" onclick={action}><Icon name={icon} size={24} weight={1.7} />{label}</button>
 			{/each}
 			<a class="item" href="https://yrb4g.com/account/musica" target="_blank" rel="noopener"><Icon name="key" size={24} weight={1.7} />{t('Password per le app')}</a>
-			<a class="item" href="https://yrb4g.com/account" target="_blank" rel="noopener"><Icon name="external" size={24} weight={1.7} />{t('Area personale di yrb4g.com')}</a>
+			<a class="item" href="https://yrb4g.com/account" target="_blank" rel="noopener"><Icon name="external" size={24} weight={1.7} />{t('Il tuo account yG')}</a>
 			<a class="credit" href="https://github.com/fredric27/navify" target="_blank" rel="noopener">{t('Powered by Navify')} · GitHub</a>
 		</nav>
 	</div>

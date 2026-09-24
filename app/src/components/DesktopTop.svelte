@@ -22,7 +22,7 @@
 	]
 	const LINKS: [string, string][] = [
 		[t('Password per le app'), 'https://yrb4g.com/account/musica'],
-		[t('Area personale di yrb4g.com'), 'https://yrb4g.com/account']
+		[t('Il tuo account yG'), 'https://yrb4g.com/account']
 	]
 	const atHome = $derived(nav.tab === 'home' && top('home').route.name === 'home')
 	let input: HTMLInputElement
