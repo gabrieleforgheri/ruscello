@@ -125,8 +125,8 @@
 	.title { font-size: 14px; max-width: 100%; text-align: left; }
 	.artist { font-size: 12px; color: var(--text-2); max-width: 100%; text-align: left; }
 	.title:hover, .artist:hover { text-decoration: underline; color: var(--text); }
-	.center { display: flex; flex-direction: column; align-items: stretch; gap: 4px; max-width: 720px; width: 100%; justify-self: center; }
-	.buttons { display: flex; justify-content: center; align-items: center; gap: 16px; margin-bottom: 2px; }
+	.center { display: flex; flex-direction: column; align-items: stretch; gap: 6px; max-width: 720px; width: 100%; justify-self: center; }
+	.buttons { display: flex; justify-content: center; align-items: center; gap: 16px; }
 	.icon { position: relative; width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-2); }
 	.icon:hover:not(:disabled) { color: var(--text); }
 	.icon.strong { color: var(--text); }

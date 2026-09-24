@@ -52,7 +52,7 @@
 
 <style>
 	.inline { display: flex; align-items: center; gap: 8px; }
-	.inline .scrub { flex: 1; }
+	.inline .scrub { flex: 1; height: 16px; }
 	.t { font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; }
 	.inline .track { height: 4px; }
 	.inline .fill { background: #fff; }

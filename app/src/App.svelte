@@ -131,7 +131,7 @@
 	.wide .mini-slot :global(.mini) { max-width: 900px; margin: 0 auto; }
 	/* computer: pannelli arrotondati su fondo nero, come Spotify desktop, e la
 	   barra dei comandi sotto a tutta larghezza */
-	.desktop { bottom: var(--bar-h); display: grid; grid-template: 'top top top' 64px 'lib main panel' minmax(0, 1fr) / auto minmax(0, 1fr) auto; column-gap: 8px; padding: 0 8px; background: #000; }
+	.desktop { bottom: var(--bar-h); display: grid; grid-template: 'top top top' 64px 'lib main panel' minmax(0, 1fr) / auto minmax(0, 1fr) auto; column-gap: 8px; padding: 0 8px 8px; background: #000; }
 	.desktop :global(.topbar) { grid-area: top; }
 	.lib-side { grid-area: lib; width: clamp(240px, 22vw, 340px); overflow-y: auto; border-radius: 8px; background: var(--base); }
 	.desktop main { grid-area: main; border-radius: 8px; overflow: hidden; background: var(--base); }
