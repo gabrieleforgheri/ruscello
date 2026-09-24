@@ -8,6 +8,13 @@
 
 	let { id }: { id: string } = $props()
 	const album = $derived(api<{ album: Album }>('getAlbum', { id }).then((r) => r.album))
+	const context = $derived(`album:${id}`)
+	const playingHere = $derived(player.context === context && player.playing)
+
+	function playAll(a: Album) {
+		if (player.context === context) player.toggle()
+		else player.playList(a.song ?? [], 0, context)
+	}
 </script>
 
 <div class="page">
@@ -18,12 +25,12 @@
 			<h1>{a.name}</h1>
 			<p class="artist">{a.artist}</p>
 			<p class="meta">{t('Album')}{a.year ? ` • ${a.year}` : ''} • {tn(a.song?.length ?? 0, '1 brano', '{0} brani')}</p>
-			<button class="play" onclick={() => player.playList(a.song ?? [])} aria-label={t('Riproduci')}><Icon name="play" size={24} /></button>
+			<button class="play" onclick={() => playAll(a)} aria-label={playingHere ? t('Metti in pausa') : t('Riproduci')}><Icon name={playingHere ? 'pause' : 'play'} size={24} /></button>
 		</header>
 		<ol>
 			{#each a.song ?? [] as song, i (song.id)}
 				<li>
-					<button class="row" class:now={player.current?.id === song.id} onclick={() => player.playList(a.song ?? [], i)}>
+					<button class="row" class:now={player.current?.id === song.id} onclick={() => player.playList(a.song ?? [], i, context)}>
 						<span class="title ellipsis">{song.title}</span>
 						<span class="sub ellipsis">{song.artist}</span>
 					</button>

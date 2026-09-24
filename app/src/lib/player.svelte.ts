@@ -14,6 +14,9 @@ class Player {
 	time = $state(0)
 	duration = $state(0)
 	current = $derived(this.queue[this.index] as Song | undefined)
+	/** Da dove e' partita la coda ("album:12"): il bottone verde di quella
+	 *  pagina diventa pausa, come in Spotify, invece di ricominciare. */
+	context = $state<string>()
 	/** AirPlay: il selettore c'e' solo in Safari. */
 	airplay = $state(false)
 
@@ -23,8 +26,16 @@ class Player {
 		const a = this.audio
 		a.preload = 'auto'
 		a.setAttribute('x-webkit-airplay', 'allow')
-		a.addEventListener('playing', () => ((this.playing = true), (this.buffering = false)))
-		a.addEventListener('pause', () => (this.playing = false))
+		// playbackState tiene allineato il tasto della schermata di blocco
+		a.addEventListener('playing', () => {
+			this.playing = true
+			this.buffering = false
+			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'
+		})
+		a.addEventListener('pause', () => {
+			this.playing = false
+			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'
+		})
 		a.addEventListener('waiting', () => (this.buffering = true))
 		a.addEventListener('timeupdate', () => (this.time = a.currentTime))
 		a.addEventListener('durationchange', () => (this.duration = Number.isFinite(a.duration) ? a.duration : (this.current?.duration ?? 0)))
@@ -46,7 +57,8 @@ class Player {
 
 	/** Parte da `start` in una lista (un album, una playlist). Va chiamata da
 	 *  un tocco: la prima riproduzione iOS la concede solo cosi'. */
-	playList(songs: Song[], start = 0) {
+	playList(songs: Song[], start = 0, context?: string) {
+		this.context = context
 		this.queue = songs
 		this.index = start
 		this.load(true)
