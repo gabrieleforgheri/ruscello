@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { saveSong } from '../lib/save.ts'
 	import type { Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
@@ -69,7 +70,7 @@
 		{#if look === 'art' && song.album}
 			<button class="dalbum link ellipsis" onclick={(e) => (e.stopPropagation(), song.albumId && go({ name: 'album', id: song.albumId }))}>{song.album}</button>
 		{:else}<span class="dalbum"></span>{/if}
-		<button class="icon dsave" class:on={liked} onclick={(e) => (e.stopPropagation(), library.toggle({ kind: 'song', value: song }))} title={liked ? t('Rimuovi dai brani che ti piacciono') : t('Aggiungi ai brani che ti piacciono')}>
+		<button class="icon dsave" class:on={liked} onclick={(e) => (e.stopPropagation(), saveSong(song))} title={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
 			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={17} weight={1.7} />
 		</button>
 		<span class="dur">{song.duration ? clock(song.duration) : ''}</span>
@@ -125,7 +126,7 @@
 			</p>
 		</div>
 		{#if save}
-			<button class="icon press" class:on={liked} onclick={(e) => (e.stopPropagation(), library.toggle({ kind: 'song', value: song }))} aria-label={liked ? t('Rimuovi dai brani che ti piacciono') : t('Aggiungi ai brani che ti piacciono')}>
+			<button class="icon press" class:on={liked} onclick={(e) => (e.stopPropagation(), saveSong(song))} aria-label={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
 				<Icon name={liked ? 'saved-circle' : 'add-circle'} size={22} weight={1.6} />
 			</button>
 		{/if}

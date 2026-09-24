@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { saveSong } from '../lib/save.ts'
 	import { player, contextRoute } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { togglePanel } from '../lib/layout.svelte.ts'
@@ -47,7 +48,7 @@
 				<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{song.title}</button>
 				<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{song.artist}</button>
 			</div>
-			<button class="icon" class:on={liked} onclick={() => library.toggle({ kind: 'song', value: song })} title={liked ? t('Rimuovi dai brani che ti piacciono') : t('Aggiungi ai brani che ti piacciono')}>
+			<button class="icon" class:on={liked} onclick={() => saveSong(song)} title={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
 				<Icon name={liked ? 'saved-circle' : 'add-circle'} size={20} weight={1.7} />
 			</button>
 		</div>

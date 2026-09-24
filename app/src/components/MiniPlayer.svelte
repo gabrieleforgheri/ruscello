@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { saveSong } from '../lib/save.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { open } from '../lib/screens.svelte.ts'
@@ -41,7 +42,7 @@
 		{#if player.airplay}
 			<button class="icon" onclick={(e) => (e.stopPropagation(), player.showAirPlay())} aria-label="AirPlay"><Icon name="airplay" size={18} /></button>
 		{/if}
-		<button class="icon" class:on={liked} onclick={(e) => (e.stopPropagation(), library.toggle({ kind: 'song', value: song }))} aria-label={liked ? t('Rimuovi dai brani che ti piacciono') : t('Aggiungi ai brani che ti piacciono')}>
+		<button class="icon" class:on={liked} onclick={(e) => (e.stopPropagation(), saveSong(song))} aria-label={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
 			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={22} weight={1.6} />
 		</button>
 		<button class="icon" onclick={(e) => (e.stopPropagation(), player.toggle())} aria-label={player.playing ? t('Metti in pausa') : t('Riproduci')}>

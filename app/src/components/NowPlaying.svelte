@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { saveSong } from '../lib/save.ts'
 	import { player, contextLabel, contextRoute } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { screens, open } from '../lib/screens.svelte.ts'
@@ -102,7 +103,7 @@
 							<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{song.title}</button>
 							<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{song.artist}</button>
 						</div>
-						<button class="save press" class:on={liked} onclick={() => library.toggle({ kind: 'song', value: song })} aria-label={liked ? t('Rimuovi dai brani che ti piacciono') : t('Aggiungi ai brani che ti piacciono')}>
+						<button class="save press" class:on={liked} onclick={() => saveSong(song)} aria-label={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
 							<Icon name={liked ? 'saved-circle' : 'add-circle'} size={26} weight={1.6} />
 						</button>
 					</div>
