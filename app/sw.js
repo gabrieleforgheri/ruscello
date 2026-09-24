@@ -2,7 +2,7 @@
  *
  * - Il guscio dell'app (index, script, stile, font) si tiene sul telefono:
  *   l'app si apre anche senza rete. La lista dei file la scrive Vite alla
- *   build (vite.config.ts) al posto di __SHELL__.
+ *   build (vite.config.ts, serviceWorker()).
  * - Un brano scaricato (src/lib/offline.svelte.ts, cache yg-music-audio) si
  *   serve dal telefono al posto di /rest/stream. L'audio di iOS chiede il
  *   file a pezzi (Range: bytes=0-1, poi il resto) e non suona una risposta
