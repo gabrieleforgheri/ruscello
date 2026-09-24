@@ -23,7 +23,6 @@
 <style>
 	.bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 4px; height: calc(48px + var(--safe-top)); padding: var(--safe-top) 8px 0; margin-bottom: calc(-48px - var(--safe-top)); }
 	.fill { position: absolute; inset: 0; transition: background 0.4s; }
-	.fill::after { content: ''; position: absolute; inset: 0; background: rgb(0 0 0 / 0.25); }
 	.back { position: relative; width: 44px; height: 44px; display: grid; place-items: center; flex: none; }
 	.circle { position: absolute; width: 32px; height: 32px; border-radius: 50%; background: rgb(0 0 0 / 0.35); }
 	.back :global(svg) { position: relative; }

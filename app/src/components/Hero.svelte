@@ -19,6 +19,9 @@
 
 <style>
 	.bg { position: absolute; top: 0; left: 0; right: 0; background: linear-gradient(var(--tint) 0%, color-mix(in srgb, var(--tint) 75%, var(--base)) 42%, color-mix(in srgb, var(--tint) 28%, var(--base)) 72%, var(--base) 100%); transition: background 0.4s; pointer-events: none; }
+	/* tirando giu' in cima iOS fa rimbalzare la pagina: sopra deve esserci ancora
+	   la tinta, non il fondo nero sotto una barra di stato colorata */
+	.bg::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 100vh; background: var(--tint); }
 	.hero { position: relative; display: flex; justify-content: center; padding: calc(var(--safe-top) + 58px) 0 20px; }
 	.art { width: min(232px, 58vw); box-shadow: 0 10px 36px rgb(0 0 0 / 0.5); transform-origin: 50% 100%; }
 </style>
