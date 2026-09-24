@@ -2,7 +2,10 @@ import express, { type Router } from 'express'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getSetting, type User } from './db.ts'
-import { pageSession, webSsoConfig } from './sso.ts'
+import { pageSession, sessionUser, webSsoConfig } from './sso.ts'
+import { isImage, MAX_COVER, saveCover } from './covers.ts'
+import { writable } from './playlists.ts'
+import * as stats from './stats.ts'
 
 /* yG Music: la web app per il telefono (cartella app/, Svelte), su /app/.
  * Rifà Navify (github.com/fredric27/navify) nel browser, per chi ha un iPhone
@@ -28,6 +31,7 @@ export function appRouter(dir: string): Router | undefined {
 
 	// I file di Vite hanno l'impronta nel nome: si tengono un anno.
 	router.use('/assets', express.static(join(dir, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }))
+	router.use('/api', apiRouter())
 	// Il resto dei file (manifest, font) e' pubblico come il codice: il
 	// browser scarica il manifest senza cookie. Dietro al login ci sono i dati.
 	router.use(express.static(dir, { index: false }))
@@ -47,4 +51,42 @@ export function appRouter(dir: string): Router | undefined {
 		res.type('html').set('Cache-Control', 'no-cache').send(indexHtml)
 	})
 	return router
+}
+
+/** Le poche cose dell'app che Subsonic non prevede. Solo con la sessione e
+ *  dallo stesso sito (sessionUser controlla Sec-Fetch-Site), come /rest. */
+function apiRouter() {
+	const api = express.Router()
+	api.use((req, res, next) => {
+		const user = sessionUser(req)
+		if (!user) return void res.status(401).json({ error: 'sessione' })
+		req.user = user
+		next()
+	})
+
+	// chi e' collegato: l'iniziale in cima alla Home e il menu
+	api.get('/io', (req, res) => {
+		res.json({ username: req.user!.username, admin: req.user!.is_admin === 1 })
+	})
+
+	// Le statistiche d'ascolto dell'utente (le stesse del pannello, stats.ts),
+	// senza le parti che parlano degli altri utenti.
+	api.get('/statistiche', (req, res) => {
+		const p = stats.period(String(req.query.range ?? '30d')) ?? stats.period('30d')!
+		const r = stats.report(req.user!.id, p)
+		res.json({ range: r.range, overview: r.overview, lifetime: r.lifetime, top: r.top, pulse: r.pulse, clock: r.clock })
+	})
+
+	api.post('/playlist/:id/copertina', express.raw({ type: ['image/jpeg', 'image/png'], limit: MAX_COVER }), (req, res) => {
+		let playlist
+		try {
+			playlist = writable(String(req.params.id), req.user!)
+		} catch {
+			return void res.status(404).json({ error: 'playlist' })
+		}
+		if (!Buffer.isBuffer(req.body) || !isImage(req.body)) return void res.status(400).json({ error: 'immagine' })
+		saveCover(playlist.id, req.body)
+		res.json({ coverArt: `pl-${playlist.id}` })
+	})
+	return api
 }

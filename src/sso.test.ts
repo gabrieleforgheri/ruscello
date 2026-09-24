@@ -9,6 +9,8 @@ import { initSecrets } from './secrets.ts'
 import { getUser, initDb, setSetting } from './db.ts'
 import { backTo, playerLogin, webAuthRouter } from './sso.ts'
 import { appAllowed, appRouter } from './app.ts'
+import { initCovers } from './covers.ts'
+import { create } from './playlists.ts'
 import { subsonicRouter } from './subsonic/index.ts'
 import { webRouter } from './web.ts'
 
@@ -16,6 +18,7 @@ const dir = mkdtempSync(join(tmpdir(), 'ruscello-sso-'))
 process.env.RUSCELLO_SECRET ??= 'x'.repeat(64)
 initSecrets(dir)
 initDb(dir)
+initCovers(dir)
 
 // un authentik finto, come in oidc.test.ts
 let claims: Record<string, unknown> = {}
@@ -161,4 +164,34 @@ test('chi apre yG Music: amministratori, i nomi scritti, o tutti con *', () => {
 	assert.ok(appAllowed({ username: 'a', is_admin: 0 }, 'b, a'))
 	assert.ok(!appAllowed({ username: 'a', is_admin: 0 }, 'ab'))
 	assert.ok(appAllowed({ username: 'a', is_admin: 0 }, '*'))
+})
+
+test('API di yG Music: solo con la sessione e dallo stesso sito', async () => {
+	const res = await login({ email: 'api@e.invalid', preferred_username: 'api', groups: ['svc-musica'] })
+	const cookie = cookieOf(res)
+	assert.equal((await get('/app/api/io', { cookie })).status, 401, 'senza Sec-Fetch-Site niente')
+	assert.equal((await get('/app/api/io', { 'sec-fetch-site': 'same-origin' })).status, 401, 'senza cookie niente')
+	const io = await (await get('/app/api/io', { cookie, 'sec-fetch-site': 'same-origin' })).json()
+	assert.deepEqual(io, { username: 'api', admin: false })
+	const stats = (await (await get('/app/api/statistiche?range=7d', { cookie, 'sec-fetch-site': 'same-origin' })).json()) as { overview: { listens: number }; people?: unknown }
+	assert.equal(stats.overview.listens, 0)
+	assert.equal(stats.people, undefined, 'niente dati degli altri utenti')
+})
+
+test('copertina di una playlist: solo il proprietario, solo immagini vere', async () => {
+	const owner = cookieOf(await login({ email: 'cop@e.invalid', preferred_username: 'cop', groups: ['svc-musica'] }))
+	const other = cookieOf(await login({ email: 'altro2@e.invalid', preferred_username: 'altro2', groups: ['svc-musica'] }))
+	const id = create(getUser('cop')!, 'Mia', [])
+	const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100)])
+	const post = (cookie: string, body: Buffer, type = 'image/jpeg') =>
+		fetch(`${base}/app/api/playlist/${id}/copertina`, { method: 'POST', body, headers: { cookie, 'sec-fetch-site': 'same-origin', 'content-type': type } })
+	assert.equal((await post(other, jpeg)).status, 404, 'la playlist di un altro')
+	assert.equal((await post(owner, Buffer.from('<svg/>'), 'image/png')).status, 400, 'non e\' un\'immagine')
+	const ok = await post(owner, jpeg)
+	assert.equal(ok.status, 200)
+	assert.deepEqual(await ok.json(), { coverArt: `pl-${id}` })
+	const cover = await get(`/rest/getCoverArt?id=pl-${id}&f=json`, { cookie: owner, 'sec-fetch-site': 'same-origin' })
+	assert.equal(cover.status, 200)
+	assert.equal(cover.headers.get('cache-control'), 'no-cache')
+	assert.deepEqual(Buffer.from(await cover.arrayBuffer()), jpeg)
 })

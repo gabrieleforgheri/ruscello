@@ -14,6 +14,7 @@ import { portaleRouter } from './portale.ts'
 import { authRouter } from './oidc.ts'
 import { webAuthRouter } from './sso.ts'
 import { appRouter } from './app.ts'
+import { initCovers } from './covers.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -27,6 +28,7 @@ const adminPort = Number(process.env.ADMIN_PORT ?? 4534)
 initSecrets(dataDir)
 initDb(dataDir)
 initCache(dataDir)
+initCovers(dataDir)
 startSweeper()
 
 if (listUsers().length === 0) {

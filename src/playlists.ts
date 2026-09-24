@@ -1,4 +1,5 @@
 import { getDb, getSetting, setSetting, transaction, type Playlist, type User } from './db.ts'
+import { dropCover, hasCover } from './covers.ts'
 import { cached, type CAlbum, type CTrack } from './catalog.ts'
 import type { Ctx } from './subsonic/entities.ts'
 
@@ -19,7 +20,7 @@ function readable(p: Playlist | undefined, user: User) {
 	return p && (p.user_id === user.id || p.public === 1 || user.is_admin === 1) ? p : undefined
 }
 
-function writable(id: string, user: User): Playlist {
+export function writable(id: string, user: User): Playlist {
 	const p = row(id)
 	if (!p) throw new Error('Playlist non trovata')
 	if (p.user_id !== user.id && user.is_admin !== 1) throw new Error('Playlist di un altro utente')
@@ -111,6 +112,7 @@ export function remove(id: string, user: User) {
 		const playlist = writable(id, user)
 		getDb().prepare('DELETE FROM playlist_tracks WHERE playlist_id = ?').run(playlist.id)
 		getDb().prepare('DELETE FROM playlists WHERE id = ?').run(playlist.id)
+		dropCover(playlist.id)
 	})
 }
 
@@ -128,7 +130,7 @@ export function toSubsonic(p: Playlist, ctx: Ctx) {
 		duration: tracks.reduce((n, t) => n + t.duration, 0),
 		created: new Date(p.created_at).toISOString(),
 		changed: new Date(p.changed_at).toISOString(),
-		coverArt: tracks[0]?.albumId,
+		coverArt: hasCover(p.id) ? `pl-${p.id}` : tracks[0]?.albumId,
 		starred: ctx.starred.has(`pl-${p.id}`) ? new Date(ctx.starred.get(`pl-${p.id}`)!).toISOString() : undefined
 	}
 }

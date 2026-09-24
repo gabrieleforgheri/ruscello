@@ -1,4 +1,5 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express'
+import { coverExists, coverFile } from '../covers.ts'
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -746,6 +747,13 @@ async function streamTrack(req: Request, res: Response) {
 async function coverArt(req: Request, res: Response) {
 	const id = required(req, 'id')
 	const size = num(req, 'size')
+	// la copertina scelta dal telefono per una playlist (covers.ts): cambia
+	// quando la si sostituisce, quindi si ricontrolla ogni volta
+	if (id.startsWith('pl-') && coverExists(id.slice(3))) {
+		res.setHeader('Cache-Control', 'no-cache')
+		res.sendFile(coverFile(id.slice(3)))
+		return
+	}
 	const entity =
 		catalog.cached<catalog.CTrack | catalog.CAlbum | catalog.CArtist>(id, true) ??
 		(catalog.parseId(id)?.kind === 'track' ? await catalog.getTrack(id) : undefined)
