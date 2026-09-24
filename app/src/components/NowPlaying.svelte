@@ -71,8 +71,8 @@
 				<div class="bar grab">
 					<button class="icon" onclick={popOverlay} aria-label={t('Chiudi')}><Icon name="down" size={22} weight={2.4} /></button>
 					<button class="from" onclick={() => { const r = contextRoute(player.context); if (r) go(r) }}>
-						<span class="kind">{contextLabel(player.context)}</span>
-						<span class="ctx ellipsis">{player.context?.title ?? ''}</span>
+						<!-- come Spotify: solo il nome della sorgente; il tipo resta per i lettori di schermo -->
+						<span class="ctx ellipsis" aria-label="{contextLabel(player.context)}: {player.context?.title ?? ''}">{player.context?.title || contextLabel(player.context)}</span>
 					</button>
 					<button class="icon" onclick={() => openSheet(SongActions, { song })} aria-label={t('Altre opzioni')}><Icon name="more" size={20} /></button>
 				</div>
@@ -165,13 +165,14 @@
 	.np.dragging { transition: none; }
 	@keyframes up { from { transform: translateY(100%); } }
 	.scroll { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; }
-	.player { display: flex; flex-direction: column; min-height: 100dvh; padding: var(--safe-top) 24px calc(var(--safe-bottom) + 12px); }
+	/* un po' meno alto dello schermo: sotto si affaccia la scheda del testo,
+	   come in Spotify, e si capisce che si scorre */
+	.player { display: flex; flex-direction: column; min-height: calc(100dvh - 64px); padding: var(--safe-top) 24px 20px; }
 	.grab { touch-action: none; }
 	.bar { display: flex; align-items: center; gap: 4px; margin: 4px -12px 0; height: 52px; }
 	.icon { width: 40px; height: 40px; display: grid; place-items: center; flex: none; }
 	.from { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
-	.kind { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(255 255 255 / 0.72); }
-	.ctx { font-size: 14px; font-weight: 700; max-width: 100%; }
+	.ctx { font-size: 15px; font-weight: 700; max-width: 100%; }
 	.art-wrap { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; margin: 0 -24px; padding: 3vh 0; min-height: 0; }
 	.art-row { display: flex; gap: 48px; transition: transform 0.35s var(--ease); }
 	.art-row.dragging { transition: none; }

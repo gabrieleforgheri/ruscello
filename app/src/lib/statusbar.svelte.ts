@@ -10,6 +10,10 @@ export function setThemeColor(color: string) {
 	const rgb = color.match(/^rgb\((\d+)[ ,]+(\d+)[ ,]+(\d+)\)$/)
 	const value = rgb ? '#' + rgb.slice(1).map((n) => Number(n).toString(16).padStart(2, '0')).join('') : color
 	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', value)
+	// iOS 26 nell'app installata colora la barra di stato col fondo della
+	// pagina, non con theme-color: col player aperto restava scura sopra la
+	// copertina rossa (screenshot dell'owner, 24/09). Si cambiano tutti e due.
+	document.documentElement.style.setProperty('--canvas', value)
 }
 
 /* La fascia vuota in fondo (WebKit bug 301108). Un'app aggiunta alla Home

@@ -81,6 +81,8 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
   opaca, colorata da `theme-color` che segue la pagina (`lib/statusbar.svelte.ts`).
   iOS legge lo stile della barra solo all'installazione: un'app aggiunta prima va
   reinstallata; finché no, `fixBottomBand()` toglie il margine doppio in fondo.
+  Nell'app installata la barra di stato prende (a quanto pare) il fondo della pagina,
+  non theme-color: `setThemeColor` cambia tutti e due (`--canvas` su html e body).
 - In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.
 - Sfondi colorati assoluti in cima alle pagine (`.bg`): `z-index: -1`, se no sul computer
   coprono le righe (non posizionate) e il titolo sparisce.
