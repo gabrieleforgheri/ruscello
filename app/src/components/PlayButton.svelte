@@ -6,8 +6,9 @@
 </script>
 
 <button class="play press" style:width="{size}px" style:height="{size}px" {onclick} aria-label={playing ? t('Metti in pausa') : t('Riproduci')}>
-	<!-- il triangolo e' otticamente piu' a destra: si compensa -->
-	<span style:transform={playing ? '' : `translateX(${size * 0.03}px)`}><Icon name={playing ? 'pause' : 'play'} size={Math.round(size * 0.42)} /></span>
+	<!-- il disegno del triangolo e' gia' spostato a destra quanto serve (il suo
+	     baricentro cade al centro): un altro spostamento qui lo decentrava di 3,6 px -->
+	<Icon name={playing ? 'pause' : 'play'} size={Math.round(size * 0.42)} />
 </button>
 
 <style>
