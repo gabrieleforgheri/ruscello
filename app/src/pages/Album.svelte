@@ -13,6 +13,7 @@
 	import SongRow from '../components/SongRow.svelte'
 	import PlayButton from '../components/PlayButton.svelte'
 	import Icon from '../components/Icon.svelte'
+	import DownloadButton from '../components/DownloadButton.svelte'
 	import Cover from '../components/Cover.svelte'
 	import Shelf from '../components/Shelf.svelte'
 	import Card from '../components/Card.svelte'
@@ -71,9 +72,7 @@
 		<button class="icon press" class:on={saved} onclick={() => album && library.toggle({ kind: 'album', value: album })} aria-label={saved ? t('Rimuovi dalla libreria') : t('Salva nella libreria')}>
 			<Icon name={saved ? 'saved-circle' : 'add-circle'} size={26} weight={1.6} />
 		</button>
-		<button class="icon press" class:on={downloads.has(id)} onclick={() => album && downloads.toggle({ kind: 'album', value: album }, songs)} aria-label={downloads.has(id) ? t('Rimuovi download') : t('Scarica')}>
-			<Icon name={downloads.has(id) ? 'downloaded' : 'download'} size={26} weight={1.6} />
-		</button>
+		<DownloadButton {id} onclick={() => album && downloads.toggle({ kind: 'album', value: album }, songs)} />
 		<button class="icon press" onclick={() => album && openSheet(CollectionActions, { target: { kind: 'album', value: album }, onpage: true })} aria-label={t("Altre opzioni per l'album")}>
 			<Icon name="more" size={22} />
 		</button>

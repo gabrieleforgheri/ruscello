@@ -20,6 +20,7 @@
 	import PlaylistEdit from '../components/PlaylistEdit.svelte'
 	import AddSongs from '../components/AddSongs.svelte'
 	import Failed from '../components/Failed.svelte'
+	import DownloadButton from '../components/DownloadButton.svelte'
 	import { layout } from '../lib/layout.svelte.ts'
 
 	/* La pagina di una playlist (PlaylistView.swift). Le proprie si
@@ -105,9 +106,7 @@
 				<Icon name={saved ? 'saved-circle' : 'add-circle'} size={26} weight={1.6} />
 			</button>
 		{/if}
-		<button class="icon press" class:on={downloads.has(id)} onclick={() => playlist && downloads.toggle({ kind: 'playlist', value: playlist }, songs)} aria-label={downloads.has(id) ? t('Rimuovi download') : t('Scarica')}>
-			<Icon name={downloads.has(id) ? 'downloaded' : 'download'} size={26} weight={1.6} />
-		</button>
+		<DownloadButton {id} onclick={() => playlist && downloads.toggle({ kind: 'playlist', value: playlist }, songs)} />
 		<button class="icon press" onclick={() => playlist && openSheet(CollectionActions, { target: { kind: 'playlist', value: playlist, onchange: load }, onpage: true })} aria-label={t('Altre opzioni per la playlist')}>
 			<Icon name="more" size={22} />
 		</button>

@@ -87,7 +87,8 @@
 		<ActionRow icon={saved ? 'saved-circle' : 'add-circle'} accent={saved} label={saved ? t('Rimuovi dalla libreria') : t('Aggiungi alla libreria')} onclick={toggleSave} />
 	{/if}
 	{#if target.kind !== 'artist'}
-		<ActionRow icon={downloads.has(v.id) ? 'downloaded' : 'download'} accent={downloads.has(v.id)} label={downloads.has(v.id) ? t('Rimuovi download') : t('Scarica')} onclick={async () => (closeSheet(), downloads.toggle(target as never, await songs()))} />
+		{@const dl = downloads.action(v.id)}
+		<ActionRow icon={dl.icon} accent={dl.accent} label={dl.label} onclick={async () => (closeSheet(), downloads.toggle(target as never, await songs()))} />
 		<ActionRow icon="add-circle" label={t('Aggiungi a una playlist')} onclick={async () => openSheet(AddToPlaylist, { songs: await songs() })} />
 	{/if}
 	<ActionRow icon="queue" label={t('Riproduci dopo')} onclick={() => queue('next')} />

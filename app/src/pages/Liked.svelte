@@ -10,6 +10,7 @@
 	import SongRow from '../components/SongRow.svelte'
 	import PlayButton from '../components/PlayButton.svelte'
 	import Icon from '../components/Icon.svelte'
+	import DownloadButton from '../components/DownloadButton.svelte'
 	import FindBar from '../components/FindBar.svelte'
 	import SortSheet from '../components/SortSheet.svelte'
 
@@ -35,9 +36,7 @@
 	<h1>{t('Brani che ti piacciono')}</h1>
 	<p class="meta">{tn(library.songs.length, '1 brano', '{0} brani')}</p>
 	<div class="actions">
-		<button class="icon press" class:on={downloads.has('liked')} onclick={() => downloads.toggle({ kind: 'liked' }, library.songs)} aria-label={downloads.has('liked') ? t('Rimuovi download') : t('Scarica')}>
-			<Icon name={downloads.has('liked') ? 'downloaded' : 'download'} size={26} weight={1.6} />
-		</button>
+		<DownloadButton id="liked" onclick={() => downloads.toggle({ kind: 'liked' }, library.songs)} />
 		<span class="grow"></span>
 		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
 		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, all.map((x) => x.song))} />

@@ -487,5 +487,13 @@
 	"{0} ascoltatori mensili": "{0} monthly listeners",
 	"Allarga": "Expand",
 	"Riduci": "Collapse",
-	"Esci da schermo intero": "Exit full screen"
+	"Esci da schermo intero": "Exit full screen",
+	"Annulla download ({0}%)": "Cancel download ({0}%)",
+	"Riprendi download": "Resume download",
+	"Download di {0} iniziato": "Downloading {0}",
+	"{0} scaricato": "{0} downloaded",
+	"{0} brani non sono stati scaricati: tocca di nuovo il tasto per riprovare": "{0} songs couldn't be downloaded: tap the button again to retry",
+	"Scaricati {0} di {1}: apri e tocca la freccia per riprendere": "{0} of {1} downloaded: open it and tap the arrow to resume",
+	"Download in corso": "Downloading",
+	"In attesa di download": "Waiting to download"
 }

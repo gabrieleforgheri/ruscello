@@ -12,15 +12,20 @@ import { t } from './i18n.ts'
  * brano e' scaricato, con le richieste Range che l'audio di iOS pretende. I
  * dati (brani, raccolte) stanno in localStorage.
  *
- * ponytail: un brano per volta e nessuna ripresa a meta'; se l'app si
- * chiude durante un download, i brani mancanti si riscaricano al prossimo
- * "Scarica". Per migliaia di brani servirebbe una coda persistente. */
+ * Come Spotify: la raccolta compare subito fra gli scaricati, il tasto mostra
+ * l'avanzamento e dentro ogni brano dice se e' scaricato, in attesa o in
+ * download (prima diventava "scaricata" subito, senza dire niente). Se l'app
+ * si chiude a meta', alla riapertura il download riprende da dove era.
+ *
+ * ponytail: un brano per volta; per migliaia di brani servirebbe una coda
+ * in parallelo. */
 
 export const AUDIO = 'yg-music-audio'
 export const COVERS = 'yg-music-copertine'
 const META = 'yg-music:scaricati'
 export const audioKey = (id: string) => `/app/scaricati/${encodeURIComponent(id)}`
 
+export type DownloadState = 'none' | 'downloading' | 'partial' | 'done'
 export type Collection = { id: string; kind: 'album' | 'playlist' | 'liked'; title: string; subtitle: string; coverArt?: string; songIds: string[] }
 type Target = { kind: 'album'; value: Album } | { kind: 'playlist'; value: Playlist } | { kind: 'liked' }
 
@@ -31,6 +36,10 @@ class Downloads {
 	ids = $state(new Set<string>())
 	/** raccolte in corso: quanti fatti su quanti */
 	progress = $state<Record<string, { done: number; total: number }>>({})
+	/** il brano che si sta scaricando adesso */
+	active = $state<string | null>(null)
+	/** i brani delle raccolte in corso: quelli non ancora sul telefono sono in attesa */
+	pending = $derived(new Set(this.collections.filter((c) => this.progress[c.id]).flatMap((c) => c.songIds)))
 	private queue: Promise<void> = Promise.resolve()
 
 	constructor() {
@@ -42,6 +51,15 @@ class Downloads {
 				this.ids = new Set(m.ids ?? [])
 			}
 		} catch {}
+		// un download interrotto (app chiusa a meta') riprende da solo
+		setTimeout(() => {
+			if (!navigator.onLine) return
+			for (const c of this.collections) if (this.state(c.id) === 'partial') this.sync(c.id, this.stored(c))
+		}, 3000)
+	}
+
+	private stored(c: Collection) {
+		return c.songIds.map((id) => this.songs[id]).filter((s): s is Song => !!s)
 	}
 
 	private persist() {
@@ -50,10 +68,43 @@ class Downloads {
 		} catch {}
 	}
 
-	/** Una raccolta scaricata (o in corso), o un brano scaricato. */
+	/** Una raccolta scaricata tutta, o un brano scaricato. */
 	has(id: string) {
-		return this.collections.some((c) => c.id === id) || this.ids.has(id)
+		return this.state(id) === 'done' || this.ids.has(id)
 	}
+
+	/** partial: chiesta ma non finita, e non in corso (app chiusa, brani non riusciti). */
+	state(id: string): DownloadState {
+		const c = this.collections.find((x) => x.id === id)
+		if (!c) return 'none'
+		if (this.progress[id]) return 'downloading'
+		return c.songIds.every((s) => this.ids.has(s)) ? 'done' : 'partial'
+	}
+
+	/** Lo stato di un brano, per la sua riga. */
+	songState(id: string): 'done' | 'downloading' | 'queued' | undefined {
+		if (this.ids.has(id)) return 'done'
+		if (this.active === id) return 'downloading'
+		if (this.pending.has(id)) return 'queued'
+	}
+
+	/** Da 0 a 1, per il cerchio del tasto. */
+	fraction(id: string) {
+		const p = this.progress[id]
+		if (p) return p.total ? p.done / p.total : 0
+		const c = this.collections.find((x) => x.id === id)
+		return c?.songIds.length ? c.songIds.filter((s) => this.ids.has(s)).length / c.songIds.length : 0
+	}
+
+	/** La voce "download" nei menu, secondo lo stato. */
+	action(id: string): { icon: 'download' | 'downloaded'; label: string; accent: boolean } {
+		const s = this.state(id)
+		if (s === 'done') return { icon: 'downloaded', label: t('Rimuovi download'), accent: true }
+		if (s === 'downloading') return { icon: 'download', label: t('Annulla download ({0}%)', Math.round(this.fraction(id) * 100)), accent: true }
+		if (s === 'partial') return { icon: 'download', label: t('Riprendi download'), accent: false }
+		return { icon: 'download', label: t('Scarica'), accent: false }
+	}
+
 
 	/** Album e playlist scaricati si aprono dal telefono, con o senza rete. */
 	async album(id: string): Promise<Album | undefined> {
@@ -71,9 +122,12 @@ class Downloads {
 		return { id, name: c.title, owner: c.subtitle, coverArt: c.coverArt, entry, songCount: entry.length }
 	}
 
+	/** Il tasto: scarica, annulla mentre scarica, riprende se e' a meta', toglie se e' finito. */
 	toggle(target: Target, songs: Song[]) {
 		const id = target.kind === 'liked' ? 'liked' : target.value.id
-		if (this.collections.some((c) => c.id === id)) return this.remove(id)
+		const state = this.state(id)
+		if (state === 'partial') return this.sync(id, songs.length ? songs : this.stored(this.collections.find((c) => c.id === id)!))
+		if (state !== 'none') return this.remove(id)
 		const c: Collection =
 			target.kind === 'liked'
 				? { id, kind: 'liked', title: t('Brani che ti piacciono'), subtitle: '', songIds: [] }
@@ -103,11 +157,13 @@ class Downloads {
 		const missing = songs.filter((s) => !this.ids.has(s.id))
 		if (!missing.length) return
 		this.progress[c.id] = { done: songs.length - missing.length, total: songs.length }
+		if (missing.length === songs.length) toast(t('Download di {0} iniziato', c.title))
 		const covers = await caches.open(COVERS)
 		if (c.coverArt) for (const size of [120, 300, 600]) covers.add(coverUrl(c.coverArt, size)).catch(() => {})
 		let failed = 0
 		for (const s of missing) {
 			if (!this.collections.some((x) => x.id === c.id)) break // tolta nel frattempo
+			this.active = s.id
 			try {
 				const res = await fetch(streamUrl(s.id, qualityParams(settings.download)), { credentials: 'same-origin' })
 				if (!res.ok) throw new Error(String(res.status))
@@ -119,11 +175,15 @@ class Downloads {
 			} catch {
 				failed++
 			}
+			this.active = null
 			const p = this.progress[c.id]
 			if (p) p.done++
 		}
+		const stopped = !this.collections.some((x) => x.id === c.id)
 		delete this.progress[c.id]
-		if (failed) toast(t('{0} brani non sono stati scaricati', failed))
+		if (stopped) return
+		if (failed) toast(t('{0} brani non sono stati scaricati: tocca di nuovo il tasto per riprovare', failed))
+		else toast(t('{0} scaricato', c.title))
 	}
 
 	remove(id: string) {

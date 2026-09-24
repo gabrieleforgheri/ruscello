@@ -22,7 +22,7 @@
 				<div class="text">
 					<p class="ellipsis">{c.title}</p>
 					<p class="sub">
-						{#if p}{t('Download in corso: {0} di {1}', p.done, p.total)}{:else}{tn(c.songIds.length, '1 brano', '{0} brani')}{/if}
+						{#if p}{t('Download in corso: {0} di {1}', p.done, p.total)}{:else if downloads.state(c.id) === 'partial'}{t('Scaricati {0} di {1}: apri e tocca la freccia per riprendere', c.songIds.filter((s) => downloads.ids.has(s)).length, c.songIds.length)}{:else}{tn(c.songIds.length, '1 brano', '{0} brani')}{/if}
 					</p>
 					{#if p}<div class="bar"><div style:width="{(p.done / Math.max(1, p.total)) * 100}%"></div></div>{/if}
 				</div>

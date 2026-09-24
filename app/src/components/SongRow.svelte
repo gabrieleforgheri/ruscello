@@ -44,6 +44,7 @@
 	const menu = () => openSheet(SongActions, { song, playlist })
 
 	const current = $derived(player.current?.id === song.id)
+	const dl = $derived(downloads.songState(song.id))
 	const liked = $derived(library.has(song.id))
 	const secondary = $derived(plays ? plays.toLocaleString(lang) : look === 'plain' || !song.album || song.album === song.title ? (song.artist ?? '') : [song.artist, song.album].filter(Boolean).join(' • '))
 
@@ -51,6 +52,13 @@
 	let dx = $state(0)
 	let settling = $state(false)
 </script>
+
+<!-- scaricato (freccia verde), in download (cerchio che gira) o in attesa (freccia grigia), come Spotify -->
+{#snippet dlBadge()}
+	{#if dl === 'done'}<span class="badge" title={t('Scaricato')}><Icon name="downloaded" size={12} /></span>
+	{:else if dl === 'downloading'}<span class="spin" title={t('Download in corso')}></span>
+	{:else if dl === 'queued'}<span class="badge wait" title={t('In attesa di download')}><Icon name="download" size={12} weight={2} /></span>{/if}
+{/snippet}
 
 {#if layout.desktop}
 	<!-- sul computer: colonne come Spotify desktop; il numero diventa play al
@@ -65,6 +73,7 @@
 			<div class="text">
 				<p class="title ellipsis" class:current>{song.title}</p>
 				<p class="sub ellipsis">
+					{@render dlBadge()}
 					{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
 					{#if song.artistId}<button class="link" onclick={(e) => (e.stopPropagation(), go({ name: 'artist', id: song.artistId! }))}>{song.artist}</button>{:else}{song.artist}{/if}
 				</p>
@@ -123,7 +132,7 @@
 				{#if current && player.playing && look === 'plain'}<Equalizer />{/if}{song.title}
 			</p>
 			<p class="sub ellipsis">
-				{#if downloads.has(song.id)}<span class="badge"><Icon name="downloaded" size={12} /></span>{/if}
+				{@render dlBadge()}
 				{#if liked && !save}<span class="badge"><Icon name="heart-fill" size={11} /></span>{/if}
 				{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
 				{secondary}
@@ -157,6 +166,9 @@
 	.title.current { color: var(--accent); }
 	.sub { font-size: 13px; color: var(--text-2); margin-top: 2px; display: flex; align-items: center; gap: 5px; }
 	.badge { color: var(--accent); display: inline-flex; flex: none; }
+	.badge.wait { color: var(--text-2); }
+	.spin { flex: none; width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid rgb(255 255 255 / 0.25); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+	@keyframes spin { to { transform: rotate(360deg); } }
 	.e { flex: none; font-size: 9px; font-weight: 700; line-height: 1; padding: 2px 4px; border-radius: 2px; background: var(--text-2); color: var(--base); }
 	.icon { width: 32px; height: 44px; display: grid; place-items: center; color: var(--text-2); flex: none; }
 	.icon.on { color: var(--accent); }

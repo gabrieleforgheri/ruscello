@@ -57,7 +57,7 @@
 			// gli artisti appena ascoltati, anche se non li segui: come i recenti di Spotify
 			...recents.people.filter((a) => !followed.has(a.id)).slice(0, 5).map((a): Item => ({ kind: 'artist', key: `artist:${a.id}`, id: a.id, title: a.name, subtitle: t('Artista'), cover: a.id, route: { name: 'artist', id: a.id }, value: { id: a.id, name: a.name }, followed: false }))
 		]
-		let list = filter === 'all' ? all : filter === 'downloaded' ? all.filter((x) => downloads.has(x.id)) : all.filter((x) => x.kind === filter || (filter === 'playlist' && x.kind === 'liked'))
+		let list = filter === 'all' ? all : filter === 'downloaded' ? all.filter((x) => downloads.state(x.id) !== 'none') : all.filter((x) => x.kind === filter || (filter === 'playlist' && x.kind === 'liked'))
 		if (sort === 'alpha') list = list.toSorted((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
 		if (sort === 'creator') list = list.toSorted((a, b) => a.subtitle.localeCompare(b.subtitle) || a.title.localeCompare(b.title))
 		// i fissati in cima, nell'ordine in cui sono stati fissati
@@ -89,9 +89,7 @@
 			{ icon: 'queue', label: t('Riproduci dopo'), run: () => enqueue(item, 'next') }
 		]
 		const download = (target: never, songsTarget: Parameters<typeof songsOf>[0]): MenuItem => ({
-			icon: downloads.has(item.id) ? 'downloaded' : 'download',
-			label: downloads.has(item.id) ? t('Rimuovi download') : t('Scarica'),
-			accent: downloads.has(item.id),
+			...downloads.action(item.id),
 			run: async () => downloads.toggle(target, await songsOf(songsTarget))
 		})
 		const create: MenuItem = { icon: 'plus', label: t('Crea playlist'), run: () => openSheet(CreateSheet, {}) }
