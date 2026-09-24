@@ -12,6 +12,7 @@
 	import NowPlaying from './components/NowPlaying.svelte'
 	import Queue from './components/Queue.svelte'
 	import LyricsFull from './components/LyricsFull.svelte'
+	import ExpandedNow from './components/ExpandedNow.svelte'
 	import Sheets from './components/Sheets.svelte'
 	import SideMenu from './components/SideMenu.svelte'
 	import Toasts from './components/Toasts.svelte'
@@ -112,6 +113,7 @@
 		</aside>
 	{/if}
 	{#if desktop}<div class="player-bar"><PlayerBar /></div>{/if}
+	{#if desktop && layout.expanded}<ExpandedNow tint={lyricsTint} />{/if}
 
 	{#if screens.player}<NowPlaying />{/if}
 	{#if screens.queue}<Queue />{/if}

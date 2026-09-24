@@ -2,7 +2,9 @@
 	import { saveSong } from '../lib/save.ts'
 	import { player, contextRoute } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
-	import { togglePanel } from '../lib/layout.svelte.ts'
+	import { layout, togglePanel } from '../lib/layout.svelte.ts'
+	import { openSheet } from '../lib/sheet.svelte.ts'
+	import SongActions from './SongActions.svelte'
 	import { go } from '../lib/router.svelte.ts'
 	import { artistInfo, getArtist, type Artist } from '../lib/subsonic.ts'
 	import { t } from '../lib/i18n.ts'
@@ -38,8 +40,11 @@
 
 <div class="now">
 	<div class="head">
+		<!-- come Spotify: chiudi il pannello, la sorgente, altro, allarga a tutta la finestra -->
+		<button class="icon" onclick={() => togglePanel('now')} title={t('Chiudi')}><Icon name="panel-close" size={18} /></button>
 		<button class="ctx ellipsis" onclick={openContext}>{player.context?.title || song.album}</button>
-		<button class="icon" onclick={() => togglePanel('now')} title={t('Chiudi')}><Icon name="close" size={16} weight={2.2} /></button>
+		<button class="icon" onclick={() => openSheet(SongActions, { song })} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={16} /></button>
+		<button class="icon" onclick={() => (layout.expanded = true)} title={t('Allarga')}><Icon name="expand" size={16} /></button>
 	</div>
 	<div class="scroll">
 		<div class="cover"><Cover id={song.coverArt} size={600} radius="8px" /></div>
@@ -80,7 +85,7 @@
 
 <style>
 	.now { height: 100%; display: flex; flex-direction: column; background: var(--base); border-radius: 8px; overflow: hidden; }
-	.head { display: flex; align-items: center; gap: 8px; padding: 16px 12px 8px 16px; }
+	.head { display: flex; align-items: center; gap: 4px; padding: 16px 12px 8px 8px; }
 	.ctx { flex: 1; min-width: 0; text-align: left; font-size: 16px; font-weight: 700; }
 	.ctx:hover { text-decoration: underline; }
 	.icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); flex: none; }

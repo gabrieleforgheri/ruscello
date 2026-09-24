@@ -12,7 +12,8 @@
 	 * centro; toccare una riga salta a quel punto del brano. Se si scorre a
 	 * mano si smette di seguire finche' non si torna al centro. */
 	/** embedded: nel pannello a destra del computer; i comandi stanno nella barra in basso */
-	let { tint, embedded = false }: { tint: string; embedded?: boolean } = $props()
+	/** big: nella vista allargata del computer (ExpandedNow), righe grandi e senza intestazione */
+	let { tint, embedded = false, big = false }: { tint: string; embedded?: boolean; big?: boolean } = $props()
 	const close = () => (embedded ? togglePanel('lyrics') : popOverlay())
 	const lines = $derived(nowLyrics.value?.line ?? [])
 	const synced = $derived(isSynced(nowLyrics.value))
@@ -29,7 +30,8 @@
 	})
 </script>
 
-<div class="full" class:embedded style:background={tint}>
+<div class="full" class:embedded class:big style:background={tint}>
+	{#if !big}
 	<div class="bar">
 		<button class="icon" onclick={close} aria-label={t('Chiudi')}><Icon name={embedded ? 'close' : 'down'} size={embedded ? 18 : 22} weight={2.4} /></button>
 		<div class="what">
@@ -38,6 +40,7 @@
 		</div>
 		{#if !embedded}<span class="icon"></span>{/if}
 	</div>
+	{/if}
 	<div class="lines" role="presentation" bind:this={box} ontouchmove={() => (follow = false)} onwheel={() => (follow = false)}>
 		{#each lines as line, i}
 			<button class="line" class:sung={synced && i <= at} class:now={i === at} disabled={!synced} onclick={() => line.start !== undefined && (player.seek(line.start / 1000), (follow = true))}>
@@ -68,6 +71,9 @@
 	.embedded .line { font-size: 22px; }
 	.embedded .lines { padding-bottom: 30%; }
 	.embedded .resume { bottom: 20px; }
+	.big { border-radius: 0; background: transparent !important; }
+	.big .line { font-size: clamp(28px, 3.6vw, 52px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; padding: 10px 0; }
+	.big .lines { padding: 40px 14% 40vh; }
 	.bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
 	.icon { width: 40px; height: 40px; display: grid; place-items: center; flex: none; }
 	.what { flex: 1; min-width: 0; text-align: center; }

@@ -20,7 +20,9 @@ export const layout = $state({
 	wide: wideQuery.matches,
 	desktop: desktopQuery.matches,
 	/** il pannello a destra, solo sul computer; come Spotify parte aperto su "in riproduzione" */
-	panel: (saved === 'none' ? null : (saved ?? 'now')) as Panel
+	panel: (saved === 'none' ? null : (saved ?? 'now')) as Panel,
+	/** "in riproduzione" allargato a tutta la finestra (ExpandedNow), sopra tutto tranne la barra dei comandi */
+	expanded: false
 })
 
 function update() {

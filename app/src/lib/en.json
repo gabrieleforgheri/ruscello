@@ -484,5 +484,8 @@
 	"Su tutti i tuoi dispositivi: vedi dove suona la musica, comandala e passala da uno all’altro.": "On all your devices: see where music is playing, control it and move it from one to another.",
 	"Nome di questo dispositivo": "This device's name",
 	"Nome salvato": "Name saved",
-	"{0} ascoltatori mensili": "{0} monthly listeners"
+	"{0} ascoltatori mensili": "{0} monthly listeners",
+	"Allarga": "Expand",
+	"Riduci": "Collapse",
+	"Esci da schermo intero": "Exit full screen"
 }
