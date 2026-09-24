@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import express from 'express'
 import { initSecrets } from './secrets.ts'
-import { getUser, initDb } from './db.ts'
-import { playerLogin, webAuthRouter } from './sso.ts'
+import { getUser, initDb, setSetting } from './db.ts'
+import { backTo, playerLogin, webAuthRouter } from './sso.ts'
+import { appAllowed, appRouter } from './app.ts'
 import { subsonicRouter } from './subsonic/index.ts'
 import { webRouter } from './web.ts'
 
@@ -40,10 +41,17 @@ mkdirSync(join(web, 'assets'), { recursive: true })
 writeFileSync(join(web, 'index.html'), '<html><head><title>Feishin</title></head><body></body></html>')
 writeFileSync(join(web, 'settings.js.template'), 'window.SERVER_URL="${SERVER_URL}"')
 writeFileSync(join(web, 'assets', 'manifest.webmanifest'), '{}')
+// e una yG Music finta (app.ts)
+const appDir = join(dir, 'app')
+mkdirSync(join(appDir, 'assets'), { recursive: true })
+writeFileSync(join(appDir, 'index.html'), '<html><title>yG Music</title></html>')
+writeFileSync(join(appDir, 'assets', 'index-abc.js'), 'ok')
+writeFileSync(join(appDir, 'manifest.webmanifest'), '{}')
 
 const app = express()
 app.use('/rest', subsonicRouter())
 app.use('/auth', webAuthRouter())
+app.use('/app', appRouter(appDir)!)
 app.use(webRouter(web)!)
 const server = app.listen(0)
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -56,8 +64,8 @@ const get = (path: string, headers: Record<string, string> = {}) => fetch(base +
 const cookieOf = (res: Response) => res.headers.getSetCookie().map((c) => c.split(';')[0]).filter((c) => !c.endsWith('=')).join('; ')
 
 /** Il giro intero: /auth/login, poi authentik rimanda al callback col code. */
-async function login(who: Record<string, unknown>) {
-	const start = await get('/auth/login')
+async function login(who: Record<string, unknown>, from = '/auth/login') {
+	const start = await get(from)
 	const state = new URL(start.headers.get('location')!).searchParams.get('state')!
 	const nonce = new URL(start.headers.get('location')!).searchParams.get('nonce')!
 	claims = { iss: issuer, aud: 'web', exp: Math.floor(Date.now() / 1000) + 60, nonce, sub: 'x', ...who }
@@ -117,4 +125,40 @@ test('lo script del player non si puo\' chiudere con un nome utente', () => {
 	const s = playerLogin({ username: '</script><b>', is_admin: 0 }, 'token', 'Musica')
 	assert.equal(s.match(/<\/script>/g)?.length, 1)
 	assert.ok(!s.includes('token"'), 'nella pagina c\'e\' solo un\'impronta del token')
+})
+
+test('dopo il login si torna solo a una pagina della web app', () => {
+	assert.equal(backTo('/app/album/12'), '/app/album/12')
+	assert.equal(backTo('/app/'), '/app/')
+	for (const bad of ['//altro.sito/app/', '/app//altro.sito', '/app/\\altro.sito', 'https://altro.sito/app/', '/admin/', undefined, ['/app/']])
+		assert.equal(backTo(bad), '/', String(bad))
+})
+
+test('yG Music: login, ritorno alla pagina chiesta, e in prova solo per chi e\' ammesso', async () => {
+	const manifest = await get('/app/manifest.webmanifest')
+	assert.equal(manifest.status, 200, 'il manifest si scarica senza cookie')
+	assert.equal(manifest.headers.get('content-type'), 'application/manifest+json; charset=utf-8')
+	assert.equal((await get('/app/assets/index-abc.js')).headers.get('cache-control'), 'public, max-age=31536000, immutable')
+	const first = await get('/app/album/7')
+	assert.equal(first.headers.get('location'), '/auth/login?torna=%2Fapp%2Falbum%2F7')
+
+	const res = await login({ email: 'prova@e.invalid', preferred_username: 'prova', groups: ['svc-musica'] }, first.headers.get('location')!)
+	assert.equal(res.headers.get('location'), '/app/album/7')
+	const cookie = cookieOf(res)
+
+	setSetting('appUtenti', '')
+	assert.equal((await get('/app/album/7', { cookie })).headers.get('location'), '/', 'non ammesso: torna a Feishin')
+	setSetting('appUtenti', 'altro prova')
+	const page = await get('/app/album/7', { cookie })
+	assert.equal(page.status, 200)
+	assert.match(await page.text(), /yG Music/)
+	assert.equal(page.headers.get('cache-control'), 'no-cache')
+})
+
+test('chi apre yG Music: amministratori, i nomi scritti, o tutti con *', () => {
+	assert.ok(appAllowed({ username: 'a', is_admin: 1 }, ''))
+	assert.ok(!appAllowed({ username: 'a', is_admin: 0 }, ''))
+	assert.ok(appAllowed({ username: 'a', is_admin: 0 }, 'b, a'))
+	assert.ok(!appAllowed({ username: 'a', is_admin: 0 }, 'ab'))
+	assert.ok(appAllowed({ username: 'a', is_admin: 0 }, '*'))
 })

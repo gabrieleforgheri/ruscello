@@ -69,6 +69,13 @@ export function playerLogin(user: Pick<User, 'username' | 'is_admin'>, token: st
 }
 
 const redirectUri = (req: Request) => `${origin(req)}/auth/callback`
+
+/** Dove tornare dopo il login: solo le pagine della web app (app.ts). Un
+ *  indirizzo qualsiasi farebbe del login un rimando verso altri siti
+ *  ("//altro.sito" e' un indirizzo assoluto per il browser). */
+export function backTo(path: unknown): string {
+	return typeof path === 'string' && /^\/app\/[^\\]*$/.test(path) && !path.startsWith('/app//') ? path : '/'
+}
 const secure = (req: Request) => origin(req).startsWith('https:')
 
 /** Una pagina piccola e nostra, per i due casi in cui non si apre il player. */
@@ -99,7 +106,7 @@ export function webAuthRouter(): Router {
 			const state = randomBytes(16).toString('base64url')
 			const nonce = randomBytes(16).toString('base64url')
 			const url = await authorizeUrl(cfg, redirectUri(req), state, nonce)
-			seal(res, FLOW, { state, nonce, exp: Date.now() + 10 * 60_000 }, '/auth', secure(req))
+			seal(res, FLOW, { state, nonce, back: backTo(req.query.torna), exp: Date.now() + 10 * 60_000 }, '/auth', secure(req))
 			res.redirect(url)
 		} catch {
 			page(res, 503, 'Il login non risponde', 'Il servizio di accesso di yrb4g.com non risponde. Riprova fra qualche minuto: le app sul telefono funzionano lo stesso.', [['/auth/login', 'Riprova']])
@@ -108,7 +115,7 @@ export function webAuthRouter(): Router {
 
 	router.get('/callback', async (req, res) => {
 		const cfg = webSsoConfig()
-		const flow = sealed<{ state: string; nonce: string; exp: number }>(req, FLOW)
+		const flow = sealed<{ state: string; nonce: string; back?: string; exp: number }>(req, FLOW)
 		seal(res, FLOW, undefined, '/auth', secure(req))
 		const retry = (text: string, status = 400) => page(res, status, 'Accesso non riuscito', text, [['/auth/login', 'Riprova'], [HOME, 'Torna a yrb4g.com']])
 		if (!cfg) return res.redirect('/')
@@ -122,7 +129,7 @@ export function webAuthRouter(): Router {
 			const user = userForIdentity(claims.email ?? '', claims.preferred_username ?? '')
 			const token = createWebSession(user.id, param('webSessionDays'))
 			res.append('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax${secure(req) ? '; Secure' : ''}; Max-Age=${Math.round(param('webSessionDays') * 86_400)}`)
-			res.redirect('/')
+			res.redirect(backTo(flow.back))
 		} catch (err) {
 			retry(err instanceof OidcError ? err.message : 'il servizio di accesso non ha risposto', err instanceof OidcError ? 400 : 502)
 		}

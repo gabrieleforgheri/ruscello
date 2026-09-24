@@ -13,6 +13,7 @@ import { webRouter } from './web.ts'
 import { portaleRouter } from './portale.ts'
 import { authRouter } from './oidc.ts'
 import { webAuthRouter } from './sso.ts'
+import { appRouter } from './app.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -51,6 +52,10 @@ const api = base()
 api.use('/rest', subsonicRouter())
 // il login del player nel browser con yrb4g.com (sso.ts)
 api.use('/auth', webAuthRouter())
+// yG Music, la web app per il telefono (app.ts): prima di Feishin, che serve
+// la radice
+const app = appRouter(process.env.APP_DIR ?? join(here, '..', 'app', 'dist'))
+if (app) api.use('/app', app)
 const web = webRouter(process.env.WEB_DIR ?? join(here, '..', 'web'), join(here, '..', 'brand'))
 if (web) api.use(web)
 else
