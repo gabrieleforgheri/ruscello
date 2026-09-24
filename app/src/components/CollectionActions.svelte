@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { api, getAlbum, getPlaylist, topSongs, type Album, type Artist, type Playlist, type Song } from '../lib/subsonic.ts'
+	import { api, type Album, type Artist, type Playlist } from '../lib/subsonic.ts'
+	import { songsOf } from '../lib/collection.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
@@ -24,11 +25,7 @@
 	// una playlist propria si modifica; una di Deezer ("dp-") si puo' solo salvare
 	const own = $derived(target.kind === 'playlist' && !v.id.startsWith('dp-'))
 
-	async function songs(): Promise<Song[]> {
-		if (target.kind === 'album') return target.value.song ?? (await getAlbum(v.id)).song ?? []
-		if (target.kind === 'playlist') return target.value.entry ?? (await getPlaylist(v.id)).entry ?? []
-		return topSongs(target.value.name)
-	}
+	const songs = () => songsOf(target)
 
 	async function queue(where: 'next' | 'last') {
 		closeSheet()

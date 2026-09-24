@@ -18,12 +18,14 @@ const saved = (() => {
 		return null
 	}
 })()
-export const recents = $state<{ items: Recent[]; artists: string[] }>(saved ?? { items: [], artists: [] })
+/** people: gli artisti appena ascoltati, col nome, per la libreria */
+export const recents = $state<{ items: Recent[]; artists: string[]; people: { id: string; name: string }[] }>({ items: [], artists: [], people: [], ...saved })
 
 // untrack: l'effetto legge recents e lo riscrive, senza non finirebbe mai
-const add = (r: Recent, artistId?: string) => untrack(() => {
+const add = (r: Recent, artistId?: string, artist?: string) => untrack(() => {
 	recents.items = [r, ...recents.items.filter((x) => x.kind !== r.kind || x.id !== r.id)].slice(0, 20)
 	if (artistId) recents.artists = [artistId, ...recents.artists.filter((a) => a !== artistId)].slice(0, 10)
+	if (artistId && artist) recents.people = [{ id: artistId, name: artist }, ...recents.people.filter((a) => a.id !== artistId)].slice(0, 10)
 	try {
 		localStorage.setItem(KEY, JSON.stringify(recents))
 	} catch {}
@@ -36,10 +38,10 @@ $effect.root(() => {
 		if (!song || !player.playing) return
 		if (c?.kind === 'playlist' && c.id) {
 			const p = library.playlists.find((x) => x.id === c.id)
-			add({ kind: 'playlist', id: c.id, title: c.title, cover: p?.coverArt ?? song.coverArt }, song.artistId)
-		} else if (c?.kind === 'artist' && c.id) add({ kind: 'artist', id: c.id, title: c.title, cover: c.id }, song.artistId)
-		else if (c?.kind === 'liked') add({ kind: 'liked', id: 'liked', title: c.title }, song.artistId)
-		else if (c?.kind === 'album' && c.id) add({ kind: 'album', id: c.id, title: c.title, subtitle: song.artist, cover: song.coverArt }, song.artistId)
-		else if (song.albumId) add({ kind: 'album', id: song.albumId, title: song.album ?? '', subtitle: song.artist, cover: song.coverArt }, song.artistId)
+			add({ kind: 'playlist', id: c.id, title: c.title, cover: p?.coverArt ?? song.coverArt }, song.artistId, song.artist)
+		} else if (c?.kind === 'artist' && c.id) add({ kind: 'artist', id: c.id, title: c.title, cover: c.id }, song.artistId, song.artist)
+		else if (c?.kind === 'liked') add({ kind: 'liked', id: 'liked', title: c.title }, song.artistId, song.artist)
+		else if (c?.kind === 'album' && c.id) add({ kind: 'album', id: c.id, title: c.title, subtitle: song.artist, cover: song.coverArt }, song.artistId, song.artist)
+		else if (song.albumId) add({ kind: 'album', id: song.albumId, title: song.album ?? '', subtitle: song.artist, cover: song.coverArt }, song.artistId, song.artist)
 	})
 })

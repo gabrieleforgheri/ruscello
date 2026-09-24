@@ -455,5 +455,17 @@
 	"Se ti piace {0}": "More like {0}",
 	"Di tendenza": "Trending",
 	"Trova una playlist": "Find a playlist",
-	"Fatto": "Done"
+	"Fatto": "Done",
+	"Fissato in cima alla libreria": "Pinned to Your Library",
+	"Non è più fissato": "Unpinned from Your Library",
+	"Link copiato": "Link copied",
+	"Non è stato possibile copiare il link": "Couldn't copy the link",
+	"Togli dai fissati": "Unpin",
+	"Fissa artista": "Pin artist",
+	"Fissa album": "Pin album",
+	"Fissa playlist": "Pin playlist",
+	"Copia il link": "Copy link",
+	"Crea playlist": "Create playlist",
+	"Modifica dettagli": "Edit details",
+	"Radio dell'artista": "Go to artist radio"
 }

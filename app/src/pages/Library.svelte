@@ -14,18 +14,33 @@
 	import SortSheet from '../components/SortSheet.svelte'
 	import CreateSheet from '../components/CreateSheet.svelte'
 	import CollectionActions from '../components/CollectionActions.svelte'
+	import PlaylistEdit from '../components/PlaylistEdit.svelte'
+	import ConfirmSheet from '../components/ConfirmSheet.svelte'
+	import { api, getPlaylist, similarSongs, type Album, type Artist, type Playlist } from '../lib/subsonic.ts'
+	import { recents } from '../lib/recents.svelte.ts'
+	import { isPinned, pins, togglePin } from '../lib/pins.svelte.ts'
+	import { layout } from '../lib/layout.svelte.ts'
+	import { openContextMenu, type MenuItem } from '../lib/contextmenu.svelte.ts'
+	import { pathOf } from '../lib/router.svelte.ts'
+	import { songsOf } from '../lib/collection.ts'
+	import { toast } from '../lib/toast.svelte.ts'
 
-	/* La tua libreria (LibraryView.swift): "Brani che ti piacciono" fissato in
-	 * cima, poi playlist, album e artisti salvati, con filtri, ordinamento e
-	 * lista o griglia. Sul computer sta sempre nella colonna a sinistra
-	 * (`side`), come "La tua libreria" di Spotify desktop. */
+	/* La tua libreria (LibraryView.swift): i fissati in cima (all'inizio "Brani
+	 * che ti piacciono"), poi playlist, album, artisti seguiti e quelli appena
+	 * ascoltati, con filtri, ordinamento e lista o griglia. Sul computer sta
+	 * sempre nella colonna a sinistra (`side`), come "La tua libreria" di
+	 * Spotify desktop, e il tasto destro apre il menu accanto al puntatore. */
 	let { scrollY, side = false }: { scrollY: number; side?: boolean } = $props()
 	// la sorgente che sta suonando ha il titolo verde, come in Spotify
 	const playing = (kind: string, id: string) => player.context?.kind === kind && player.context.id === id
 
 	type Filter = 'all' | 'playlist' | 'album' | 'artist' | 'downloaded'
 	type Sort = 'recent' | 'alpha' | 'creator'
-	type Item = { id: string; kind: 'playlist' | 'album' | 'artist'; title: string; subtitle: string; cover?: string; src?: string; order: number; route: Route; target: () => unknown }
+	type Item =
+		| { kind: 'liked'; key: string; id: string; title: string; subtitle: string; cover?: string; src?: string; route: Route }
+		| { kind: 'playlist'; key: string; id: string; title: string; subtitle: string; cover?: string; src?: string; route: Route; value: Playlist }
+		| { kind: 'album'; key: string; id: string; title: string; subtitle: string; cover?: string; src?: string; route: Route; value: Album }
+		| { kind: 'artist'; key: string; id: string; title: string; subtitle: string; cover?: string; src?: string; route: Route; value: Artist; followed: boolean }
 	const pref = (k: string, d: string) => localStorage.getItem(`yg-music:libreria-${k}`) ?? d
 	let filter = $state<Filter>('all')
 	let sort = $state<Sort>(pref('ordine', 'recent') as Sort)
@@ -33,18 +48,107 @@
 	const save = (k: string, v: string) => localStorage.setItem(`yg-music:libreria-${k}`, v)
 
 	const items = $derived.by((): Item[] => {
-		let i = 0
+		const followed = new Set(library.artists.map((a) => a.id))
 		const all: Item[] = [
-			...library.playlists.map((p) => ({ id: p.id, kind: 'playlist' as const, title: p.name, subtitle: t('Playlist • {0}', p.id.startsWith('dp-') ? 'Deezer' : (p.owner ?? me.name)), cover: p.coverArt, order: i++, route: { name: 'playlist' as const, id: p.id }, target: () => ({ kind: 'playlist', value: p }) })),
-			...library.albums.map((a) => ({ id: a.id, kind: 'album' as const, title: a.name, subtitle: t('Album • {0}', a.artist ?? ''), cover: a.coverArt, order: i++, route: { name: 'album' as const, id: a.id }, target: () => ({ kind: 'album', value: a }) })),
-			...library.artists.map((a) => ({ id: a.id, kind: 'artist' as const, title: a.name, subtitle: t('Artista'), src: a.artistImageUrl, cover: a.artistImageUrl ? undefined : a.id, order: i++, route: { name: 'artist' as const, id: a.id }, target: () => ({ kind: 'artist', value: a }) }))
+			{ kind: 'liked', key: 'liked', id: 'liked', title: t('Brani che ti piacciono'), subtitle: tn(library.songs.length, 'Playlist • 1 brano', 'Playlist • {0} brani'), route: { name: 'liked' } },
+			...library.playlists.map((p): Item => ({ kind: 'playlist', key: `playlist:${p.id}`, id: p.id, title: p.name, subtitle: t('Playlist • {0}', p.id.startsWith('dp-') ? 'Deezer' : (p.owner ?? me.name)), cover: p.coverArt, route: { name: 'playlist', id: p.id }, value: p })),
+			...library.albums.map((a): Item => ({ kind: 'album', key: `album:${a.id}`, id: a.id, title: a.name, subtitle: t('Album • {0}', a.artist ?? ''), cover: a.coverArt, route: { name: 'album', id: a.id }, value: a })),
+			...library.artists.map((a): Item => ({ kind: 'artist', key: `artist:${a.id}`, id: a.id, title: a.name, subtitle: t('Artista'), src: a.artistImageUrl, cover: a.artistImageUrl ? undefined : a.id, route: { name: 'artist', id: a.id }, value: a, followed: true })),
+			// gli artisti appena ascoltati, anche se non li segui: come i recenti di Spotify
+			...recents.people.filter((a) => !followed.has(a.id)).slice(0, 5).map((a): Item => ({ kind: 'artist', key: `artist:${a.id}`, id: a.id, title: a.name, subtitle: t('Artista'), cover: a.id, route: { name: 'artist', id: a.id }, value: { id: a.id, name: a.name }, followed: false }))
 		]
-		let list = filter === 'all' ? all : filter === 'downloaded' ? all.filter((x) => downloads.has(x.id)) : all.filter((x) => x.kind === filter)
+		let list = filter === 'all' ? all : filter === 'downloaded' ? all.filter((x) => downloads.has(x.id)) : all.filter((x) => x.kind === filter || (filter === 'playlist' && x.kind === 'liked'))
 		if (sort === 'alpha') list = list.toSorted((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
 		if (sort === 'creator') list = list.toSorted((a, b) => a.subtitle.localeCompare(b.subtitle) || a.title.localeCompare(b.title))
-		return list
+		// i fissati in cima, nell'ordine in cui sono stati fissati
+		const pinned = pins.keys.flatMap((k) => list.filter((x) => x.key === k))
+		return [...pinned, ...list.filter((x) => !pinned.includes(x))]
 	})
-	const showLiked = $derived(filter === 'all' || filter === 'playlist' || (filter === 'downloaded' && downloads.has('liked')))
+
+	/* Il tasto destro: sul computer il menu accanto al puntatore, con le voci di
+	 * Spotify che qui hanno senso; sul telefono (pressione lunga) il foglio di
+	 * sempre. "Brani che ti piacciono" ha solo "Fissa". */
+	const copyLink = (route: Route) =>
+		navigator.clipboard.writeText(location.origin + pathOf(route)).then(() => toast(t('Link copiato')), () => toast(t('Non è stato possibile copiare il link')))
+	const enqueue = async (item: Item, where: 'next' | 'last') => {
+		if (item.kind === 'liked') return
+		player.enqueue(await songsOf(item.kind === 'artist' ? { kind: 'artist', value: item.value } : item.kind === 'album' ? { kind: 'album', value: item.value } : { kind: 'playlist', value: item.value }), where)
+		toast(where === 'next' ? t('Riproduci dopo') : t('Aggiunto alla coda'))
+	}
+	function menu(e: MouseEvent, item: Item) {
+		e.preventDefault()
+		if (!layout.desktop) {
+			if (item.kind !== 'liked') openSheet(CollectionActions, { target: item.kind === 'artist' ? { kind: 'artist', value: item.value } : item.kind === 'album' ? { kind: 'album', value: item.value } : { kind: 'playlist', value: item.value } })
+			return
+		}
+		const pinned = isPinned(item.key)
+		const pin: MenuItem = { icon: 'pin', label: pinned ? t('Togli dai fissati') : item.kind === 'artist' ? t('Fissa artista') : item.kind === 'album' ? t('Fissa album') : t('Fissa playlist'), run: () => togglePin(item.key), accent: pinned }
+		const share: MenuItem = { icon: 'share', label: t('Copia il link'), run: () => copyLink(item.route) }
+		const queue: MenuItem[] = [
+			{ icon: 'list', label: t('Aggiungi alla coda'), run: () => enqueue(item, 'last') },
+			{ icon: 'queue', label: t('Riproduci dopo'), run: () => enqueue(item, 'next') }
+		]
+		const download = (target: never, songsTarget: Parameters<typeof songsOf>[0]): MenuItem => ({
+			icon: downloads.has(item.id) ? 'downloaded' : 'download',
+			label: downloads.has(item.id) ? t('Rimuovi download') : t('Scarica'),
+			accent: downloads.has(item.id),
+			run: async () => downloads.toggle(target, await songsOf(songsTarget))
+		})
+		const create: MenuItem = { icon: 'plus', label: t('Crea playlist'), run: () => openSheet(CreateSheet, {}) }
+		if (item.kind === 'liked') return openContextMenu(e, [pin])
+		if (item.kind === 'artist') {
+			const a = item.value
+			return openContextMenu(e, [
+				{ icon: item.followed ? 'close' : 'plus', label: item.followed ? t('Smetti di seguire') : t('Segui'), accent: item.followed, run: () => library.toggle({ kind: 'artist', value: a }) },
+				pin,
+				{ icon: 'radio', label: t("Radio dell'artista"), run: async () => player.playList(await similarSongs(a.id, 50), 0, { kind: 'artist', title: t('Radio di {0}', a.name) }) },
+				null,
+				share
+			])
+		}
+		if (item.kind === 'album') {
+			const a = item.value
+			return openContextMenu(e, [
+				...queue,
+				{ icon: 'close', label: t('Rimuovi dalla libreria'), run: () => library.toggle({ kind: 'album', value: a }) },
+				null,
+				download({ kind: 'album', value: a } as never, { kind: 'album', value: a }),
+				...(a.artistId ? [{ icon: 'artist', label: t("Vai all'artista"), run: () => go({ name: 'artist', id: a.artistId! }) } as MenuItem] : []),
+				null,
+				pin,
+				share
+			])
+		}
+		const p = item.value
+		const own = !p.id.startsWith('dp-')
+		openContextMenu(e, [
+			...queue,
+			...(own
+				? [
+						null,
+						{ icon: 'pencil', label: t('Modifica dettagli'), run: async () => openSheet(PlaylistEdit, { playlist: await getPlaylist(p.id), onsaved: () => library.refreshPlaylists() }) } as MenuItem,
+						{ icon: 'trash', label: t('Elimina'), danger: true, run: () => removePlaylist(p) } as MenuItem
+					]
+				: [{ icon: 'close', label: t('Rimuovi dalla libreria'), run: async () => (await library.toggle({ kind: 'album', value: p as unknown as Album }), library.refreshPlaylists()) } as MenuItem]),
+			null,
+			create,
+			null,
+			download({ kind: 'playlist', value: p } as never, { kind: 'playlist', value: p }),
+			pin,
+			share
+		])
+	}
+	function removePlaylist(p: Playlist) {
+		openSheet(ConfirmSheet, {
+			title: t('Vuoi eliminare {0}?', p.name),
+			confirm: t('Elimina'),
+			onconfirm: async () => {
+				await api('deletePlaylist', { id: p.id })
+				await library.refreshPlaylists()
+				toast(t('Playlist eliminata'))
+			}
+		})
+	}
 	const SORTS: [Sort, string][] = [['recent', t('Aggiunti di recente')], ['alpha', t('Ordine alfabetico')], ['creator', t('Autore')]]
 	const FILTERS: [Filter, string][] = [['playlist', t('Playlist')], ['album', t('Album')], ['artist', t('Artisti')], ['downloaded', t('Scaricati')]]
 	const EMPTY: Record<Filter, [string, string]> = {
@@ -83,28 +187,20 @@
 </div>
 
 <div class="items" class:grid>
-	{#if showLiked}
-		<button class="item" onclick={() => go({ name: 'liked' })}>
-			<div class="art liked"><Icon name="heart-fill" size={grid ? 48 : 22} /></div>
-			<div class="text">
-				<p class="name ellipsis" class:now={playing('liked', 'liked')}>{t('Brani che ti piacciono')}</p>
-				<p class="sub ellipsis"><span class="pin"><Icon name="pin" size={12} /></span>{tn(library.songs.length, 'Playlist • 1 brano', 'Playlist • {0} brani')}</p>
-			</div>
-		</button>
-	{/if}
-	{#each items as item (item.kind + item.id)}
-		<button class="item" onclick={() => go(item.route)} oncontextmenu={(e) => (e.preventDefault(), openSheet(CollectionActions, { target: item.target() as never }))}>
-			<div class="art" class:round={item.kind === 'artist'}><Cover id={item.cover} src={item.src} size={grid ? 300 : 140} round={item.kind === 'artist'} placeholder={item.kind === 'artist' ? 'artist' : item.kind === 'playlist' ? 'playlist' : 'note'} /></div>
+	{#each items as item (item.key)}
+		<button class="item" onclick={() => go(item.route)} oncontextmenu={(e) => menu(e, item)}>
+			{#if item.kind === 'liked'}<div class="art liked"><Icon name="heart-fill" size={grid ? 48 : 22} /></div>
+			{:else}<div class="art" class:round={item.kind === 'artist'}><Cover id={item.cover} src={item.src} size={grid ? 300 : 140} round={item.kind === 'artist'} placeholder={item.kind === 'artist' ? 'artist' : item.kind === 'playlist' ? 'playlist' : 'note'} /></div>{/if}
 			<div class="text">
 				<p class="name ellipsis" class:now={playing(item.kind, item.id)}>{item.title}</p>
 				<p class="sub ellipsis">
-					{#if downloads.has(item.id)}<span class="dl"><Icon name="downloaded" size={12} /></span>{/if}{item.subtitle}
+					{#if isPinned(item.key)}<span class="pin"><Icon name="pin" size={12} /></span>{/if}{#if downloads.has(item.id)}<span class="dl"><Icon name="downloaded" size={12} /></span>{/if}{item.subtitle}
 				</p>
 			</div>
 		</button>
 	{/each}
 </div>
-{#if library.loaded && !items.length && !showLiked}
+{#if library.loaded && !items.length}
 	<div class="empty"><p class="title">{EMPTY[filter][0]}</p><p>{EMPTY[filter][1]}</p></div>
 {/if}
 </div>

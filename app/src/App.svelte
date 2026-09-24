@@ -25,6 +25,7 @@
 	import Library from './pages/Library.svelte'
 	import { install, promptInstall } from './lib/install.svelte.ts'
 	import './lib/recents.svelte.ts'
+	import ContextMenu from './components/ContextMenu.svelte'
 
 	/* L'impalcatura (MainTabView.swift): le tre pile di pagine, sopra la
 	 * sfumatura, il mini player e le schede; sul tablet le schede diventano
@@ -111,6 +112,7 @@
 	{#if screens.queue}<Queue />{/if}
 	{#if screens.lyrics}<LyricsFull tint={lyricsTint} />{/if}
 	<SideMenu />
+	<ContextMenu />
 	<Sheets />
 	<Toasts />
 </div>
