@@ -55,9 +55,9 @@
 
 <!-- scaricato (freccia verde), in download (cerchio che gira) o in attesa (freccia grigia), come Spotify -->
 {#snippet dlBadge()}
-	{#if dl === 'done'}<span class="badge" title={t('Scaricato')}><Icon name="downloaded" size={12} /></span>
-	{:else if dl === 'downloading'}<span class="spin" title={t('Download in corso')}></span>
-	{:else if dl === 'queued'}<span class="badge wait" title={t('In attesa di download')}><Icon name="download" size={12} weight={2} /></span>{/if}
+	{#if dl === 'done'}<span class="badge" role="img" aria-label={t('Scaricato')} title={t('Scaricato')}><Icon name="downloaded" size={12} /></span>
+	{:else if dl === 'downloading'}<span class="spin" role="img" aria-label={t('Download in corso')} title={t('Download in corso')}></span>
+	{:else if dl === 'queued'}<span class="badge wait" role="img" aria-label={t('In attesa di download')} title={t('In attesa di download')}><Icon name="download" size={12} weight={2} /></span>{/if}
 {/snippet}
 
 {#if layout.desktop}
@@ -169,6 +169,9 @@
 	.badge.wait { color: var(--text-2); }
 	.spin { flex: none; width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid rgb(255 255 255 / 0.25); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
 	@keyframes spin { to { transform: rotate(360deg); } }
+	/* col movimento ridotto la regola generale porta le animazioni a 0,01 ms, e un
+	   giro infinito cosi' corto sfarfalla: meglio un cerchio fermo mezzo verde */
+	@media (prefers-reduced-motion: reduce) { .spin { animation: none; border-right-color: var(--accent); } }
 	.e { flex: none; font-size: 9px; font-weight: 700; line-height: 1; padding: 2px 4px; border-radius: 2px; background: var(--text-2); color: var(--base); }
 	.icon { width: 32px; height: 44px; display: grid; place-items: center; color: var(--text-2); flex: none; }
 	.icon.on { color: var(--accent); }
