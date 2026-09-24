@@ -81,13 +81,14 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
   indietro di Android li chiude prima di cambiare pagina.
 - Offline: le copertine si tengono solo per le cose scaricate (tre misure: 120/300/600,
   `Cover.svelte` arrotonda); le altre non si mettono in cache o crescerebbe senza fine.
-- iOS 26, app installata: la barra di stato opaca NON cambia colore mentre l'app e' aperta,
-  ne' con `theme-color` ne' col fondo della pagina (provato sull'iPhone dell'owner, 24/09).
-  Quindi `black-translucent` (24/09, scelta dell'owner): la pagina va sotto l'ora, a costo
-  della sfumatura Liquid Glass in cima e della fascia in fondo (l'altezza della barra manca
-  all'app, WebKit bug 301108; nessun CSS ci arriva: `fixBottomBand()` toglie almeno il
-  margine doppio). iOS legge lo stile della barra solo all'installazione: cambiarlo vuol
-  dire togliere l'app dalla Home e riaggiungerla. `theme-color` resta per Android.
+- iOS 26, app installata: barra di stato opaca (`black`), scelta dell'owner. Con
+  `black-translucent` la WebView parte da sotto l'ora ma e' alta quanto lo schermo meno la
+  barra (WebKit bug 301108): in fondo resta una striscia di ~60 pt fuori dalla pagina, che
+  nessun CSS o JS raggiunge, e le schede stanno sopra. Provata due volte (24/09, l'ultima
+  `e5ea905`) e tolta due volte. Con la barra opaca l'ora resta su fondo nero: ne'
+  `theme-color` ne' il fondo della pagina la ricolorano nell'app installata (provato).
+  iOS legge lo stile solo all'installazione: cambiarlo vuol dire togliere e riaggiungere
+  l'app. `fixBottomBand()` resta per chi l'ha installata con la barra trasparente.
 - Connect: il JSON generale del server (100 kB) passava prima del limite di Connect e
   rifiutava la coda di una playlist lunga; il server teneva la vecchia e "suona sul Mac"
   ripartiva da quella. Ora `jsonBody()` (src/app.ts) salta `/app/api/connect/`. La prova
