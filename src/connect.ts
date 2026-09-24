@@ -18,7 +18,7 @@ import { getUserPref, setUserPref } from './db.ts'
  * spento, il flusso non si apre e ogni dispositivo suona per conto suo. */
 
 type Status = { song?: Record<string, unknown>; playing: boolean; position: number; duration: number; at: number; session: number }
-type Device = { id: string; name: string; kind: string; stream?: Response; status?: Status; sessionData?: unknown; seen: number }
+type Device = { id: string; name: string; kind: string; stream?: Response; status?: Status; sessionData?: unknown; seen: number; statusSent?: number; sessionSent?: number }
 
 const users = new Map<number, Map<string, Device>>()
 const active = new Map<number, string>()
@@ -82,9 +82,19 @@ export function connectRouter(): Router {
 		const userId = req.user!.id
 		const device = mine(userId).get(clean(req.body?.device, 64))
 		if (!device) return void res.status(404).json({ error: 'device' })
+		// le richieste arrivano fuori ordine: quella con la coda di una playlist
+		// lunga ci mette secondi a salire, e un "sto suonando" partito prima
+		// della pausa arrivava dopo. Gli altri dispositivi facevano ripartire la
+		// timeline da soli. Vale l'ora in cui il dispositivo l'ha mandata.
+		const sent = Number(req.body.sent) || Date.now()
+		if (req.body.session !== undefined && sent >= (device.sessionSent ?? 0)) {
+			device.sessionData = req.body.session
+			device.sessionSent = sent
+		}
+		if (sent < (device.statusSent ?? 0)) return void res.json({ ok: true, old: true })
+		device.statusSent = sent
 		const s = req.body.status ?? {}
 		device.status = { song: s.song, playing: !!s.playing, position: Number(s.position) || 0, duration: Number(s.duration) || 0, at: Date.now(), session: Number(s.session) || 0 }
-		if (req.body.session !== undefined) device.sessionData = req.body.session
 		// attivo e' chi ha appena fatto partire l'audio e lo dice (claim), non
 		// chi manda il solito aggiornamento: un vecchio "sto suonando", da un
 		// dispositivo che non si era ancora fermato, si riprendeva la musica

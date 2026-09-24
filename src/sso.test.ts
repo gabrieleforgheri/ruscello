@@ -209,13 +209,19 @@ test('Connect: i dispositivi si vedono, il comando arriva, spento non si apre', 
 	after(() => (a.close(), b.close())) // un'asserzione fallita non lascia il server appeso
 	assert.match(a.res.headers.get('content-type') ?? '', /^text\/event-stream/)
 	await a.next('devices', (d) => d.devices.length === 2)
-	assert.equal((await post('/connect/stato', { device: 'b', status: { song: { id: 'tr-1' }, playing: true, position: 12, duration: 200, session: 1 }, session: { q: 'coda' }, claim: true })).status, 200)
+	assert.equal((await post('/connect/stato', { device: 'b', status: { song: { id: 'tr-1' }, playing: true, position: 12, duration: 200, session: 1 }, session: { q: 'coda' }, claim: true, sent: 1 })).status, 200)
 	const seen = await a.next('devices', (d) => d.active === 'b')
 	// un aggiornamento senza claim (a suonava ancora) non si riprende la musica
 	await post('/connect/stato', { device: 'a', status: { song: { id: 'tr-2' }, playing: true, position: 1, duration: 200, session: 1 } })
 	assert.equal((await a.next('devices', (d) => d.devices.find((x: any) => x.id === 'a')?.status?.playing)).active, 'b')
 	assert.equal(seen.devices.find((d: any) => d.id === 'b').status.song.id, 'tr-1')
 	assert.deepEqual((await (await fetch(`${base}/app/api/connect/sessione?device=b`, { headers: h })).json()).session, { q: 'coda' })
+	// una richiesta partita prima (la coda lunga, lenta a salire) che arriva dopo la pausa non la annulla
+	await post('/connect/stato', { device: 'b', status: { song: { id: 'tr-1' }, playing: false, position: 20, duration: 200, session: 1 }, sent: 2000 })
+	await post('/connect/stato', { device: 'b', status: { song: { id: 'tr-1' }, playing: true, position: 19, duration: 200, session: 1 }, session: { q: 'nuova' }, sent: 1000 })
+	const paused = ((await (await fetch(`${base}/app/api/connect/sessione?device=b`, { headers: h })).json()) as any)
+	assert.equal(paused.status.playing, false)
+	assert.deepEqual(paused.session, { q: 'nuova' }, 'la coda arrivata dopo resta, anche se il suo stato no')
 	// la coda di una playlist lunga passa il limite generale di 100 kB
 	const long = { q: 'x'.repeat(300_000) }
 	assert.equal((await post('/connect/stato', { device: 'b', status: { song: { id: 'tr-1' }, playing: true, position: 13, duration: 200, session: 2 }, session: long })).status, 200)

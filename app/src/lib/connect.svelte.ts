@@ -158,7 +158,7 @@ async function mirror(d: Device) {
 	const st = d.status!
 	// da qui in poi non si suona: il server deve saperlo, o quando si
 	// riprende la musica non vedrebbe un "ho appena cominciato"
-	if (!player.remote && stream) post('/connect/stato', { device: thisDevice.id, status: { song: pick(player.current), playing: false, position: player.time, duration: player.duration, session, volume: player.volume } }).catch(() => {})
+	if (!player.remote && stream) post('/connect/stato', { device: thisDevice.id, status: { song: pick(player.current), playing: false, position: player.time, duration: player.duration, session, volume: player.volume }, sent: Date.now() }).catch(() => {})
 	player.remote = { id: d.id, name: d.name, kind: d.kind }
 	if (mirrored.device !== d.id || mirrored.session !== st.session) {
 		mirrored = { device: d.id, session: st.session }
@@ -166,7 +166,9 @@ async function mirror(d: Device) {
 		const body = res?.ok ? await res.json() : undefined
 		if (body?.session?.q) player.mirrorSession(body.session)
 	}
-	if (player.remote?.id === d.id) player.mirrorStatus(st)
+	// durante l'attesa della coda puo' essere arrivata una pausa: vale l'ultimo stato, non quello di prima
+	const now = connect.devices.find((x) => x.id === d.id)?.status ?? st
+	if (player.remote?.id === d.id) player.mirrorStatus(now)
 }
 
 /* ---------- i comandi da un altro dispositivo ---------- */
@@ -225,7 +227,8 @@ const report = (withSession = false) =>
 		const claim = player.playing && player.audioEvents !== lastEvents
 		lastEvents = player.audioEvents
 		claiming = claim
-		await post('/connect/stato', { device: thisDevice.id, status, claim, ...(withSession && { session: player.session() }) }).catch(() => {})
+		// sent: il server scarta cio' che arriva dopo una notizia piu' nuova
+		await post('/connect/stato', { device: thisDevice.id, status, claim, sent: Date.now(), ...(withSession && { session: player.session() }) }).catch(() => {})
 		claiming = false
 	})
 

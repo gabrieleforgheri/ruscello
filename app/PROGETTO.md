@@ -92,6 +92,9 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
   rifiutava la coda di una playlist lunga; il server teneva la vecchia e "suona sul Mac"
   ripartiva da quella. Ora `jsonBody()` (src/app.ts) salta `/app/api/connect/`. La prova
   locale con `scratch-connect.ts` non lo vedeva: montava connectRouter senza quel JSON.
+- Connect: i POST di stato arrivano fuori ordine (quello con la coda lunga sale lento):
+  il server tiene l'ultimo per `sent` (ora del dispositivo), stato e coda separati. Prova
+  locale: `corsa.mjs` nello scratchpad, telefono con upload lento e 1500 brani in coda.
 - In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.
 - Sfondi colorati assoluti in cima alle pagine (`.bg`): `z-index: -1`, se no sul computer
   coprono le righe (non posizionate) e il titolo sparisce.
