@@ -29,8 +29,8 @@
 	.hero > .art { margin-bottom: 20px; }
 	.info { align-self: stretch; }
 	:global(html.desktop) .hero { flex-direction: row; align-items: flex-end; gap: 24px; padding: 72px 24px 24px; }
-	:global(html.desktop) .hero > .art { width: 232px; margin: 0; transform: none !important; opacity: 1 !important; flex: none; }
-	:global(html.desktop) .info { flex: 1; min-width: 0; }
-	:global(html.desktop) .info :global(h1) { font-size: clamp(32px, 4.5vw, 72px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; margin: 6px 0 4px; }
+	:global(html.desktop) .hero > .art { width: clamp(128px, 22%, 232px); margin: 0; transform: none !important; opacity: 1 !important; flex: none; }
+	:global(html.desktop) .info { flex: 1; min-width: 0; align-self: flex-end; }
+	:global(html.desktop) .info :global(h1) { font-size: clamp(32px, 7vw, 96px); font-weight: 800; letter-spacing: -0.04em; line-height: 1; margin: 8px 0 12px; }
 	.art { width: min(232px, 58vw); box-shadow: 0 10px 36px rgb(0 0 0 / 0.5); transform-origin: 50% 100%; }
 </style>

@@ -7,6 +7,7 @@ import { writable } from './playlists.ts'
 import * as stats from './stats.ts'
 import { home } from './home.ts'
 import { connectEnabled, connectRouter } from './connect.ts'
+import { artistStats } from './spotify.ts'
 
 /* yG Music: il player di music.yrb4g.com, nel browser e installato sul
  * telefono (cartella app/, Svelte). Rifa' Navify (github.com/fredric27/navify)
@@ -80,6 +81,12 @@ function apiRouter() {
 	api.get('/home', async (req, res) => {
 		const seeds = ([] as unknown[]).concat(req.query.seme ?? []).map(String).slice(0, 5)
 		res.json(await home(req.user!.id, seeds))
+	})
+
+	// gli ascolti di Spotify nella pagina di un artista (spotify.ts)
+	api.get('/artista/:id/ascolti', async (req, res) => {
+		res.set('Cache-Control', 'private, max-age=3600')
+		res.json(await artistStats(req.params.id).catch(() => ({ plays: {} })))
 	})
 
 	// Connect: i dispositivi dell'utente si vedono e si comandano (connect.ts)

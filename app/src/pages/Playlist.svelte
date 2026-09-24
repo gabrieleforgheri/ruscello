@@ -20,6 +20,7 @@
 	import PlaylistEdit from '../components/PlaylistEdit.svelte'
 	import AddSongs from '../components/AddSongs.svelte'
 	import Failed from '../components/Failed.svelte'
+	import { layout } from '../lib/layout.svelte.ts'
 
 	/* La pagina di una playlist (PlaylistView.swift). Le proprie si
 	 * modificano; quelle di Deezer ("dp-") si ascoltano e si salvano. */
@@ -29,6 +30,8 @@
 	let error = $state(false)
 	let tint = $state('#3a3a3a')
 	let filter = $state('')
+	// sul computer la ricerca e' una lente accanto all'ordine, come Spotify: si apre al clic
+	let finding = $state(false)
 	let sort = $state<SongSort>((localStorage.getItem('yg-music:ordine-playlist') as SongSort) || 'custom')
 
 	async function load() {
@@ -85,11 +88,14 @@
 {:else}
 	<Hero cover={playlist?.coverArt} {tint} {scrollY} placeholder="playlist">
 		<div class="info">
+			{#if layout.desktop && playlist}<p class="kind">{playlist.public ? t('Playlist pubblica') : t('Playlist')}</p>{/if}
 			<h1>{playlist?.name ?? ''}</h1>
 			{#if playlist?.comment}<p class="comment">{playlist.comment}</p>{/if}
 			{#if playlist}
-				<p class="owner">{own ? (playlist.owner ?? '') : 'Deezer'}</p>
-				<p class="meta">{tn(songs.length, '1 brano', '{0} brani')}{playlist.duration ? ` • ${totalDuration(playlist.duration)}` : ''}</p>
+				<div class="byline">
+					<p class="owner">{own ? (playlist.owner ?? '') : 'Deezer'}</p>
+					<p class="meta">{tn(songs.length, '1 brano', '{0} brani')}{playlist.duration ? ` • ${totalDuration(playlist.duration)}` : ''}</p>
+				</div>
 			{/if}
 		</div>
 	</Hero>
@@ -106,16 +112,31 @@
 			<Icon name="more" size={22} />
 		</button>
 		<span class="grow"></span>
-		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
+		{#if layout.desktop}
+			<label class="dfind" class:open={finding || filter}>
+				<button class="icon" onclick={() => (finding = !finding)} aria-label={t('Cerca in questa pagina')}><Icon name="search" size={18} /></button>
+				{#if finding || filter}
+					<!-- svelte-ignore a11y_autofocus -->
+					<input bind:value={filter} placeholder={t('Cerca in questa pagina')} type="search" autofocus onblur={() => !filter && (finding = false)} />
+				{/if}
+			</label>
+			<button class="dsort" onclick={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })}>{SORTS.find(([v]) => v === sort)?.[1]}<Icon name="list" size={18} /></button>
+		{/if}
+		<button class="icon press shuffle" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
 		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
 	</div>
 	{#if own && playlist}
 		<div class="chips">
 			<button class="chip press-soft" onclick={() => openSheet(AddSongs, { playlist: playlist!, onadded: load })}><Icon name="plus" size={16} />{t('Aggiungi')}</button>
-			<button class="chip press-soft" onclick={() => openSheet(PlaylistEdit, { playlist: playlist!, onsaved: load })}><Icon name="pencil" size={16} />{t('Modifica')}</button>
+			<button class="chip press-soft" onclick={() => openSheet(PlaylistEdit, { playlist: playlist!, onsaved: load })}><Icon name="pencil" size={16} />{layout.desktop ? t('Nome e dettagli') : t('Modifica')}</button>
 		</div>
 	{/if}
-	<FindBar bind:value={filter} sortLabel={SORTS.find(([v]) => v === sort)?.[1]} onsort={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })} />
+	{#if layout.desktop}
+		<!-- le colonne di SongRow sul computer -->
+		<div class="thead"><span>#</span><span>{t('Titolo')}</span><span>{t('Album')}</span><span></span><span class="clock"><Icon name="clock" size={16} /></span><span></span></div>
+	{:else}
+		<FindBar bind:value={filter} sortLabel={SORTS.find(([v]) => v === sort)?.[1]} onsort={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })} />
+	{/if}
 	<div class="tracks">
 		{#each shown as { song, index }, i (song.id + index)}
 			<SongRow {song} index={i + 1} onplay={() => play(index)} playlist={own ? { id, index, onremove: () => removeAt(index) } : undefined} />
@@ -142,5 +163,35 @@
 	.chips { position: relative; display: flex; gap: 8px; padding: 0 var(--pad) 12px; }
 	.chip { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 999px; background: rgb(255 255 255 / 0.1); }
 	.tracks { position: relative; }
+	/* sul computer come Spotify: tipo sopra il titolo, autore e brani su una riga,
+	   play per primo, ricerca e ordine a destra, intestazione delle colonne */
+	.kind { font-size: 14px; font-weight: 600; }
+	:global(html.desktop) .info { padding: 0; }
+	:global(html.desktop) .byline { display: flex; align-items: baseline; gap: 6px; margin-top: 8px; }
+	:global(html.desktop) .byline .owner { margin: 0; font-size: 14px; }
+	:global(html.desktop) .byline .meta { margin: 0; font-size: 14px; }
+	:global(html.desktop) .byline .meta::before { content: '•'; margin-right: 6px; }
+	:global(html.desktop) .comment { font-size: 14px; margin-top: 8px; }
+	:global(html.desktop) .actions { gap: 24px; padding: 8px 24px 24px; }
+	:global(html.desktop) .actions > :global(.play) { order: -3; width: 56px !important; height: 56px !important; }
+	:global(html.desktop) .shuffle { order: -2; }
+	:global(html.desktop) .grow { order: 1; }
+	.dfind, .dsort { order: 2; }
+	.dfind { display: flex; align-items: center; gap: 6px; border-radius: 4px; }
+	.dfind.open { background: rgb(255 255 255 / 0.1); padding-right: 10px; }
+	.dfind .icon { width: 32px; height: 32px; }
+	.dfind input { width: 180px; background: none; border: 0; outline: none; color: var(--text); font: inherit; font-size: 14px; user-select: text; -webkit-user-select: text; }
+	.dfind input::-webkit-search-cancel-button { display: none; }
+	.dsort { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+	.dsort:hover, .dfind .icon:hover { color: var(--text); }
+	:global(html.desktop) .chips { padding: 0 24px 20px; }
+	:global(html.desktop) .chip { font-size: 14px; font-weight: 700; padding: 8px 16px; }
+	.thead { position: relative; display: grid; grid-template-columns: 32px minmax(0, 4fr) minmax(0, 3fr) 32px 52px 32px; gap: 12px; align-items: center; height: 36px; margin: 0 8px 8px; padding: 0 16px 0 8px; border-bottom: 1px solid var(--divider); font-size: 14px; color: var(--text-2); }
+	.thead > :first-child { text-align: center; }
+	.thead .clock { display: flex; justify-content: flex-end; }
+	@container (max-width: 620px) {
+		.thead { grid-template-columns: 32px minmax(0, 1fr) 32px 52px 32px; }
+		.thead > :nth-child(3) { display: none; }
+	}
 	.empty { padding: 32px var(--pad); text-align: center; color: var(--text-2); font-size: 14px; }
 </style>

@@ -96,6 +96,10 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
 - Connect: i POST di stato arrivano fuori ordine (quello con la coda lunga sale lento):
   il server tiene l'ultimo per `sent` (ora del dispositivo), stato e coda separati. Prova
   locale: `corsa.mjs` nello scratchpad, telefono con upload lento e 1500 brani in coda.
+- Ascolti di Spotify nella pagina artista (`src/spotify.ts`): artista Spotify da MusicBrainz
+  (link Deezer → artista → link Spotify; Wikidata non aveva Guè), ascoltatori e primi 5
+  brani dallo stato iniziale di open.spotify.com/artist, gli altri da kworb.net. Nessuna
+  API ufficiale: se cambiano le pagine, i numeri spariscono e la pagina resta com'era.
 - In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.
 - Sfondi colorati assoluti in cima alle pagine (`.bg`): `z-index: -1`, se no sul computer
   coprono le righe (non posizionate) e il titolo sparisce.

@@ -6,7 +6,7 @@
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
 	import { css, tintOf } from '../lib/color.ts'
-	import { t } from '../lib/i18n.ts'
+	import { lang, t } from '../lib/i18n.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import SongRow from '../components/SongRow.svelte'
 	import PlayButton from '../components/PlayButton.svelte'
@@ -28,6 +28,8 @@
 	let showAll = $state(false)
 	let error = $state(false)
 	let tint = $state('#3a3a3a')
+	// ascoltatori mensili e ascolti dei brani, da Spotify (src/spotify.ts sul server)
+	let stats = $state<{ listeners?: number; plays: Record<string, number> }>({ plays: {} })
 
 	async function load() {
 		error = false
@@ -39,6 +41,10 @@
 		}
 		tintOf(id).then((c) => c && (tint = css(c)))
 		topSongs(artist.name).then((s) => (top = s)).catch(() => {})
+		fetch(`/app/api/artista/${encodeURIComponent(id)}/ascolti`, { credentials: 'same-origin' })
+			.then((r) => (r.ok ? r.json() : undefined))
+			.then((s) => s && (stats = s))
+			.catch(() => {})
 		artistInfo(id)
 			.then((i) => {
 				photo = i.largeImageUrl || artist?.artistImageUrl
@@ -81,7 +87,10 @@
 			{#if photo}<img src={photo} alt="" />{/if}
 		</div>
 		<div class="shade"></div>
-		<h1>{artist?.name ?? ''}</h1>
+		<div class="name">
+			<h1>{artist?.name ?? ''}</h1>
+			{#if stats.listeners}<p class="listeners">{t('{0} ascoltatori mensili', new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 }).format(stats.listeners))}</p>{/if}
+		</div>
 	</header>
 	<div class="actions">
 		{#if artist}
@@ -96,7 +105,7 @@
 		<section class="popular">
 			<h2>{t('Popolari')}</h2>
 			{#each showAll ? top : top.slice(0, 5) as song, i (song.id)}
-				<SongRow {song} look="ranked" rank={i + 1} onplay={() => player.playList(top, i, context)} />
+				<SongRow {song} look="ranked" rank={i + 1} plays={stats.plays[song.id]} onplay={() => player.playList(top, i, context)} />
 			{/each}
 			{#if top.length > 5}
 				<button class="more" onclick={() => (showAll = !showAll)}>{showAll ? t('Mostra meno') : t('Vedi altro')}</button>
@@ -122,9 +131,13 @@
 	.photo { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; }
 	.photo img { width: 100%; height: 100%; object-fit: cover; }
 	.shade { position: absolute; inset: 0; background: linear-gradient(transparent 50%, rgb(18 18 18 / 0.4) 75%, var(--base)); }
-	h1 { position: absolute; left: var(--pad); right: var(--pad); bottom: 14px; font-size: clamp(30px, 11vw, 48px); font-weight: 800; line-height: 1.02; letter-spacing: -0.02em; text-shadow: 0 2px 8px rgb(0 0 0 / 0.5); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.name { position: absolute; left: var(--pad); right: var(--pad); bottom: 14px; }
+	h1 { font-size: clamp(30px, 11vw, 48px); font-weight: 800; line-height: 1.02; letter-spacing: -0.02em; text-shadow: 0 2px 8px rgb(0 0 0 / 0.5); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	.actions { position: relative; display: flex; align-items: center; gap: 18px; padding: 4px var(--pad) 20px; }
-	:global(html.desktop) h1 { font-size: clamp(48px, 6vw, 96px); left: 24px; bottom: 24px; }
+	.listeners { margin-top: 6px; font-size: 14px; text-shadow: 0 1px 6px rgb(0 0 0 / 0.5); }
+	:global(html.desktop) h1 { font-size: clamp(48px, 6vw, 96px); }
+	:global(html.desktop) .name { left: 24px; bottom: 24px; }
+	:global(html.desktop) .listeners { margin-top: 12px; font-size: 16px; }
 	.pill { font-size: 13px; font-weight: 700; padding: 7px 15px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.6); }
 	.pill.on { border-color: rgb(255 255 255 / 0.3); }
 	.icon { color: var(--text-2); display: grid; place-items: center; }

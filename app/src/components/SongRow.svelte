@@ -7,7 +7,7 @@
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { toast } from '../lib/toast.svelte.ts'
 	import { drag } from '../lib/gestures.ts'
-	import { t } from '../lib/i18n.ts'
+	import { lang, t } from '../lib/i18n.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
 	import Equalizer from './Equalizer.svelte'
@@ -25,7 +25,8 @@
 		save = false,
 		onplay,
 		playlist,
-		index
+		index,
+		plays
 	}: {
 		song: Song
 		look?: 'plain' | 'art' | 'ranked'
@@ -37,12 +38,14 @@
 		playlist?: { id: string; index: number; onremove: () => void }
 		/** sul computer: il numero nella prima colonna */
 		index?: number
+		/** gli ascolti su Spotify, nei popolari di un artista: al posto dell'album, come Spotify */
+		plays?: number
 	} = $props()
 	const menu = () => openSheet(SongActions, { song, playlist })
 
 	const current = $derived(player.current?.id === song.id)
 	const liked = $derived(library.has(song.id))
-	const secondary = $derived(look === 'plain' || !song.album || song.album === song.title ? (song.artist ?? '') : [song.artist, song.album].filter(Boolean).join(' • '))
+	const secondary = $derived(plays ? plays.toLocaleString(lang) : look === 'plain' || !song.album || song.album === song.title ? (song.artist ?? '') : [song.artist, song.album].filter(Boolean).join(' • '))
 
 	const THRESHOLD = 64
 	let dx = $state(0)
@@ -67,7 +70,8 @@
 				</p>
 			</div>
 		</div>
-		{#if look === 'art' && song.album}
+		{#if plays}<span class="dplays">{plays.toLocaleString(lang)}</span>
+		{:else if look === 'art' && song.album}
 			<button class="dalbum link ellipsis" onclick={(e) => (e.stopPropagation(), song.albumId && go({ name: 'album', id: song.albumId }))}>{song.album}</button>
 		{:else}<span class="dalbum"></span>{/if}
 		<button class="icon dsave" class:on={liked} onclick={(e) => (e.stopPropagation(), saveSong(song))} title={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
@@ -171,6 +175,7 @@
 	.dsave, .dmore { opacity: 0; }
 	.dsave.on { opacity: 1; }
 	.drow:hover .dsave, .drow:hover .dmore { opacity: 1; }
+	.dplays { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 	.dur { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
 	.icon:hover { color: var(--text); }
 	/* colonna centrale stretta (pannelli aperti su uno schermo piccolo): via l'album */
