@@ -13,7 +13,7 @@ import { webRouter } from './web.ts'
 import { portaleRouter } from './portale.ts'
 import { authRouter } from './oidc.ts'
 import { webAuthRouter } from './sso.ts'
-import { appRouter } from './app.ts'
+import { appRouter, jsonBody } from './app.ts'
 import { initCovers } from './covers.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
@@ -46,7 +46,7 @@ function base(jsonLimit = '100kb') {
 	const app = express()
 	app.disable('x-powered-by')
 	app.use(express.urlencoded({ extended: false }))
-	app.use(express.json({ limit: jsonLimit }))
+	app.use(jsonBody(jsonLimit))
 	return app
 }
 

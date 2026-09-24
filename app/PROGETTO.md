@@ -88,6 +88,10 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
   all'app, WebKit bug 301108; nessun CSS ci arriva: `fixBottomBand()` toglie almeno il
   margine doppio). iOS legge lo stile della barra solo all'installazione: cambiarlo vuol
   dire togliere l'app dalla Home e riaggiungerla. `theme-color` resta per Android.
+- Connect: il JSON generale del server (100 kB) passava prima del limite di Connect e
+  rifiutava la coda di una playlist lunga; il server teneva la vecchia e "suona sul Mac"
+  ripartiva da quella. Ora `jsonBody()` (src/app.ts) salta `/app/api/connect/`. La prova
+  locale con `scratch-connect.ts` non lo vedeva: montava connectRouter senza quel JSON.
 - In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.
 - Sfondi colorati assoluti in cima alle pagine (`.bg`): `z-index: -1`, se no sul computer
   coprono le righe (non posizionate) e il titolo sparisce.

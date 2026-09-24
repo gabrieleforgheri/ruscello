@@ -17,6 +17,16 @@ import { connectEnabled, connectRouter } from './connect.ts'
  * Stessa origine dell'API: il cookie della sessione (sso.ts) vale anche per
  * le chiamate /rest dell'app, e il login e' quello di yrb4g.com. */
 
+/** Il JSON delle richieste, per tutto il server tranne Connect: Connect ha il
+ *  suo limite, dopo il login (connect.ts). La coda di una playlist lunga
+ *  supera i 100 kB e qui veniva rifiutata prima di arrivarci: il server
+ *  teneva la coda vecchia, e "suona sul Mac" faceva ripartire quella (un
+ *  brano in pausa da un quarto d'ora) invece di quella del telefono. */
+export function jsonBody(limit: string): express.RequestHandler {
+	const json = express.json({ limit })
+	return (req, res, next) => (req.path.startsWith('/app/api/connect/') ? next() : json(req, res, next))
+}
+
 export function appRouter(dir: string): Router | undefined {
 	if (!existsSync(join(dir, 'index.html'))) return undefined
 	const router = express.Router()

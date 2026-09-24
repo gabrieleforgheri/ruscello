@@ -8,7 +8,7 @@ import express from 'express'
 import { initSecrets } from './secrets.ts'
 import { getUser, initDb } from './db.ts'
 import { backTo, webAuthRouter } from './sso.ts'
-import { appRouter } from './app.ts'
+import { appRouter, jsonBody } from './app.ts'
 import { initCovers } from './covers.ts'
 import { create } from './playlists.ts'
 import { subsonicRouter } from './subsonic/index.ts'
@@ -49,6 +49,7 @@ writeFileSync(join(appDir, 'assets', 'index-abc.js'), 'ok')
 writeFileSync(join(appDir, 'manifest.webmanifest'), '{}')
 
 const app = express()
+app.use(jsonBody('100kb'))
 app.use('/rest', subsonicRouter())
 app.use('/auth', webAuthRouter())
 app.use('/app', appRouter(appDir)!)
@@ -215,6 +216,10 @@ test('Connect: i dispositivi si vedono, il comando arriva, spento non si apre', 
 	assert.equal((await a.next('devices', (d) => d.devices.find((x: any) => x.id === 'a')?.status?.playing)).active, 'b')
 	assert.equal(seen.devices.find((d: any) => d.id === 'b').status.song.id, 'tr-1')
 	assert.deepEqual((await (await fetch(`${base}/app/api/connect/sessione?device=b`, { headers: h })).json()).session, { q: 'coda' })
+	// la coda di una playlist lunga passa il limite generale di 100 kB
+	const long = { q: 'x'.repeat(300_000) }
+	assert.equal((await post('/connect/stato', { device: 'b', status: { song: { id: 'tr-1' }, playing: true, position: 13, duration: 200, session: 2 }, session: long })).status, 200)
+	assert.equal(((await (await fetch(`${base}/app/api/connect/sessione?device=b`, { headers: h })).json()) as any).session.q.length, 300_000)
 	await post('/connect/comando', { target: 'b', command: 'pause', from: 'a' })
 	assert.deepEqual(await b.next('command'), { command: 'pause', value: null, from: 'a' })
 	// b si ricollega (ricarica la pagina): la chiusura del vecchio flusso non lo toglie
