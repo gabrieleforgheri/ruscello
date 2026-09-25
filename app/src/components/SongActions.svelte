@@ -12,7 +12,7 @@
 
 	/* Il menu di un brano (SongActionSheet.swift). */
 	let { song, playlist }: { song: Song; playlist?: { id: string; index: number; onremove: () => void } } = $props()
-	const liked = $derived(library.has(song.id))
+	const liked = $derived(library.has(song))
 
 	function queue(where: 'next' | 'last') {
 		player.enqueue([song], where)

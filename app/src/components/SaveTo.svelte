@@ -21,7 +21,7 @@
 	// dove il brano c'e' adesso (le posizioni servono per toglierlo) e dove lo si vuole
 	let where = $state(new Map<string, number[]>())
 	// una fotografia all'apertura: poi cambia solo qui, finche' non si preme Fatto
-	let liked = $state(untrack(() => library.has(song.id)))
+	let liked = $state(untrack(() => library.has(song)))
 	let want = $state(new Set<string>())
 	let loaded = $state(false)
 	Promise.all(
@@ -34,7 +34,7 @@
 		want = new Set(where.keys())
 		loaded = true
 	})
-	const changed = $derived(liked !== library.has(song.id) || [...mine].some((p) => want.has(p.id) !== where.has(p.id)))
+	const changed = $derived(liked !== library.has(song) || [...mine].some((p) => want.has(p.id) !== where.has(p.id)))
 	const toggle = (id: string) => {
 		const next = new Set(want)
 		if (!next.delete(id)) next.add(id)
@@ -43,7 +43,7 @@
 
 	async function done() {
 		const jobs: Promise<unknown>[] = []
-		if (liked !== library.has(song.id)) jobs.push(library.toggle({ kind: 'song', value: song }))
+		if (liked !== library.has(song)) jobs.push(library.toggle({ kind: 'song', value: song }))
 		for (const p of mine) {
 			if (want.has(p.id) && !where.has(p.id)) jobs.push(api('updatePlaylist', { playlistId: p.id, songIdToAdd: song.id }))
 			if (!want.has(p.id) && where.has(p.id)) jobs.push(api('updatePlaylist', { playlistId: p.id, songIndexToRemove: where.get(p.id)! }))

@@ -21,7 +21,7 @@
 	 * AirPlay, volume, mini player e schermo intero. Sempre li', anche senza
 	 * brano. */
 	const song = $derived(player.current)
-	const liked = $derived(song ? library.has(song.id) : false)
+	const liked = $derived(song ? library.has(song) : false)
 	const vol = $derived(player.muted ? 0 : player.volume)
 	let volBar: HTMLElement
 	const volAt = (e: PointerEvent) => {

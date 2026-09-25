@@ -45,7 +45,7 @@
 	let dy = $state(0)
 	let dx = $state(0)
 	let width = $state(390)
-	const liked = $derived(song ? library.has(song.id) : false)
+	const liked = $derived(song ? library.has(song) : false)
 	const prev = $derived(player.q.list[player.q.index - 1]?.song)
 	const next = $derived(player.upcoming[0]?.song)
 	let scrolled = $state(0)

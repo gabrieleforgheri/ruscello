@@ -45,7 +45,7 @@
 
 	const current = $derived(player.current?.id === song.id)
 	const dl = $derived(downloads.songState(song.id))
-	const liked = $derived(library.has(song.id))
+	const liked = $derived(library.has(song))
 	const secondary = $derived(plays ? plays.toLocaleString(lang) : look === 'plain' || !song.album || song.album === song.title ? (song.artist ?? '') : [song.artist, song.album].filter(Boolean).join(' • '))
 
 	const THRESHOLD = 64

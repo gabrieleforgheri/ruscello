@@ -34,6 +34,8 @@
 	 * alto, la libreria a sinistra, il pannello a destra e i comandi in basso.
 	 * Sopra ancora il player grande, la coda, i menu. */
 	library.refresh().catch(() => {})
+	// un "mi piace" dato dal computer si vede anche sul telefono, tornando all'app
+	document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && library.refresh().catch(() => {}))
 
 	const wide = $derived(layout.wide)
 	const desktop = $derived(layout.desktop)

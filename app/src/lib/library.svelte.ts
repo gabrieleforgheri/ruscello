@@ -22,6 +22,9 @@ class Library {
 	playlists = $state<Playlist[]>(saved?.playlists ?? [])
 	loaded = $state(!!saved)
 	private liked = $derived(new Set([...this.songs, ...this.albums, ...this.artists].map((x) => x.id)))
+	// su Deezer lo stesso brano ha piu' id (singolo, album, raccolte): quello
+	// salvato dal singolo deve risultare salvato anche suonato dall'album
+	private byName = $derived(this.songs.reduce((m, s) => m.set(songKey(s), [...(m.get(songKey(s)) ?? []), s]), new Map<string, Song[]>()))
 
 	async refresh() {
 		const [starred, playlists] = await Promise.all([getStarred(), getPlaylists()])
@@ -46,19 +49,24 @@ class Library {
 		this.remember()
 	}
 
-	has(id: string) {
-		return this.liked.has(id)
+	/** Salvato? Per un brano vale anche lo stesso brano con un altro id. */
+	has(x: string | Song) {
+		if (typeof x === 'string') return this.liked.has(x)
+		return this.liked.has(x.id) || !!this.byName.get(songKey(x))?.some((s) => sameSong(s, x))
 	}
 
 	/** Salva o toglie; l'interfaccia cambia subito e torna indietro se il server dice no. */
 	async toggle(item: { kind: 'song'; value: Song } | { kind: 'album'; value: Album } | { kind: 'artist'; value: Artist }) {
-		const on = !this.has(item.value.id)
+		const on = !this.has(item.kind === 'song' ? item.value : item.value.id)
 		const list = item.kind === 'song' ? 'songs' : item.kind === 'album' ? 'albums' : 'artists'
 		const before = this[list]
-		;(this[list] as (typeof item.value)[]) = on ? [item.value, ...before] : before.filter((x) => x.id !== item.value.id)
+		// togliendo un brano si tolgono anche le sue copie con un altro id
+		const gone = on ? [] : before.filter((x) => (item.kind === 'song' ? sameSong(x as Song, item.value) : x.id === item.value.id))
+		;(this[list] as (typeof item.value)[]) = on ? [item.value, ...before] : before.filter((x) => !gone.includes(x))
 		const param = item.kind === 'song' ? 'id' : item.kind === 'album' ? 'albumId' : 'artistId'
 		try {
-			await api(on ? 'star' : 'unstar', { [param]: item.value.id })
+			if (on) await api('star', { [param]: item.value.id })
+			else await Promise.all(gone.map((x) => api('unstar', { [param]: x.id })))
 			this.remember()
 			if (item.kind === 'song' && downloads.collections.some((c) => c.id === 'liked')) downloads.sync('liked', this.songs)
 			if (item.kind === 'song') toast(on ? t('Aggiunto ai brani che ti piacciono') : t('Rimosso dai brani che ti piacciono'))
@@ -70,5 +78,8 @@ class Library {
 		}
 	}
 }
+
+const songKey = (s: Song) => `${s.title.toLowerCase()}|${s.artist ?? ''}`
+const sameSong = (a: Song, b: Song) => a.id === b.id || (songKey(a) === songKey(b) && Math.abs((a.duration ?? 0) - (b.duration ?? 0)) <= 2)
 
 export const library = new Library()

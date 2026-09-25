@@ -18,7 +18,7 @@
 	 * chiede solo finche' il pannello e' aperto, come il player del telefono. */
 	let { tint }: { tint: string } = $props()
 	const song = $derived(player.current!)
-	const liked = $derived(library.has(song.id))
+	const liked = $derived(library.has(song))
 	const next = $derived(player.upcoming[0]?.song)
 
 	let artist = $state<Artist & { photo?: string; bio?: string }>()

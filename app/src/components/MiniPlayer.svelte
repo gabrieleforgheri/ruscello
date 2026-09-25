@@ -22,7 +22,7 @@
 		tintOf(id).then((c) => id === player.current?.coverArt && (tint = c ? css(darkened(c)) : '#242424'))
 	})
 	const progress = $derived(player.duration ? Math.min(1, player.time / player.duration) : 0)
-	const liked = $derived(song ? library.has(song.id) : false)
+	const liked = $derived(song ? library.has(song) : false)
 	let dy = $state(0)
 </script>
 
