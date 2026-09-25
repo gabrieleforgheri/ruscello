@@ -54,15 +54,28 @@ async function ensureLogin(p: Pooled) {
 	return p
 }
 
+/** Il formato Deezer che serve per una qualita'; MP3 128 ce l'hanno tutti. */
+const FORMAT: Record<Quality, DeezerFormat | undefined> = {
+	flac: DeezerFormat.FLAC,
+	mp3_320: DeezerFormat.MP3_320,
+	mp3_128: undefined
+}
+
 /** Ordine di tentativo: round robin sugli account abilitati (impostazione di
  *  default), oppure sempre dal primo. In entrambi i casi si prosegue col
- *  successivo se uno fallisce. */
-function candidates(): Pooled[] {
-	const all = [...pool.values()]
+ *  successivo se uno fallisce. Per uno stream prima chi ha la qualita'
+ *  chiesta: con un premium e un free nel pool, il free non deve dare 128 a
+ *  chi chiede FLAC mentre il premium c'e'. */
+function candidates(quality?: Quality): Pooled[] {
+	let all = [...pool.values()]
 	if (all.length === 0) return []
-	if (getSetting('accountStrategy') === 'first-available') return all
-	cursor = (cursor + 1) % all.length
-	return [...all.slice(cursor), ...all.slice(0, cursor)]
+	if (getSetting('accountStrategy') !== 'first-available') {
+		cursor = (cursor + 1) % all.length
+		all = [...all.slice(cursor), ...all.slice(0, cursor)]
+	}
+	const format = quality && FORMAT[quality]
+	if (format === undefined) return all
+	return [...all.filter((p) => p.formats.has(format)), ...all.filter((p) => !p.formats.has(format))]
 }
 
 export class NoAccountError extends Error {
@@ -71,8 +84,8 @@ export class NoAccountError extends Error {
 	}
 }
 
-async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T>): Promise<T> {
-	const tried = candidates()
+async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T>, quality?: Quality): Promise<T> {
+	const tried = candidates(quality)
 	if (tried.length === 0) throw new NoAccountError()
 	let last: unknown
 	for (const p of tried) {
@@ -111,6 +124,8 @@ export type DeezerStream = {
 	stream: NodeJS.ReadableStream
 	mimeType: string
 	sizeBytes?: number
+	/** Quella consegnata davvero: da un account free e' 128 anche se si chiede FLAC. */
+	quality: Quality
 	account: string
 }
 
@@ -163,13 +178,14 @@ export async function trackArtists(deezerIds: string[]): Promise<Map<string, Tra
 }
 
 /** Riproduce la scelta di formato di lucida (FLAC, poi MP3 320, poi MP3 128)
- *  sull'insieme gia' limitato, cosi' la dimensione che dichiariamo e' quella
- *  del formato che verra' davvero consegnato. */
-function expectedSize(allowed: Set<DeezerFormat>, data: Record<string, unknown>): number | undefined {
-	const size = (field: string) => Number(data[field]) || 0
-	if (allowed.has(DeezerFormat.FLAC) && size('FILESIZE_FLAC')) return size('FILESIZE_FLAC')
-	if (allowed.has(DeezerFormat.MP3_320) && size('FILESIZE_MP3_320')) return size('FILESIZE_MP3_320')
-	return size('FILESIZE_MP3_128') || undefined
+ *  sull'insieme gia' limitato, cosi' la dimensione e la qualita' che
+ *  dichiariamo sono quelle del formato che verra' davvero consegnato. Senza i
+ *  dati del brano si guarda solo cosa permette l'account. */
+export function expected(allowed: Set<DeezerFormat>, data?: Record<string, unknown>): { quality: Quality; size?: number } {
+	const size = (field: string) => (data ? Number(data[field]) || 0 : -1)
+	if (allowed.has(DeezerFormat.FLAC) && size('FILESIZE_FLAC')) return { quality: 'flac', size: size('FILESIZE_FLAC') }
+	if (allowed.has(DeezerFormat.MP3_320) && size('FILESIZE_MP3_320')) return { quality: 'mp3_320', size: size('FILESIZE_MP3_320') }
+	return { quality: 'mp3_128', size: size('FILESIZE_MP3_128') }
 }
 
 /** Metadati completi + testo (anche sincronizzato) di una traccia. */
@@ -192,10 +208,10 @@ export async function fetchStream(deezerId: string | number, quality: Quality): 
 		// la dimensione si chiede prima di aprire lo stream, cosi' la risposta
 		// puo' partire subito con il Content-Length giusto
 		const data = await trackData(client, deezerId).catch(() => undefined)
-		const sizeBytes = data ? expectedSize(client.availableFormats, data) : undefined
+		const { quality: delivered, size } = expected(client.availableFormats, data)
 		const stream = await res.getStream()
-		return { ...stream, sizeBytes, account: account.name }
-	})
+		return { ...stream, sizeBytes: size && size > 0 ? size : undefined, quality: delivered, account: account.name }
+	}, quality)
 }
 
 /** Verifica un ARL senza aggiungerlo al pool (usata dalla pagina admin). */

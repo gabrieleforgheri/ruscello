@@ -691,13 +691,13 @@ async function streamTrack(req: Request, res: Response) {
 	// per "in ascolto ora" e per gli ascolti dei client che non fanno scrobble
 	// il byte da cui riparte il client, sulla dimensione del file, stima il
 	// punto del brano: Subsonic non ha un campo per l'avanzamento
-	const heard = (ext: string, from: 'cache' | 'deezer', size?: number) => {
+	const heard = (ext: string, from: 'cache' | 'deezer', size?: number, delivered = quality) => {
 		const byte = size ? (parseRange(req.headers.range, size)?.start ?? 0) : 0
 		if (track)
 			listens.streamed(req.user!, track, {
 				client: str(req, 'c'),
 				device: req.device,
-				quality: ext === 'flac' ? 'flac' : quality === 'flac' ? 'mp3_320' : quality,
+				quality: ext === 'flac' ? 'flac' : delivered === 'flac' ? 'mp3_320' : delivered,
 				from,
 				ip: clientIp(req),
 				offset: size && byte < size ? Math.round((byte / size) * (track.duration || 0)) : 0
@@ -717,7 +717,13 @@ async function streamTrack(req: Request, res: Response) {
 
 	// Traccia fredda: si serve dal download in corso, senza aspettare che finisca.
 	const dl = await download.begin(parsed.deezerId, quality)
-	heard(dl.ext, 'deezer', dl.size)
+	// un account free consegna meno di quanto chiesto e il file finisce sotto
+	// l'altra chiave: anche quella non si spazza mentre la si serve
+	if (dl.key !== key) {
+		cache.acquire(dl.key)
+		res.on('close', () => cache.release(dl.key))
+	}
+	heard(dl.ext, 'deezer', dl.size, dl.quality)
 	res.setHeader('Content-Type', cache.mimeFor(dl.ext))
 
 	if (dl.size === undefined) {

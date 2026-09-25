@@ -27,9 +27,10 @@ export const extFor = (mimeType: string) => EXT[mimeType] ?? 'mp3'
 
 /** La stessa traccia puo' stare in cache in piu' qualita': la chiave le
  *  distingue, altrimenti chi chiede MP3 si ritroverebbe servito il FLAC che
- *  qualcun altro ha scaricato prima.
- *  ponytail: con un account free Deezer serve 128 comunque, quindi le tre
- *  chiavi possono contenere lo stesso audio. Spreco piccolo, nessun danno. */
+ *  qualcun altro ha scaricato prima. La chiave e' la qualita' consegnata, non
+ *  quella chiesta (download.ts).
+ *  ponytail: con solo account free chi chiede 320 non trova mai il 128 gia'
+ *  in cache e lo riscarica; da guardare se il pool resta free a lungo. */
 export const token = (deezerId: string, quality: Quality) => `${deezerId}-${quality}`
 
 const ttlMs = () => param('cacheTtlMinutes') * 60_000

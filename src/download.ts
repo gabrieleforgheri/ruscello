@@ -12,6 +12,10 @@ import type { Quality } from './quality.ts'
  *  subito e il seek funziona su un file ancora incompleto. */
 export type Download = {
 	key: string
+	/** Quella consegnata, che puo' essere sotto quella chiesta (account free):
+	 *  il file va in cache sotto questa, o un 128 resterebbe li' come 320
+	 *  anche dopo il ritorno di un premium. */
+	quality: Quality
 	ext: string
 	/** Dimensione totale dichiarata da Deezer. Se manca si puo' solo mandare
 	 *  tutto in chunked, senza Range. */
@@ -40,7 +44,7 @@ export function begin(deezerId: string, quality: Quality): Promise<Download> {
 	const job = (async () => {
 		const source = await fetchStream(deezerId, quality)
 		const ext = cache.extFor(source.mimeType)
-		const { tmp, final } = cache.paths(deezerId, quality, ext)
+		const { tmp, final } = cache.paths(deezerId, source.quality, ext)
 
 		let wake: (() => void)[] = []
 		const ring = () => {
@@ -50,7 +54,8 @@ export function begin(deezerId: string, quality: Quality): Promise<Download> {
 		}
 
 		const dl: Download = {
-			key,
+			key: cache.token(deezerId, source.quality),
+			quality: source.quality,
 			ext,
 			size: source.sizeBytes,
 			written: 0,

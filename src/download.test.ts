@@ -12,6 +12,7 @@ function fake(path: string, size?: number) {
 	let wake: (() => void)[] = []
 	const dl: Download = {
 		key: 'k',
+		quality: 'mp3_320',
 		ext: 'mp3',
 		size,
 		written: 0,
