@@ -48,3 +48,11 @@ test('le mail dicono le date giuste', () => {
 	assert.match(reminderMail(account(), 1, '2026-10-25').subject, /finisce domani$/)
 	assert.match(reminderMail(account(), 0, '2026-10-25').subject, /finisce oggi$/)
 })
+
+test('nell HTML il nome dell account e di chi l ha aggiunto sono solo testo', () => {
+	const { html, text } = addedMail(account({ name: '<img src=x onerror=alert(1)>', added_by: 'A & "B"' }), '2026-09-25')
+	assert.doesNotMatch(html, /<img src=x/)
+	assert.match(html, /&#60;img src=x/)
+	assert.match(html, /Ciao A &#38; &#34;B&#34;,/)
+	assert.match(text, /<img src=x/, 'il testo semplice resta com e')
+})
