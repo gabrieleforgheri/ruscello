@@ -30,6 +30,11 @@
 	let tint = $state('#3a3a3a')
 	// ascoltatori mensili e ascolti dei brani, da Spotify (src/spotify.ts sul server)
 	let stats = $state<{ listeners?: number; plays: Record<string, number> }>({ plays: {} })
+	// il corpo aspetta popolari e ascolti (questi al massimo un secondo e mezzo):
+	// prima i brani comparivano con "artista • album", gli album salivano e un
+	// attimo dopo tutto cambiava forma
+	let statsReady = $state(false)
+	let topReady = $state(false)
 
 	async function load() {
 		error = false
@@ -40,11 +45,13 @@
 			return
 		}
 		tintOf(id).then((c) => c && (tint = css(c)))
-		topSongs(artist.name).then((s) => (top = s)).catch(() => {})
+		topSongs(artist.name).then((s) => (top = s)).catch(() => {}).finally(() => (topReady = true))
 		fetch(`/app/api/artista/${encodeURIComponent(id)}/ascolti`, { credentials: 'same-origin' })
 			.then((r) => (r.ok ? r.json() : undefined))
 			.then((s) => s && (stats = s))
 			.catch(() => {})
+			.finally(() => (statsReady = true))
+		setTimeout(() => (statsReady = true), 1500)
 		artistInfo(id)
 			.then((i) => {
 				photo = i.largeImageUrl || artist?.artistImageUrl
@@ -101,6 +108,7 @@
 		<span class="grow"></span>
 		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, top)} />
 	</div>
+	{#if topReady && statsReady}
 	{#if top.length}
 		<section class="popular">
 			<h2>{t('Popolari')}</h2>
@@ -123,6 +131,7 @@
 				{/snippet}
 			</Shelf>
 		</section>
+	{/if}
 	{/if}
 {/if}
 
