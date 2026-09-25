@@ -180,8 +180,11 @@ class Player {
 		this.startedAt = Date.now()
 		// dopo una riapertura il brano c'e' ma il file no ancora
 		if (!this.audio.src && this.current) return this.load(true, this.time)
+		// il tasto cambia subito, non quando l'audio riparte davvero ("playing")
+		this.playing = true
 		this.audio.play().catch(() => {
 			this.buffering = false
+			this.playing = !this.audio.paused
 		})
 	}
 

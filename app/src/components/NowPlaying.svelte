@@ -115,7 +115,7 @@
 							<Icon name="shuffle" size={22} />{#if player.q.shuffle}<i class="dot"></i>{/if}
 						</button>
 						<button class="t big press" onclick={() => player.previous()} aria-label={t('Precedente')}><Icon name="previous" size={30} /></button>
-						<button class="playbtn press" onclick={() => player.toggle()} aria-label={player.playing ? t('Metti in pausa') : t('Riproduci')}>
+						<button class="playbtn" onclick={() => player.toggle()} aria-label={player.playing ? t('Metti in pausa') : t('Riproduci')}>
 							{#if player.buffering}<span class="spinner dark"></span>{:else}<Icon name={player.playing ? 'pause' : 'play'} size={28} />{/if}
 						</button>
 						<button class="t big press" onclick={() => player.next()} aria-label={t('Successivo')}><Icon name="next" size={30} /></button>

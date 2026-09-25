@@ -5,7 +5,7 @@
 	let { playing = false, size = 52, onclick }: { playing?: boolean; size?: number; onclick: () => void } = $props()
 </script>
 
-<button class="play press" style:width="{size}px" style:height="{size}px" {onclick} aria-label={playing ? t('Metti in pausa') : t('Riproduci')}>
+<button class="play" style:width="{size}px" style:height="{size}px" {onclick} aria-label={playing ? t('Metti in pausa') : t('Riproduci')}>
 	<!-- il disegno del triangolo e' gia' spostato a destra quanto serve (il suo
 	     baricentro cade al centro): un altro spostamento qui lo decentrava di 3,6 px -->
 	<Icon name={playing ? 'pause' : 'play'} size={Math.round(size * 0.42)} />
