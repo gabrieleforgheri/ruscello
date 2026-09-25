@@ -108,18 +108,22 @@
 
 {#snippet line(item: Recent, removable: boolean)}
 	<div class="line" oncontextmenu={(e) => (e.preventDefault(), menu(item))} role="presentation">
+		<!-- un brano e' una riga brano vera: si scorre per metterlo in coda -->
+		{#if item.kind === 'song'}<div class="song"><SongRow song={item.value} onplay={() => open(item)} /></div>
+		{:else}
 		<button class="open" onclick={() => open(item)}>
 			<div class="art" class:round={item.kind === 'artist'}>
 				<Cover id={item.kind === 'artist' ? (item.value.artistImageUrl ? undefined : item.value.id) : item.value.coverArt} src={item.kind === 'artist' ? item.value.artistImageUrl : undefined} size={120} round={item.kind === 'artist'} placeholder={item.kind === 'artist' ? 'artist' : 'note'} />
 			</div>
 			<div class="text">
-				<p class="ellipsis">{item.kind === 'song' ? item.value.title : item.value.name}</p>
+				<p class="ellipsis">{item.value.name}</p>
 				<p class="sub ellipsis">
-					{item.kind === 'artist' ? t('Artista') : item.kind === 'album' ? t('Album • {0}', item.value.artist ?? '') : t('Brano • {0}', item.value.artist ?? '')}
+					{item.kind === 'artist' ? t('Artista') : t('Album • {0}', item.value.artist ?? '')}
 				</p>
 			</div>
 		</button>
-		<button class="dots" onclick={() => menu(item)} aria-label={t('Altre opzioni per {0}', item.kind === 'song' ? item.value.title : item.value.name)}><Icon name="more" size={18} /></button>
+		<button class="dots" onclick={() => menu(item)} aria-label={t('Altre opzioni per {0}', item.value.name)}><Icon name="more" size={18} /></button>
+		{/if}
 		{#if removable}
 			<button class="x" onclick={() => forget(item.value.id)} aria-label={t('Rimuovi {0} dalle ricerche recenti', item.kind === 'song' ? item.value.title : item.value.name)}><Icon name="close" size={16} /></button>
 		{/if}
@@ -243,6 +247,7 @@
 	.recent-head h2 { font-size: 20px; }
 	.recent-head button { font-size: 12px; color: var(--text-2); }
 	.line { display: flex; align-items: center; }
+	.song { flex: 1; min-width: 0; }
 	.open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 7px var(--pad); text-align: left; }
 	.art { width: 48px; flex: none; }
 	.text { min-width: 0; font-size: 16px; }
