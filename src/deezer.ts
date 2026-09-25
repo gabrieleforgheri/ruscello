@@ -63,19 +63,20 @@ const FORMAT: Record<Quality, DeezerFormat | undefined> = {
 
 /** Ordine di tentativo: round robin sugli account abilitati (impostazione di
  *  default), oppure sempre dal primo. In entrambi i casi si prosegue col
- *  successivo se uno fallisce. Per uno stream prima chi ha la qualita'
- *  chiesta: con un premium e un free nel pool, il free non deve dare 128 a
- *  chi chiede FLAC mentre il premium c'e'. */
-function candidates(quality?: Quality): Pooled[] {
-	let all = [...pool.values()]
+ *  successivo se uno fallisce. Per uno stream, prima il gruppo giusto e poi
+ *  gli altri, col round robin dentro ciascuno: chi chiede 320 o FLAC passa
+ *  prima dagli account che li hanno (un free darebbe 128 mentre il premium
+ *  c'e'), chi chiede 128 prima dai free, per lasciare liberi i premium. */
+export function candidates(quality?: Quality, all = [...pool.values()]): Pooled[] {
 	if (all.length === 0) return []
 	if (getSetting('accountStrategy') !== 'first-available') {
 		cursor = (cursor + 1) % all.length
 		all = [...all.slice(cursor), ...all.slice(0, cursor)]
 	}
-	const format = quality && FORMAT[quality]
-	if (format === undefined) return all
-	return [...all.filter((p) => p.formats.has(format)), ...all.filter((p) => !p.formats.has(format))]
+	if (!quality) return all
+	// 128 lo danno tutti: "adatto" vuol dire senza 320, cioe' free
+	const fits = quality === 'mp3_128' ? (p: Pooled) => !p.formats.has(DeezerFormat.MP3_320) : (p: Pooled) => p.formats.has(FORMAT[quality]!)
+	return [...all.filter(fits), ...all.filter((p) => !fits(p))]
 }
 
 export class NoAccountError extends Error {
