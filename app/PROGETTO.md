@@ -44,6 +44,9 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
       album, simili degli artisti "seme", classifiche), piu' `lib/recents.svelte.ts` (quello appena
       suonato, subito, e gli artisti seme). Si ricarica tornandoci, dopo un brano nuovo o un "mi piace".
       Il player manda `reportPlayback` (pause e fine brano). Decisione dell'owner: i consigli ci sono.
+      I quadratini in cima (25/09, decisione dell'owner): prima le playlist piu' ascoltate negli ultimi
+      3 giorni (fino a 4), poi gli album piu' ascoltati (fino a 2), poi i recenti (album e artisti);
+      `lately()` in `src/home.ts` legge `listens`.
 
 - [x] Connect (24/09), come Spotify Connect: i dispositivi dell'utente si vedono, uno suona alla
       volta, gli altri fanno da telecomando (`player.remote`) e possono prendersi la musica o

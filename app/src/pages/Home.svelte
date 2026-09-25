@@ -24,9 +24,9 @@
 	let { scrollY, active = true }: { scrollY: number; active?: boolean } = $props()
 
 	type Pick = { id: string; name: string; artist?: string; coverArt?: string }
-	type HomeData = { recent: Album[]; frequent: Album[]; forYou: Pick[]; because: { artist: { id: string; name: string }; artists: Artist[] }[]; charts: Album[]; artists: Artist[]; genres: { genre: string; albums: Album[] }[] }
+	type HomeData = { recent: Album[]; frequent: Album[]; lately: { playlists: string[]; albums: Album[] }; forYou: Pick[]; because: { artist: { id: string; name: string }; artists: Artist[] }[]; charts: Album[]; artists: Artist[]; genres: { genre: string; albums: Album[] }[] }
 	const SAVED = 'yg-music:home2'
-	const EMPTY: HomeData = { recent: [], frequent: [], forYou: [], because: [], charts: [], artists: [], genres: [] }
+	const EMPTY: HomeData = { recent: [], frequent: [], lately: { playlists: [], albums: [] }, forYou: [], because: [], charts: [], artists: [], genres: [] }
 	let data = $state<HomeData>({ ...EMPTY, ...JSON.parse(localStorage.getItem(SAVED) ?? 'null') })
 
 	/* Recenti veri, consigli e classifiche li compone il server (src/home.ts),
@@ -39,7 +39,7 @@
 			getGenres().catch(() => [])
 		])
 		// una risposta mancata non cancella quello che si sta guardando
-		if (home) Object.assign(data, { recent: home.recent, frequent: home.frequent, forYou: home.forYou, because: home.because, charts: home.charts.length ? home.charts : data.charts })
+		if (home) Object.assign(data, { recent: home.recent, frequent: home.frequent, lately: home.lately ?? EMPTY.lately, forYou: home.forYou, because: home.because, charts: home.charts.length ? home.charts : data.charts })
 		if (starred) data.artists = starred.artist
 		const top = genres.filter((g) => (g.songCount ?? 0) > 0).toSorted((a, b) => (b.songCount ?? 0) - (a.songCount ?? 0)).slice(0, 4)
 		const shelves = await Promise.all(top.map(async (g) => ({ genre: g.value, albums: await albumList('byGenre', 12, { genre: g.value }).catch(() => []) })))
@@ -64,23 +64,32 @@
 
 	const hour = new Date().getHours()
 	const greeting = hour < 5 ? t('Buonanotte') : hour < 13 ? t('Buongiorno') : hour < 18 ? t('Buon pomeriggio') : t('Buonasera')
-	/* I quadratini in cima, come Spotify: i brani che ti piacciono, quello che
-	 * hai appena suonato, gli album ascoltati, le playlist; per chi e' appena
-	 * arrivato le classifiche. */
+	/* I quadratini in cima, come Spotify: prima le playlist che ascolti di piu'
+	 * in questi giorni (quante sono), poi gli album piu' ascoltati, poi quello
+	 * suonato di recente (album e artisti); per riempire i brani che ti piacciono,
+	 * le altre playlist e, per chi e' appena arrivato, le classifiche. */
 	type Tile = { key: string; title: string; cover?: string; round?: boolean; liked?: boolean; route: Route; album?: Album }
+	const LIKED: Tile = { key: 'liked', title: t('Brani che ti piacciono'), liked: true, route: { name: 'liked' } }
+	const albumTile = (a: Album): Tile => ({ key: 'album' + a.id, title: a.name, cover: a.coverArt, route: { name: 'album', id: a.id }, album: a })
+	const playlistTile = (id: string): Tile | undefined => {
+		if (id === 'liked') return LIKED
+		const p = library.playlists.find((x) => x.id === id)
+		return p && { key: 'playlist' + p.id, title: p.name, cover: p.coverArt, route: { name: 'playlist', id: p.id } }
+	}
 	const quick = $derived.by(() => {
-		const tiles: Tile[] = []
-		if (library.songs.length) tiles.push({ key: 'liked', title: t('Brani che ti piacciono'), liked: true, route: { name: 'liked' } })
-		for (const r of recents.items) {
-			if (r.kind === 'liked') tiles.push({ key: 'liked', title: t('Brani che ti piacciono'), liked: true, route: { name: 'liked' } })
-			else tiles.push({ key: r.kind + r.id, title: r.title, cover: r.cover, round: r.kind === 'artist', route: { name: r.kind, id: r.id } })
-		}
-		for (const a of data.recent) tiles.push({ key: 'album' + a.id, title: a.name, cover: a.coverArt, route: { name: 'album', id: a.id }, album: a })
-		for (const p of library.playlists) tiles.push({ key: 'playlist' + p.id, title: p.name, cover: p.coverArt, route: { name: 'playlist', id: p.id } })
+		const lists = data.lately.playlists.map(playlistTile).filter((x) => !!x)
+		const albums = data.lately.albums.map(albumTile)
+		const recent = [
+			...recents.items.map((r) => (r.kind === 'liked' ? LIKED : { key: r.kind + r.id, title: r.title, cover: r.cover, round: r.kind === 'artist', route: { name: r.kind, id: r.id } as Route })),
+			...data.recent.map(albumTile)
+		]
+		// al massimo 4 playlist e 2 album frequenti: il resto e' per i recenti
+		const tiles = [...lists.slice(0, 4), ...albums.slice(0, 2), ...recent, ...lists, ...albums]
+		if (library.songs.length) tiles.push(LIKED)
+		for (const p of library.playlists) tiles.push(playlistTile(p.id)!)
 		const seen = new Set<string>()
 		const mine = tiles.filter((x) => !seen.has(x.key) && seen.add(x.key))
-		const charts = data.charts.map((a): Tile => ({ key: 'album' + a.id, title: a.name, cover: a.coverArt, route: { name: 'album', id: a.id }, album: a }))
-		const fill = charts.filter((x) => !seen.has(x.key))
+		const fill = data.charts.map(albumTile).filter((x) => !seen.has(x.key))
 		// almeno quattro, e in numero pari: la griglia e' a due colonne
 		const out = mine.length >= 4 ? mine.slice(0, 8) : [...mine, ...fill].slice(0, 8)
 		return out.length % 2 && fill.length ? [...out, fill.find((x) => !out.includes(x))!].filter(Boolean) : out
