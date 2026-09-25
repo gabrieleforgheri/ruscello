@@ -187,10 +187,13 @@ export function currentAdmin(req: Request): Session | undefined {
 	if (fromSite(req)) {
 		// chi e' lo dice il sito, che l'ha autenticato: serve solo a mostrarlo
 		let name = 'yrb4g.com'
+		let email: string | undefined
 		try {
 			name = decodeURIComponent(req.get('x-yg-utente') ?? '').slice(0, 100) || name
+			// a chi mandare gli avvisi sull'account Deezer che aggiunge (avvisi.ts)
+			email = decodeURIComponent(req.get('x-yg-email') ?? '').slice(0, 200) || undefined
 		} catch {}
-		return { sub: `portale:${name}`, name, exp: Date.now() + 60_000, via: 'portale' }
+		return { sub: `portale:${name}`, name, email, exp: Date.now() + 60_000, via: 'portale' }
 	}
 	if (!oidcEnabled() || isLoopback(req)) {
 		const user = basicUser(req)

@@ -15,6 +15,7 @@ import { authRouter } from './oidc.ts'
 import { webAuthRouter } from './sso.ts'
 import { appRouter, jsonBody } from './app.ts'
 import { initCovers } from './covers.ts'
+import { startNotices } from './avvisi.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 
@@ -39,6 +40,7 @@ if (listUsers().length === 0) {
 }
 
 await reloadPool()
+startNotices()
 
 // Il portale manda le playlist da importare (fino a 1000 brani) in un JSON
 // solo: sulla porta di amministrazione il limite e' piu' largo.

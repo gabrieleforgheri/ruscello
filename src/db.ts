@@ -33,6 +33,13 @@ export type Account = {
 	country: string | null
 	premium: number
 	last_check: number | null
+	/** La prova gratuita Deezer: inizio (AAAA-MM-GG) e mesi. Nulli se non e' una prova. */
+	trial_start: string | null
+	trial_months: number | null
+	/** Chi l'ha aggiunto dal pannello: a lui vanno gli avvisi (avvisi.ts). */
+	added_by: string | null
+	added_email: string | null
+	added_at: number | null
 }
 
 export type Playlist = {
@@ -76,6 +83,15 @@ CREATE TABLE IF NOT EXISTS app_passwords (
   last_used_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS app_passwords_user ON app_passwords(user_id);
+
+-- Le mail gia' mandate per un account (avvisi.ts), una per tipo: cosi' un
+-- riavvio non le rimanda. kind: aggiunto, prima-N, guasto, free.
+CREATE TABLE IF NOT EXISTS account_notices (
+  account_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  sent_at INTEGER NOT NULL,
+  PRIMARY KEY (account_id, kind)
+);
 
 CREATE TABLE IF NOT EXISTS accounts (
   id INTEGER PRIMARY KEY,
@@ -192,7 +208,7 @@ export function initDb(dataDir: string): DatabaseSync {
 	return db
 }
 
-/** Le due modifiche che `CREATE TABLE IF NOT EXISTS` non sa fare da se'. */
+/** Le modifiche che `CREATE TABLE IF NOT EXISTS` non sa fare da se'. */
 function migrate() {
 	// L'email e' il ponte con l'identita' SSO: authentik la verifica, il
 	// portale la asserisce, qui dice a quale utente musica appartiene. UNIQUE
@@ -203,6 +219,11 @@ function migrate() {
 	if (!colonne.some((c) => c.name === 'email'))
 		db.exec('ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE')
 	db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)')
+
+	// La prova gratuita e chi ha aggiunto l'account, per gli avvisi (avvisi.ts).
+	const suAccount = db.prepare('PRAGMA table_info(accounts)').all() as { name: string }[]
+	for (const [nome, tipo] of [['trial_start', 'TEXT'], ['trial_months', 'INTEGER'], ['added_by', 'TEXT'], ['added_email', 'TEXT'], ['added_at', 'INTEGER']])
+		if (!suAccount.some((c) => c.name === nome)) db.exec(`ALTER TABLE accounts ADD COLUMN ${nome} ${tipo}`)
 
 	// La password di oggi diventa una app password chiamata "prima del
 	// portale": nessun client si accorge di niente, e ognuno la revoca quando
@@ -446,11 +467,35 @@ export function listAccounts(): Account[] {
 	return getDb().prepare('SELECT * FROM accounts ORDER BY id').all() as Account[]
 }
 
-export function addAccount(name: string, arl: string): number {
+export type NewAccount = {
+	trialStart?: string | null
+	trialMonths?: number | null
+	addedBy?: string | null
+	addedEmail?: string | null
+}
+
+export function addAccount(name: string, arl: string, extra: NewAccount = {}): number {
 	const info = getDb()
-		.prepare('INSERT INTO accounts (name, arl_enc) VALUES (?, ?)')
-		.run(name, encrypt(arl))
+		.prepare('INSERT INTO accounts (name, arl_enc, trial_start, trial_months, added_by, added_email, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+		.run(name, encrypt(arl), extra.trialStart ?? null, extra.trialMonths ?? null, extra.addedBy ?? null, extra.addedEmail ?? null, Date.now())
 	return Number(info.lastInsertRowid)
+}
+
+export function getAccount(id: number): Account | undefined {
+	return getDb().prepare('SELECT * FROM accounts WHERE id = ?').get(id) as Account | undefined
+}
+
+export function noticesSent(): Set<string> {
+	const rows = getDb().prepare('SELECT account_id, kind FROM account_notices').all() as { account_id: number; kind: string }[]
+	return new Set(rows.map((r) => `${r.account_id}:${r.kind}`))
+}
+
+export function markNotice(accountId: number, kind: string) {
+	getDb().prepare('INSERT OR IGNORE INTO account_notices (account_id, kind, sent_at) VALUES (?, ?, ?)').run(accountId, kind, Date.now())
+}
+
+export function clearNotice(accountId: number, kind: string) {
+	getDb().prepare('DELETE FROM account_notices WHERE account_id = ? AND kind = ?').run(accountId, kind)
 }
 
 export function accountArl(account: Account): string {
@@ -474,4 +519,5 @@ export function setAccountEnabled(id: number, enabled: boolean) {
 
 export function deleteAccount(id: number) {
 	getDb().prepare('DELETE FROM accounts WHERE id = ?').run(id)
+	getDb().prepare('DELETE FROM account_notices WHERE account_id = ?').run(id)
 }

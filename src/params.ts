@@ -17,6 +17,9 @@ export type Param = {
 	min?: number
 	max?: number
 	step?: number
+	/** Per i testi: il valore deve corrispondere per intero (RegExp, come stringa). */
+	pattern?: string
+	patternHelp?: string
 }
 
 export const SECTIONS: [string, string][] = [
@@ -27,6 +30,7 @@ export const SECTIONS: [string, string][] = [
 	['ricerca', 'Ricerca'],
 	['statistiche', 'Statistiche'],
 	['testi', 'Testi'],
+	['avvisi', 'Avvisi'],
 	['rete', 'Rete']
 ]
 
@@ -156,6 +160,23 @@ export const PARAMS: Param[] = [
 	n({ key: 'lrclibTimeoutMs', section: 'testi', group: 'LRCLIB', label: 'Attesa massima (ms)', default: 4000, min: 100 }),
 	n({ key: 'lyricsDriftSeconds', section: 'testi', group: 'LRCLIB', label: 'Differenza di durata ammessa (secondi)', default: 4, min: 0, help: 'Oltre, è un\'altra incisione e i tempi vanno alla deriva.' }),
 
+	/* ---------- avvisi ---------- */
+	{
+		key: 'trialNoticeDays', section: 'avvisi', group: 'Prova gratuita Deezer', label: 'Promemoria: giorni prima della fine', kind: 'text',
+		default: '3,1,0', pattern: '\\s*(\\d+\\s*(,\\s*\\d+\\s*)*)?', patternHelp: 'numeri separati da virgole',
+		help: 'Separati da virgole; 0 = il giorno stesso. Vuoto = nessun promemoria.'
+	},
+	n({ key: 'trialNoticeHour', section: 'avvisi', group: 'Prova gratuita Deezer', label: 'Ora dei promemoria (fuso di Roma)', default: 8, min: 0, max: 23, step: 1 }),
+	{
+		key: 'noticeOnAdd', section: 'avvisi', group: 'Prova gratuita Deezer', label: 'Mail appena si aggiunge un ARL', default: 'si', kind: 'select',
+		options: [['si', 'Sì'], ['no', 'No']]
+	},
+	{
+		key: 'ownerEmail', section: 'avvisi', group: 'Destinatari', label: 'Copia di tutti gli avvisi a', kind: 'text', default: '',
+		pattern: '([^\\s@,]+@[^\\s@,]+\\.[^\\s@,]+)?', patternHelp: 'un indirizzo email, o vuoto',
+		help: 'Oltre a chi ha aggiunto l\'account: prova in scadenza, ARL che non va più, account non più premium. Le mail partono da SMTP_FROM.'
+	},
+
 	/* ---------- rete ---------- */
 	n({ key: 'deezerConcurrency', section: 'rete', group: 'API Deezer', label: 'Chiamate contemporanee', default: 8, min: 1, help: 'Deezer concede circa 50 richieste ogni 5 secondi per IP.' }),
 	n({ key: 'deezerRetries', section: 'rete', group: 'API Deezer', label: 'Tentativi quando Deezer dice "quota"', default: 3, min: 1 }),
@@ -169,7 +190,8 @@ const BY_KEY = new Map(PARAMS.map((p) => [p.key, p]))
 export function invalid(key: string, value: string): string | undefined {
 	const p = BY_KEY.get(key)
 	if (!p) return `${key}: parametro sconosciuto`
-	if (p.kind === 'text') return undefined
+	if (p.kind === 'text')
+		return !p.pattern || new RegExp(`^(?:${p.pattern})$`).test(value) ? undefined : `${p.label}: ${p.patternHelp ?? 'valore non valido'}`
 	if (p.kind === 'select') return p.options!.some(([v]) => v === value) ? undefined : `${p.label}: valore non previsto`
 	const x = Number(value)
 	if (value.trim() === '' || !Number.isFinite(x)) return `${p.label}: serve un numero`

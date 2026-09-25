@@ -16,11 +16,13 @@
   },
   "dependencies": {
     "express": "^5.1.0",
-    "lucida": "^2.0.0-54"
+    "lucida": "^2.0.0-54",
+    "nodemailer": "^10.0.10"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
     "typescript": "^5.7.0"
   },
   "allowScripts": {
