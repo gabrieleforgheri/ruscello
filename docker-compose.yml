@@ -36,5 +36,13 @@ services:
       WEB_OIDC_CLIENT_ID: ${WEB_OIDC_CLIENT_ID:-}
       WEB_OIDC_CLIENT_SECRET: ${WEB_OIDC_CLIENT_SECRET:-}
       WEB_OIDC_GROUP: ${WEB_OIDC_GROUP:-svc-musica}
+      # Mail sugli account Deezer (src/avvisi.ts): prova in scadenza, ARL che
+      # non va piu'. Lo stesso Zoho di yrb4g.com. Senza SMTP_HOST vanno nel log.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     volumes:
       - ./data:/data

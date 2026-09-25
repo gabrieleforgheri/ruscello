@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs'
 import {
 	addAccount,
 	allSettings,
+	getAccount,
+	getSetting,
+	markNotice,
 	createUser,
 	deleteAccount,
 	deleteUser,
@@ -22,6 +25,8 @@ import { requireAdmin } from './oidc.ts'
 import * as cache from './cache.ts'
 import * as stats from './stats.ts'
 import { nowPlaying } from './listens.ts'
+import { addedMail, send, trialEnd } from './avvisi.ts'
+import { local } from './stats.ts'
 
 const wrap =
 	(fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response) =>
@@ -126,12 +131,35 @@ export function adminRouter(): Router {
 	router.post(
 		'/api/accounts',
 		wrap(async (req, res) => {
-			const { name, arl } = req.body as { name?: string; arl?: string }
+			const { name, arl, trialStart, trialMonths } = req.body as { name?: string; arl?: string; trialStart?: string; trialMonths?: string | number }
 			if (!arl) throw new Error('ARL mancante')
+			// la prova: una data vera, non nel futuro, e da 1 a 3 mesi; "0" o niente = non e' una prova
+			const months = Number(trialMonths) || 0
+			const today = local(Date.now()).day
+			const start = months ? String(trialStart ?? '').trim() : ''
+			if (months && !(months >= 1 && months <= 3)) throw new Error('Durata della prova: da 1 a 3 mesi')
+			if (months && !(/^\d{4}-\d{2}-\d{2}$/.test(start) && trialEnd(start, 0) === start && start <= today))
+				throw new Error('Data d\'inizio della prova non valida')
 			const info = await checkArl(arl.trim()) // meglio scoprire subito un ARL scaduto
-			addAccount(name?.trim() || `Deezer ${info.country ?? ''}`.trim(), arl.trim())
+			const { name: addedBy, email } = res.locals.admin as { name: string; email?: string }
+			const id = addAccount(name?.trim() || `Deezer ${info.country ?? ''}`.trim(), arl.trim(), {
+				trialStart: start || null,
+				trialMonths: months || null,
+				addedBy,
+				addedEmail: email ?? null
+			})
 			await reloadPool()
-			res.json({ ok: true, account: info })
+			// la mail non ferma l'aggiunta: l'account c'e' comunque, si dice solo se non e' partita
+			const mail: { to?: string[]; error?: string } = {}
+			if (getSetting('noticeOnAdd') === 'si')
+				try {
+					const account = getAccount(id)!
+					mail.to = await send(account, addedMail(account, today))
+					markNotice(id, 'aggiunto')
+				} catch (err) {
+					mail.error = (err as Error).message
+				}
+			res.json({ ok: true, account: info, mail })
 		})
 	)
 

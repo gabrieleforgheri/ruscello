@@ -62,7 +62,11 @@ docker compose up -d      # oppure in Docker, che compila anche yG Music
 
 Al primo avvio nasce l'utente `admin` con una password casuale, stampata nei
 log. Gli account Deezer (cookie **ARL**) si aggiungono da `/admin/`: vengono
-verificati, salvati cifrati e usati a turno.
+verificati, salvati cifrati e usati a turno, prima quelli adatti alla qualità
+chiesta (premium per 320 e FLAC, free per 128). Chi ne aggiunge uno dice quando
+ha aperto la prova gratuita: `src/avvisi.ts` gli scrive subito e prima della
+fine, e scrive anche quando un ARL non va più o non è più premium, sempre in
+copia a `ownerEmail` (Impostazioni → Avvisi).
 
 | variabile | a cosa serve |
 |---|---|
@@ -74,6 +78,7 @@ verificati, salvati cifrati e usati a turno.
 | `YG_PORTAL_TOKEN` | apre `/portale` a yrb4g.com. Vuoto = spento |
 | `YG_ADMIN_TOKEN` | yrb4g.com apre l'admin a chi è in `svc-ruscello-admin` |
 | `PUBLIC_URL` | l'admin controlla che l'API risponda da fuori |
+| `SMTP_*` | mail da `noreply@yrb4g.com` sugli account Deezer. Senza, vanno nel log |
 
 Esposto a internet va **dietro TLS**: l'autenticazione Subsonic
 (`t=md5(password+salt)`) in chiaro si riusa. Per lo stesso motivo le password

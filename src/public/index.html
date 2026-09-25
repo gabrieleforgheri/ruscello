@@ -269,26 +269,46 @@ async function home() {
 function accounts() {
 	return `<h1 class="page">Account Deezer</h1>
 		<section>
-			<div class="scroll"><table><thead><tr><th>Nome</th><th>Stato</th><th>Paese</th><th>Sessione</th><th></th></tr></thead>
+			<div class="scroll"><table><thead><tr><th>Nome</th><th>Stato</th><th>Paese</th><th>Sessione</th><th>Prova</th><th></th></tr></thead>
 			<tbody>${state.accounts.length ? state.accounts.map((a) => `
 				<tr>
 					<td>${esc(a.name)}</td>
 					<td class="${a.status.startsWith('ok') ? 'ok' : 'bad'}">${esc(a.status)}</td>
 					<td>${a.country ?? '—'}</td>
 					<td>${a.live ? 'attiva' : a.enabled ? 'non connesso' : 'disabilitato'}</td>
+					<td>${trial(a)}</td>
 					<td class="actions">
 						<button class="ghost" data-toggle="${a.id}" data-enabled="${a.enabled ? '' : '1'}">${a.enabled ? 'Disabilita' : 'Abilita'}</button>
 						<button class="ghost" data-del-account="${a.id}">Elimina</button>
 					</td>
-				</tr>`).join('') : '<tr><td colspan="5" class="muted">Nessun account: senza almeno un ARL valido non si riproduce nulla.</td></tr>'}</tbody></table></div>
+				</tr>`).join('') : '<tr><td colspan="6" class="muted">Nessun account: senza almeno un ARL valido non si riproduce nulla.</td></tr>'}</tbody></table></div>
 			<form class="row" id="account-form">
 				<input name="name" placeholder="Nome (facoltativo)">
 				<input name="arl" placeholder="Cookie ARL" required style="flex:2">
+				<label class="check">Prova
+					<select name="trialMonths" aria-label="Durata della prova gratuita">
+						<option value="1">di 1 mese</option><option value="2">di 2 mesi</option><option value="3">di 3 mesi</option><option value="0">nessuna</option>
+					</select></label>
+				<label class="check">iniziata il <input type="date" name="trialStart" max="${new Date().toLocaleDateString('en-CA')}" style="min-width:0"></label>
 				<button>Aggiungi</button>
 				<button type="button" class="ghost" id="recheck">Riverifica</button>
 			</form>
-			<p class="muted small">L'ARL si trova nei cookie di deezer.com dopo il login (<code>arl</code>). Viene verificato subito e salvato cifrato.</p>
+			<p class="muted small">L'ARL si trova nei cookie di deezer.com dopo il login (<code>arl</code>). Viene verificato subito e salvato cifrato.
+				Se è una prova gratuita, di' quando l'hai aperta: ti avvisiamo via mail prima che finisca (<a class="accent" href="#/impostazioni/avvisi">avvisi</a>).</p>
 		</section>`
+}
+
+/* Fine della prova: stesso giorno N mesi dopo, o l'ultimo del mese (come src/avvisi.ts). */
+function trial(a) {
+	if (!a.trial_start || !a.trial_months) return '<span class="muted">—</span>'
+	const [y, m, d] = a.trial_start.split('-').map(Number)
+	const last = new Date(Date.UTC(y, m - 1 + a.trial_months + 1, 0)).getUTCDate()
+	const end = new Date(Date.UTC(y, m - 1 + a.trial_months, Math.min(d, last)))
+	const today = new Date(new Date().toLocaleDateString('en-CA') + 'T00:00:00Z')
+	const left = Math.round((end - today) / 86_400_000)
+	const date = end.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+	return left < 0 ? `<span class="muted">finita il ${date}</span>`
+		: `<span class="${left <= 3 ? 'bad' : ''}">fino al ${date} · ${left === 0 ? 'oggi' : left === 1 ? 'domani' : `tra ${left} g`}</span>`
 }
 
 function people() {
@@ -414,8 +434,10 @@ const guard = (fn) => async (event) => {
 const FORMS = {
 	'account-form': async (e) => {
 		const form = new FormData(e.target)
-		await api('/accounts', { method: 'POST', body: { name: form.get('name'), arl: form.get('arl') } })
-		toast('Account aggiunto')
+		if (form.get('trialMonths') !== '0' && !form.get('trialStart')) throw new Error('Quando hai aperto la prova? Oppure scegli "nessuna".')
+		const { mail } = await api('/accounts', { method: 'POST', body: Object.fromEntries(form) })
+		toast(mail.error ? `Account aggiunto, ma la mail non è partita: ${mail.error}`
+			: mail.to?.length ? `Account aggiunto, mail inviata a ${mail.to.join(', ')}` : 'Account aggiunto', !!mail.error)
 	},
 	'settings-form': async (e) => {
 		await api('/settings', { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) })
