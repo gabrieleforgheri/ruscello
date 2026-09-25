@@ -39,6 +39,7 @@
 	import Icon from '../components/Icon.svelte'
 	import PlayButton from '../components/PlayButton.svelte'
 	import CollectionActions from '../components/CollectionActions.svelte'
+	import SongActions from '../components/SongActions.svelte'
 
 	/* Cerca (SearchView.swift): a riposo i generi da sfogliare; toccando il
 	 * campo si passa alla ricerca, con le ricerche recenti finche' non si
@@ -74,7 +75,11 @@
 		}, 250)
 	})
 
-	const open = openRecent
+	// toccato un risultato la tastiera si chiude (su iPhone un bottone non toglie il fuoco al campo)
+	const unfocus = () => (document.activeElement as HTMLElement | null)?.blur()
+	const open = (item: Recent) => (unfocus(), openRecent(item))
+	// Riproduci dopo, Aggiungi alla coda e il resto: il menu del brano, dell'album o dell'artista
+	const menu = (item: Recent) => (unfocus(), item.kind === 'song' ? openSheet(SongActions, { song: item.value }) : openSheet(CollectionActions, { target: item }))
 
 	function start() {
 		searching = true
@@ -102,7 +107,7 @@
 </script>
 
 {#snippet line(item: Recent, removable: boolean)}
-	<div class="line">
+	<div class="line" oncontextmenu={(e) => (e.preventDefault(), menu(item))} role="presentation">
 		<button class="open" onclick={() => open(item)}>
 			<div class="art" class:round={item.kind === 'artist'}>
 				<Cover id={item.kind === 'artist' ? (item.value.artistImageUrl ? undefined : item.value.id) : item.value.coverArt} src={item.kind === 'artist' ? item.value.artistImageUrl : undefined} size={120} round={item.kind === 'artist'} placeholder={item.kind === 'artist' ? 'artist' : 'note'} />
@@ -114,6 +119,7 @@
 				</p>
 			</div>
 		</button>
+		<button class="dots" onclick={() => menu(item)} aria-label={t('Altre opzioni per {0}', item.kind === 'song' ? item.value.title : item.value.name)}><Icon name="more" size={18} /></button>
 		{#if removable}
 			<button class="x" onclick={() => forget(item.value.id)} aria-label={t('Rimuovi {0} dalle ricerche recenti', item.kind === 'song' ? item.value.title : item.value.name)}><Icon name="close" size={16} /></button>
 		{/if}
@@ -179,7 +185,7 @@
 				{#if scope === 'all' && top}
 					<h2 class="section">{t('Risultato principale')}</h2>
 					<div class="top-card">
-						<button class="top-open press-soft" onclick={() => open(top)}>
+						<button class="top-open press-soft" onclick={() => open(top)} oncontextmenu={(e) => (e.preventDefault(), menu(top))}>
 							<div class="top-art" class:round={top.kind === 'artist'}>
 								<Cover id={top.kind === 'artist' ? (top.value.artistImageUrl ? undefined : top.value.id) : top.value.coverArt} src={top.kind === 'artist' ? top.value.artistImageUrl : undefined} size={200} round={top.kind === 'artist'} />
 							</div>
@@ -187,14 +193,14 @@
 							<p class="sub">{top.kind === 'artist' ? t('Artista') : top.kind === 'album' ? t('Album • {0}', top.value.artist ?? '') : t('Brano • {0}', top.value.artist ?? '')}</p>
 						</button>
 						{#if top.kind === 'song'}
-							<span class="top-play"><PlayButton size={46} playing={player.current?.id === top.value.id && player.playing} onclick={() => (player.current?.id === top.value.id ? player.toggle() : open(top))} /></span>
+							<span class="top-play"><PlayButton size={46} playing={player.current?.id === top.value.id && player.playing} onclick={() => (unfocus(), player.current?.id === top.value.id ? player.toggle() : open(top))} /></span>
 						{/if}
 					</div>
 				{/if}
 				{#if (scope === 'all' || scope === 'song') && result.song.length}
 					{#if scope === 'all'}<h2 class="section">{t('Brani')}</h2>{/if}
 					{#each scope === 'all' ? result.song.slice(0, 4) : result.song as song, i (song.id)}
-						<SongRow {song} onplay={() => (remember({ kind: 'song', value: song }), player.playList(result!.song, i, context))} />
+						<SongRow {song} onplay={() => (unfocus(), remember({ kind: 'song', value: song }), player.playList(result!.song, i, context))} />
 					{/each}
 				{/if}
 				{#if (scope === 'all' || scope === 'artist') && result.artist.length}
@@ -206,9 +212,7 @@
 				{#if (scope === 'all' || scope === 'album') && result.album.length}
 					{#if scope === 'all'}<h2 class="section">{t('Album')}</h2>{/if}
 					{#each scope === 'all' ? result.album.slice(0, 4) : result.album as a (a.id)}
-						<div oncontextmenu={(e) => (e.preventDefault(), openSheet(CollectionActions, { target: { kind: 'album', value: a } }))} role="presentation">
-							{@render line({ kind: 'album', value: a }, false)}
-						</div>
+						{@render line({ kind: 'album', value: a }, false)}
 					{/each}
 				{/if}
 			{:else}
@@ -243,7 +247,8 @@
 	.art { width: 48px; flex: none; }
 	.text { min-width: 0; font-size: 16px; }
 	.sub { font-size: 13px; color: var(--text-2); margin-top: 2px; }
-	.x { color: var(--text-2); padding: 12px var(--pad); }
+	.x, .dots { color: var(--text-2); padding: 12px 8px; }
+	.line > :last-child { padding-right: var(--pad); }
 	.section { font-size: 18px; padding-top: 16px; }
 	.top-card { position: relative; margin: 0 var(--pad) 8px; border-radius: 8px; background: var(--surface); }
 	.top-open { width: 100%; text-align: left; padding: 16px; }
