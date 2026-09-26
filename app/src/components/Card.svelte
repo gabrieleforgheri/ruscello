@@ -14,8 +14,9 @@
 		placeholder,
 		onclick,
 		onmenu,
-		onplay
-	}: { cover?: string; src?: string; title: string; subtitle?: string; round?: boolean; size?: string; placeholder?: IconName; onclick: () => void; onmenu?: () => void; onplay?: () => void } = $props()
+		onplay,
+		band
+	}: { cover?: string; src?: string; title: string; subtitle?: string; round?: boolean; size?: string; placeholder?: IconName; onclick: () => void; onmenu?: () => void; onplay?: () => void; band?: { text: string; color: string } } = $props()
 
 	// una pressione lunga apre il menu, come il menu contestuale di iOS
 	let timer: ReturnType<typeof setTimeout> | undefined
@@ -39,7 +40,7 @@
 	oncontextmenu={(e) => onmenu && (e.preventDefault(), onmenu())}
 >
 	<div class="art">
-		<Cover id={cover} {src} {round} placeholder={placeholder ?? (round ? 'artist' : 'note')} />
+		<Cover id={cover} {src} {round} {band} placeholder={placeholder ?? (round ? 'artist' : 'note')} />
 		<!-- sul computer, al passaggio del mouse: parte subito, senza aprire la pagina -->
 		{#if onplay}<span class="hplay" role="button" tabindex="-1" aria-label={t('Riproduci')} onclick={(e) => (e.stopPropagation(), onplay())} onkeydown={() => {}}><Icon name="play" size={20} /></span>{/if}
 	</div>

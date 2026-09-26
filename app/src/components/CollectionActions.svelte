@@ -13,6 +13,7 @@
 	import AddToPlaylist from './AddToPlaylist.svelte'
 	import NamePrompt from './NamePrompt.svelte'
 	import ConfirmSheet from './ConfirmSheet.svelte'
+	import { isMix } from '../lib/mixes.ts'
 
 	/* Il menu di un album, di una playlist o di un artista
 	 * (CollectionActionSheet.swift). Dalla pagina stessa o con una pressione
@@ -22,8 +23,9 @@
 
 	const v = $derived(target.value)
 	const saved = $derived(library.has(v.id))
-	// una playlist propria si modifica; una di Deezer ("dp-") si puo' solo salvare
-	const own = $derived(target.kind === 'playlist' && !v.id.startsWith('dp-'))
+	// una playlist propria si modifica; una di Deezer ("dp-") o un mix ("mx-") si puo' solo salvare
+	const mix = $derived(target.kind === 'playlist' && isMix(v.id))
+	const own = $derived(target.kind === 'playlist' && !v.id.startsWith('dp-') && !mix)
 
 	const songs = () => songsOf(target)
 
@@ -36,9 +38,26 @@
 	async function toggleSave() {
 		closeSheet()
 		if (target.kind === 'artist') return library.toggle({ kind: 'artist', value: target.value })
+		if (mix) return library.toggleMix(v as Playlist)
 		// album e playlist di Deezer si salvano con la stella; Ruscello mette le playlist salvate fra le playlist
 		await library.toggle({ kind: 'album', value: v as Album })
 		if (target.kind === 'playlist') library.refreshPlaylists()
+	}
+
+	/** Un mix cambia ogni giorno: questa copia resta com'e' oggi. */
+	function copy() {
+		openSheet(NamePrompt, {
+			title: t('Dai un nome alla playlist'),
+			initial: v.name,
+			confirm: t('Crea'),
+			onsave: async (name: string) => {
+				await api('createPlaylist', { name, songId: (await songs()).map((s) => s.id) })
+				await library.refreshPlaylists()
+				toast(t('Playlist creata'))
+				closeSheet()
+				setTimeout(closeSheet, 300)
+			}
+		})
 	}
 
 	function rename() {
@@ -86,9 +105,13 @@
 	{:else if !own}
 		<ActionRow icon={saved ? 'saved-circle' : 'add-circle'} accent={saved} label={saved ? t('Rimuovi dalla libreria') : t('Aggiungi alla libreria')} onclick={toggleSave} />
 	{/if}
-	{#if target.kind !== 'artist'}
+	{#if mix}
+		<ActionRow icon="plus" label={t('Copia come playlist')} onclick={copy} />
+	{:else if target.kind !== 'artist'}
 		{@const dl = downloads.action(v.id)}
 		<ActionRow icon={dl.icon} accent={dl.accent} label={dl.label} onclick={async () => (closeSheet(), downloads.toggle(target as never, await songs()))} />
+	{/if}
+	{#if target.kind !== 'artist'}
 		<ActionRow icon="add-circle" label={t('Aggiungi a una playlist')} onclick={async () => openSheet(AddToPlaylist, { songs: await songs() })} />
 	{/if}
 	<ActionRow icon="queue" label={t('Riproduci dopo')} onclick={() => queue('next')} />

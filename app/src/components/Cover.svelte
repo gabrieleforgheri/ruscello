@@ -12,8 +12,9 @@
 		radius = 'var(--art-r)',
 		alt = '',
 		placeholder = 'note',
-		eager = false
-	}: { id?: string; src?: string; size?: number; round?: boolean; radius?: string; alt?: string; placeholder?: IconName; eager?: boolean } = $props()
+		eager = false,
+		band
+	}: { id?: string; src?: string; size?: number; round?: boolean; radius?: string; alt?: string; placeholder?: IconName; eager?: boolean; band?: { text: string; color: string } } = $props()
 	let failed = $state(false)
 	let loaded = $state(false)
 	// tre misure sole: le stesse che l'offline si porta sul telefono
@@ -27,6 +28,11 @@
 	{#if url && !failed}
 		<img src={url} {alt} loading={eager ? 'eager' : 'lazy'} decoding="async" class:on={loaded} onload={() => (loaded = true)} onerror={() => (failed = true)} />
 	{/if}
+	<!-- i mix, come quelli di Spotify: il logo in alto e una fascia col nome -->
+	{#if band}
+		<img class="mlogo" src="/brand/logo.png" alt="" />
+		<span class="band" style:--band={band.color}>{band.text}</span>
+	{/if}
 </div>
 
 <style>
@@ -35,4 +41,7 @@
 	.ph :global(svg) { width: 34%; height: 34%; max-width: 48px; max-height: 48px; }
 	img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.2s; }
 	img.on { opacity: 1; }
+	.cover:has(.band) { container-type: inline-size; }
+	.mlogo { inset: 6% auto auto 6%; width: 13%; height: auto; opacity: 1; }
+	.band { position: absolute; left: 0; right: 0; bottom: 9%; padding: 3% 6%; background: color-mix(in srgb, var(--band) 88%, transparent); color: #000; font-weight: 800; font-size: 9cqw; line-height: 1.1; letter-spacing: -0.02em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 </style>

@@ -22,12 +22,15 @@
 	import Failed from '../components/Failed.svelte'
 	import DownloadButton from '../components/DownloadButton.svelte'
 	import { layout } from '../lib/layout.svelte.ts'
+	import { getMix, isMix, mixBand, type MixCard } from '../lib/mixes.ts'
 
 	/* La pagina di una playlist (PlaylistView.swift). Le proprie si
-	 * modificano; quelle di Deezer ("dp-") si ascoltano e si salvano. */
+	 * modificano; quelle di Deezer ("dp-") e i mix della Home ("mx-", rifatti
+	 * ogni giorno dal server) si ascoltano e si salvano. */
 	let { id, scrollY }: { id: string; scrollY: number } = $props()
 
 	let playlist = $state<Playlist>()
+	let mix = $state<MixCard>()
 	let error = $state(false)
 	let tint = $state('#3a3a3a')
 	let filter = $state('')
@@ -38,7 +41,11 @@
 	async function load() {
 		error = false
 		try {
-			playlist = (await downloads.playlist(id)) ?? (await getPlaylist(id))
+			if (isMix(id)) {
+				const m = await getMix(id)
+				playlist = m
+				mix = m.mix
+			} else playlist = (await downloads.playlist(id)) ?? (await getPlaylist(id))
 		} catch {
 			error = true
 			return
@@ -47,7 +54,7 @@
 	}
 	load()
 
-	const own = $derived(!id.startsWith('dp-'))
+	const own = $derived(!id.startsWith('dp-') && !isMix(id))
 	const songs = $derived(playlist?.entry ?? [])
 	// la ricerca sceglie da dove partire, non cosa suonare: in coda va tutta la playlist, come Spotify
 	const all = $derived(arrange(songs, sort, ''))
@@ -55,6 +62,8 @@
 	const play = (at: number) => player.playList(all.map((x) => x.song), all.findIndex((x) => x.index === at), context)
 	const context = $derived({ kind: 'playlist' as const, title: playlist?.name ?? '', id })
 	const saved = $derived(library.has(id))
+	// lo Smart Shuffle vale da 15 brani, non sui mix (come player.smartOk)
+	const smartOk = $derived(!isMix(id) && songs.length >= 15)
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - 160) / 60)))
 	const SORTS: [SongSort, string][] = [
 		['custom', t('Ordine personalizzato')],
@@ -87,14 +96,14 @@
 {#if error}
 	<Failed onretry={load} />
 {:else}
-	<Hero cover={playlist?.coverArt} {tint} {scrollY} placeholder="playlist">
+	<Hero cover={playlist?.coverArt} {tint} {scrollY} placeholder="playlist" band={mix && mixBand(mix)}>
 		<div class="info">
 			{#if layout.desktop && playlist}<p class="kind">{playlist.public ? t('Playlist pubblica') : t('Playlist')}</p>{/if}
 			<h1>{playlist?.name ?? ''}</h1>
 			{#if playlist?.comment}<p class="comment">{playlist.comment}</p>{/if}
 			{#if playlist}
 				<div class="byline">
-					<p class="owner">{own ? (playlist.owner ?? '') : 'Deezer'}</p>
+					<p class="owner">{own ? (playlist.owner ?? '') : mix ? 'yG Music' : 'Deezer'}</p>
 					<p class="meta">{tn(songs.length, '1 brano', '{0} brani')}{playlist.duration ? ` • ${totalDuration(playlist.duration)}` : ''}</p>
 				</div>
 			{/if}
@@ -102,11 +111,11 @@
 	</Hero>
 	<div class="actions">
 		{#if !own}
-			<button class="icon press" class:on={saved} onclick={async () => playlist && (await library.toggle({ kind: 'album', value: { id, name: playlist.name } }), library.refreshPlaylists())} aria-label={saved ? t('Rimuovi dalla libreria') : t('Salva nella libreria')}>
+			<button class="icon press" class:on={saved} onclick={async () => playlist && (mix ? library.toggleMix(playlist) : (await library.toggle({ kind: 'album', value: { id, name: playlist.name } }), library.refreshPlaylists()))} aria-label={saved ? t('Rimuovi dalla libreria') : t('Salva nella libreria')}>
 				<Icon name={saved ? 'saved-circle' : 'add-circle'} size={26} weight={1.6} />
 			</button>
 		{/if}
-		<DownloadButton {id} onclick={() => playlist && downloads.toggle({ kind: 'playlist', value: playlist }, songs)} />
+		{#if !mix}<DownloadButton {id} onclick={() => playlist && downloads.toggle({ kind: 'playlist', value: playlist }, songs)} />{/if}
 		<button class="icon press" onclick={() => playlist && openSheet(CollectionActions, { target: { kind: 'playlist', value: playlist, onchange: load }, onpage: true })} aria-label={t('Altre opzioni per la playlist')}>
 			<Icon name="more" size={22} />
 		</button>
@@ -121,7 +130,7 @@
 			</label>
 			<button class="dsort" onclick={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })}>{SORTS.find(([v]) => v === sort)?.[1]}<Icon name="list" size={18} /></button>
 		{/if}
-		<button class="icon press shuffle" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
+		<button class="icon press shuffle" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(smartOk)} aria-label={t('Riproduzione casuale')}><Icon name={player.q.shuffle && player.q.smart && smartOk ? 'shuffle-smart' : 'shuffle'} size={24} /></button>
 		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
 	</div>
 	{#if own && playlist}

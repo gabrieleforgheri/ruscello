@@ -17,6 +17,7 @@
 	import Avatar from '../components/Avatar.svelte'
 	import CollectionActions from '../components/CollectionActions.svelte'
 	import Icon from '../components/Icon.svelte'
+	import { getMixes, mixBand, mixSubtitle, mixTitle, type MixCard, type Mixes } from '../lib/mixes.ts'
 
 	/* La Home (HomeView.swift): in cima la griglia degli ultimi ascoltati, poi
 	 * le file. Le file compaiono man mano che arrivano; l'ultima Home buona si
@@ -24,23 +25,25 @@
 	let { scrollY, active = true }: { scrollY: number; active?: boolean } = $props()
 
 	type Pick = { id: string; name: string; artist?: string; coverArt?: string }
-	type HomeData = { recent: Album[]; frequent: Album[]; lately: { playlists: string[]; albums: Album[] }; forYou: Pick[]; because: { artist: { id: string; name: string }; artists: Artist[] }[]; charts: Album[]; artists: Artist[]; genres: { genre: string; albums: Album[] }[] }
+	type HomeData = { recent: Album[]; frequent: Album[]; lately: { playlists: string[]; albums: Album[] }; forYou: Pick[]; because: { artist: { id: string; name: string }; artists: Artist[] }[]; charts: Album[]; artists: Artist[]; genres: { genre: string; albums: Album[] }[]; mixes: Mixes }
 	const SAVED = 'yg-music:home2'
-	const EMPTY: HomeData = { recent: [], frequent: [], lately: { playlists: [], albums: [] }, forYou: [], because: [], charts: [], artists: [], genres: [] }
+	const EMPTY: HomeData = { recent: [], frequent: [], lately: { playlists: [], albums: [] }, forYou: [], because: [], charts: [], artists: [], genres: [], mixes: { daily: [], artist: [], genre: [], saved: [] } }
 	let data = $state<HomeData>({ ...EMPTY, ...JSON.parse(localStorage.getItem(SAVED) ?? 'null') })
 
 	/* Recenti veri, consigli e classifiche li compone il server (src/home.ts),
 	 * partendo dagli artisti appena suonati qui (recents). */
 	async function load() {
 		const q = new URLSearchParams(recents.artists.map((a) => ['seme', a]))
-		const [home, starred, genres] = await Promise.all([
+		const [home, starred, genres, mixes] = await Promise.all([
 			fetch(`/app/api/home?${q}`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined),
 			getStarred().catch(() => undefined),
-			getGenres().catch(() => [])
+			getGenres().catch(() => []),
+			getMixes().catch(() => undefined)
 		])
 		// una risposta mancata non cancella quello che si sta guardando
 		if (home) Object.assign(data, { recent: home.recent, frequent: home.frequent, lately: home.lately ?? EMPTY.lately, forYou: home.forYou, because: home.because, charts: home.charts.length ? home.charts : data.charts })
 		if (starred) data.artists = starred.artist
+		if (mixes) data.mixes = mixes
 		const top = genres.filter((g) => (g.songCount ?? 0) > 0).toSorted((a, b) => (b.songCount ?? 0) - (a.songCount ?? 0)).slice(0, 4)
 		const shelves = await Promise.all(top.map(async (g) => ({ genre: g.value, albums: await albumList('byGenre', 12, { genre: g.value }).catch(() => []) })))
 		if (shelves.some((s) => s.albums.length)) data.genres = shelves.filter((s) => s.albums.length)
@@ -105,6 +108,19 @@
 	const playAlbum = async (a: Album) => player.playAll((await getAlbum(a.id)).song ?? [], { kind: 'album', title: a.name, id: a.id })
 </script>
 
+{#snippet mixShelf(title: string, mixes: MixCard[])}
+	{#if mixes.length}
+		<section>
+			<SectionHeader {title} />
+			<Shelf items={mixes}>
+				{#snippet card(m)}
+					<Card cover={m.coverArt} title={mixTitle(m)} subtitle={mixSubtitle(m)} band={mixBand(m)} onclick={() => go({ name: 'playlist', id: m.id })} />
+				{/snippet}
+			</Shelf>
+		</section>
+	{/if}
+{/snippet}
+
 {#snippet albumShelf(title: string, albums: Album[], type?: string)}
 	<section>
 		<SectionHeader {title} onall={type ? () => go({ name: 'albums', id: type, title }) : undefined} />
@@ -161,7 +177,10 @@
 				</Shelf>
 			</section>
 		{/if}
+		{@render mixShelf(t('I tuoi Daily Mix'), data.mixes.daily)}
 		{#if data.forYou.length}{@render albumShelf(t('Consigliati per te'), data.forYou as Album[])}{/if}
+		{@render mixShelf(t('Mix dei tuoi artisti'), data.mixes.artist)}
+		{@render mixShelf(t('Mix per genere'), data.mixes.genre)}
 		{#each data.because as b (b.artist.id)}
 			<section>
 				<SectionHeader title={t('Se ti piace {0}', b.artist.name)} />

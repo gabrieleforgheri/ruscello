@@ -2,6 +2,7 @@ import { api, getPlaylists, getStarred, type Album, type Artist, type Playlist, 
 import { toast } from './toast.svelte.ts'
 import { t } from './i18n.ts'
 import { downloads } from './offline.svelte.ts'
+import { getMixes, mixTitle, saveMix } from './mixes.ts'
 
 /* La libreria dell'utente come la vede ogni pagina: brani, album e artisti
  * salvati (star su Ruscello) e le playlist. Un cuore toccato in una pagina
@@ -20,18 +21,21 @@ class Library {
 	albums = $state<Album[]>(saved?.albums ?? [])
 	artists = $state<Artist[]>(saved?.artists ?? [])
 	playlists = $state<Playlist[]>(saved?.playlists ?? [])
+	/** I mix della Home salvati in libreria (si rinnovano ogni giorno). */
+	mixes = $state<Playlist[]>(saved?.mixes ?? [])
 	loaded = $state(!!saved)
-	private liked = $derived(new Set([...this.songs, ...this.albums, ...this.artists].map((x) => x.id)))
+	private liked = $derived(new Set([...this.songs, ...this.albums, ...this.artists, ...this.mixes].map((x) => x.id)))
 	// su Deezer lo stesso brano ha piu' id (singolo, album, raccolte): quello
 	// salvato dal singolo deve risultare salvato anche suonato dall'album
 	private byName = $derived(this.songs.reduce((m, s) => m.set(songKey(s), [...(m.get(songKey(s)) ?? []), s]), new Map<string, Song[]>()))
 
 	async refresh() {
-		const [starred, playlists] = await Promise.all([getStarred(), getPlaylists()])
+		const [starred, playlists, mixes] = await Promise.all([getStarred(), getPlaylists(), getMixes().catch(() => undefined)])
 		this.songs = starred.song
 		this.albums = starred.album
 		this.artists = starred.artist
 		this.playlists = playlists
+		if (mixes) this.mixes = mixes.saved.map((m) => ({ id: m.id, name: mixTitle(m), coverArt: m.coverArt }))
 		this.loaded = true
 		this.remember()
 		// "Brani che ti piacciono" scaricato segue i cuori
@@ -40,13 +44,28 @@ class Library {
 
 	private remember() {
 		try {
-			localStorage.setItem(SAVED, JSON.stringify({ songs: this.songs, albums: this.albums, artists: this.artists, playlists: this.playlists }))
+			localStorage.setItem(SAVED, JSON.stringify({ songs: this.songs, albums: this.albums, artists: this.artists, playlists: this.playlists, mixes: this.mixes }))
 		} catch {}
 	}
 
 	async refreshPlaylists() {
 		this.playlists = await getPlaylists()
 		this.remember()
+	}
+
+	/** Un mix in libreria o fuori; l'interfaccia cambia subito. */
+	async toggleMix(mix: Playlist) {
+		const on = !this.has(mix.id)
+		const before = this.mixes
+		this.mixes = on ? [{ id: mix.id, name: mix.name, coverArt: mix.coverArt }, ...before] : before.filter((m) => m.id !== mix.id)
+		try {
+			await saveMix(mix.id, on)
+			this.remember()
+			toast(on ? t('Aggiunto alla tua libreria') : t('Rimosso dalla tua libreria'))
+		} catch {
+			this.mixes = before
+			toast(t('Non è stato possibile salvare'))
+		}
 	}
 
 	/** Salvato? Per un brano vale anche lo stesso brano con un altro id. */

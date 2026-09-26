@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { library } from '../lib/library.svelte.ts'
+	import { isMix } from '../lib/mixes.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
 	import { go, type Route } from '../lib/router.svelte.ts'
@@ -52,6 +53,7 @@
 		const all: Item[] = [
 			{ kind: 'liked', key: 'liked', id: 'liked', title: t('Brani che ti piacciono'), subtitle: tn(library.songs.length, 'Playlist • 1 brano', 'Playlist • {0} brani'), route: { name: 'liked' } },
 			...library.playlists.map((p): Item => ({ kind: 'playlist', key: `playlist:${p.id}`, id: p.id, title: p.name, subtitle: t('Playlist • {0}', p.id.startsWith('dp-') ? 'Deezer' : (p.owner ?? me.name)), cover: p.coverArt, route: { name: 'playlist', id: p.id }, value: p })),
+			...library.mixes.map((p): Item => ({ kind: 'playlist', key: `playlist:${p.id}`, id: p.id, title: p.name, subtitle: t('Playlist • {0}', 'yG Music'), cover: p.coverArt, route: { name: 'playlist', id: p.id }, value: p })),
 			...library.albums.map((a): Item => ({ kind: 'album', key: `album:${a.id}`, id: a.id, title: a.name, subtitle: t('Album • {0}', a.artist ?? ''), cover: a.coverArt, route: { name: 'album', id: a.id }, value: a })),
 			...library.artists.map((a): Item => ({ kind: 'artist', key: `artist:${a.id}`, id: a.id, title: a.name, subtitle: t('Artista'), src: a.artistImageUrl, cover: a.artistImageUrl ? undefined : a.id, route: { name: 'artist', id: a.id }, value: a, followed: true })),
 			// gli artisti appena ascoltati, anche se non li segui: come i recenti di Spotify
@@ -118,7 +120,8 @@
 			])
 		}
 		const p = item.value
-		const own = !p.id.startsWith('dp-')
+		const mix = isMix(p.id)
+		const own = !p.id.startsWith('dp-') && !mix
 		openContextMenu(e, [
 			...queue,
 			...(own
@@ -127,11 +130,13 @@
 						{ icon: 'pencil', label: t('Modifica dettagli'), run: async () => openSheet(PlaylistEdit, { playlist: await getPlaylist(p.id), onsaved: () => library.refreshPlaylists() }) } as MenuItem,
 						{ icon: 'trash', label: t('Elimina'), danger: true, run: () => removePlaylist(p) } as MenuItem
 					]
-				: [{ icon: 'close', label: t('Rimuovi dalla libreria'), run: async () => (await library.toggle({ kind: 'album', value: p as unknown as Album }), library.refreshPlaylists()) } as MenuItem]),
+				: mix
+					? [{ icon: 'close', label: t('Rimuovi dalla libreria'), run: () => library.toggleMix(p) } as MenuItem]
+					: [{ icon: 'close', label: t('Rimuovi dalla libreria'), run: async () => (await library.toggle({ kind: 'album', value: p as unknown as Album }), library.refreshPlaylists()) } as MenuItem]),
 			null,
 			create,
 			null,
-			download({ kind: 'playlist', value: p } as never, { kind: 'playlist', value: p }),
+			...(mix ? [] : [download({ kind: 'playlist', value: p } as never, { kind: 'playlist', value: p })]),
 			pin,
 			share
 		])
