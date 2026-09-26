@@ -104,7 +104,7 @@
 			<button class="pill press-soft" class:on={followed} onclick={() => artist && library.toggle({ kind: 'artist', value: artist })}>{followed ? t('Segui già') : t('Segui')}</button>
 			<button class="icon press" onclick={() => artist && openSheet(CollectionActions, { target: { kind: 'artist', value: artist }, onpage: true })} aria-label={t('Altre opzioni')}><Icon name="more" size={22} /></button>
 		{/if}
-		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
+		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(false)} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
 		<span class="grow"></span>
 		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, top)} />
 	</div>

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clearUpcoming, enqueue, move, remove, setShuffle, start, startShuffled, step, upcoming, type Queue } from './queue.ts'
+import { clearUpcoming, current, enqueue, entry, keep, move, remove, renew, setShuffle, sprinkle, start, startShuffled, step, upcoming, type Queue } from './queue.ts'
 
 // Gli stessi casi di QueueOrderingTests.swift in Navify, piu' i nostri.
 const songs = (...ids: string[]) => ids.map((id) => ({ id, title: id }))
@@ -80,4 +80,31 @@ test('shuffle + play di tutta la lista: non parte per forza dal primo brano', ()
 	assert.notEqual(q.list[0]!.song.id, 'a')
 	assert.equal(q.shuffle, true)
 	assert.deepEqual(q.list.map((e) => e.song.id).toSorted(), ['a', 'b', 'c', 'd'])
+})
+
+test('Smart Shuffle: un consiglio ogni tre brani, dopo i manuali', () => {
+	let q = start(songs('a', 'b', 'c', 'd', 'e', 'f', 'g'), 0, false)
+	q = enqueue(q, songs('x'), 'last')
+	q = sprinkle(q, songs('s1', 's2', 's3'))
+	assert.deepEqual(ids(q), ['x', 'b', 'c', 'd', 's1', 'e', 'f', 'g', 's2'])
+	assert.equal(upcoming(q).filter((e) => e.suggested).length, 2)
+	// consigli nuovi: i vecchi se ne vanno
+	assert.deepEqual(ids(sprinkle(q, songs('t1'))), ['x', 'b', 'c', 'd', 't1', 'e', 'f', 'g'])
+})
+
+test('Smart Shuffle: spegnendo lo shuffle i consigli spariscono, quelli tenuti col + restano', () => {
+	let q = sprinkle(start(songs('a', 'b', 'c', 'd', 'e', 'f', 'g'), 0, true, () => 0.99), songs('s1', 's2'))
+	const s2 = upcoming(q).find((e) => e.song.id === 's2')!
+	q = keep(q, s2.key)
+	q = setShuffle(q, false)
+	assert.equal(current(q)!.song.id, 'a')
+	assert.deepEqual(ids(q), ['b', 'c', 'd', 'e', 'f', 'g', 's2'])
+})
+
+test('renew cambia la chiave e tiene manuale e consiglio', () => {
+	const e = { ...entry({ id: 'a', title: 'a' }, true), suggested: true }
+	const r = renew(e)
+	assert.notEqual(r.key, e.key)
+	assert.equal(r.manual, true)
+	assert.equal(r.suggested, true)
 })

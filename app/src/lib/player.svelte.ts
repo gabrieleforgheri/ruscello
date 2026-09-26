@@ -1,6 +1,7 @@
 import { api, coverUrl, streamUrl, type Song } from './subsonic.ts'
 import * as Q from './queue.ts'
 import { t } from './i18n.ts'
+import { toast } from './toast.svelte.ts'
 import { qualityParams, streamQuality } from './settings.svelte.ts'
 import type { Route } from './router.svelte.ts'
 
@@ -54,6 +55,15 @@ class Player {
 	startedAt = 0
 
 	current = $derived(Q.current(this.q)?.song)
+	/** Smart Shuffle: solo su playlist (non i mix) e "Brani che ti piacciono", da
+	 *  15 brani, come Spotify. `q.smart` resta acceso come lo shuffle: una sorgente
+	 *  dove non vale suona in casuale normale, la prossima dove vale torna smart. */
+	smartOk = $derived(
+		!!this.context?.id && (this.context.kind === 'liked' || (this.context.kind === 'playlist' && !this.context.id.startsWith('mx-'))) && this.q.source.length >= 15
+	)
+	smart = $derived(this.q.shuffle && !!this.q.smart && this.smartOk)
+	/** Il brano in corso e' un consiglio dello Smart Shuffle (la stellina, "+" e "-"). */
+	suggested = $derived(!!Q.current(this.q)?.suggested)
 	upcoming = $derived(Q.upcoming(this.q))
 
 	readonly audio = new Audio()
@@ -127,7 +137,8 @@ class Player {
 	playList(songs: Song[], start = 0, context?: Context) {
 		if (!songs.length) return
 		this.context = context
-		this.q = Q.start(songs, start, this.q.shuffle)
+		this.q = { ...Q.start(songs, start, this.q.shuffle), smart: this.q.smart }
+		if (this.smart) this.suggest()
 		if (this.remote) return this.sendSession(true)
 		this.load(true)
 	}
@@ -136,7 +147,8 @@ class Player {
 	playShuffled(songs: Song[], context?: Context) {
 		if (!songs.length) return
 		this.context = context
-		this.q = Q.startShuffled(songs)
+		this.q = { ...Q.startShuffled(songs), smart: this.q.smart }
+		if (this.smart) this.suggest()
 		if (this.remote) return this.sendSession(true)
 		this.load(true)
 	}
@@ -268,8 +280,37 @@ class Player {
 		this.audio.muted = this.muted
 	}
 
-	toggleShuffle() {
-		this.q = Q.setShuffle(this.q, !this.q.shuffle)
+	/** Come Spotify: casuale, poi smart (dove vale), poi spento. `smartOk` e'
+	 *  per il tasto nella testata di una pagina che non sta suonando: lo smart
+	 *  resta scelto e parte con quella pagina. */
+	toggleShuffle(smartOk = this.smartOk) {
+		if (!this.q.shuffle) this.q = Q.setShuffle(this.q, true)
+		else if (smartOk && !this.q.smart) {
+			this.q = { ...this.q, smart: true }
+			if (this.smart) this.suggest()
+		} else this.q = { ...Q.setShuffle(this.q, false), smart: false }
+		this.changed()
+	}
+
+	/** I consigli del server (src/mixes.ts) fra i brani ancora da suonare. Se
+	 *  intanto la sorgente e' cambiata non servono piu'. */
+	private async suggest() {
+		const id = this.context!.id!
+		const first = this.q.source[0]?.key
+		const same = () => this.smart && this.context?.id === id && this.q.source[0]?.key === first
+		const res = await fetch(`/app/api/smart/${encodeURIComponent(id)}`, { credentials: 'same-origin' }).catch(() => undefined)
+		const songs = res?.ok ? ((await res.json().catch(() => undefined)) as { song?: Song[] } | undefined)?.song : undefined
+		if (!same()) return
+		if (!songs?.length) {
+			toast(t('Consigli non disponibili'))
+			this.q = { ...this.q, smart: false }
+		} else this.q = Q.sprinkle(this.q, songs)
+		this.changed()
+	}
+
+	/** Il "+" su un consiglio: ora e' della sorgente (smart.ts lo salva). */
+	keep(key: number) {
+		this.q = Q.keep(this.q, key)
 		this.changed()
 	}
 
@@ -322,7 +363,7 @@ class Player {
 	 *  come alla riapertura, perche' non si scontrino con quelle di qui. */
 	private adopt(s: { q: Q.Queue; context?: Context; repeat?: Q.Repeat }) {
 		const seen = new Map<number, Q.Entry>()
-		const fresh = (e: Q.Entry) => seen.get(e.key) ?? seen.set(e.key, Q.entry(e.song, e.manual)).get(e.key)!
+		const fresh = (e: Q.Entry) => seen.get(e.key) ?? seen.set(e.key, Q.renew(e)).get(e.key)!
 		this.q = { ...s.q, list: s.q.list.map(fresh), source: s.q.source.map(fresh) }
 		this.context = s.context
 		this.repeat = s.repeat ?? 'off'
@@ -438,7 +479,7 @@ class Player {
 			// chiavi nuove, cosi' non si scontrano con quelle create da qui in poi;
 			// la stessa voce in list e source resta lo stesso oggetto
 			const seen = new Map<number, Q.Entry>()
-			const fresh = (e: Q.Entry) => seen.get(e.key) ?? seen.set(e.key, Q.entry(e.song, e.manual)).get(e.key)!
+			const fresh = (e: Q.Entry) => seen.get(e.key) ?? seen.set(e.key, Q.renew(e)).get(e.key)!
 			this.q = { ...s.q, list: s.q.list.map(fresh), source: s.q.source.map(fresh) }
 			this.context = s.context
 			this.repeat = s.repeat ?? 'off'

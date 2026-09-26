@@ -77,7 +77,7 @@
 			<Icon name="more" size={22} />
 		</button>
 		<span class="grow"></span>
-		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={player.q.shuffle ? t('Disattiva riproduzione casuale') : t('Attiva riproduzione casuale')}>
+		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(false)} aria-label={player.q.shuffle ? t('Disattiva riproduzione casuale') : t('Attiva riproduzione casuale')}>
 			<Icon name="shuffle" size={24} />
 		</button>
 		<PlayButton playing={playingHere} onclick={() => player.playFrom(context, songs)} />

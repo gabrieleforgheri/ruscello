@@ -6,20 +6,26 @@ import type { Song } from './subsonic.ts'
  *     della sorgente, anche quando lo shuffle rimescola tutto il resto;
  *   - avviare una sorgente nuova (un album, una playlist) svuota la coda manuale;
  *   - lo shuffle si accende e si spegne senza fermare il brano in corso.
- * Ogni voce ha una chiave sua: lo stesso brano puo' comparire due volte. */
+ * Ogni voce ha una chiave sua: lo stesso brano puo' comparire due volte.
+ * Smart Shuffle: i brani consigliati (suggested) stanno fra quelli della
+ * sorgente, uno ogni tre, ma non in `source`: spegnendo lo shuffle spariscono. */
 
-export type Entry = { key: number; song: Song; manual?: boolean }
+export type Entry = { key: number; song: Song; manual?: boolean; suggested?: boolean }
 export type Queue = {
 	list: Entry[]
 	index: number
 	/** La sorgente nell'ordine originale, per spegnere lo shuffle. */
 	source: Entry[]
 	shuffle: boolean
+	/** Smart Shuffle (sempre con shuffle acceso). */
+	smart?: boolean
 }
 export type Repeat = 'off' | 'all' | 'one'
 
 let nextKey = 1
 export const entry = (song: Song, manual = false): Entry => ({ key: nextKey++, song, ...(manual && { manual: true }) })
+/** La stessa voce con una chiave nuova (riapertura, Connect). */
+export const renew = (e: Entry): Entry => ({ ...e, key: nextKey++ })
 export const empty = (): Queue => ({ list: [], index: 0, source: [], shuffle: false })
 
 /** Fisher-Yates; `random` si cambia nei test. */
@@ -63,6 +69,26 @@ export function setShuffle(q: Queue, on: boolean, random = Math.random): Queue {
 	const at = q.source.indexOf(cur)
 	if (at < 0) return { ...q, shuffle: false, list: [cur, ...manual, ...q.source], index: 0 }
 	return { ...q, shuffle: false, list: [...q.source.slice(0, at + 1), ...manual, ...q.source.slice(at + 1)], index: at }
+}
+
+/** Smart Shuffle: i consigli fra le voci della sorgente ancora da suonare,
+ *  uno ogni `every`. Quelli di prima si tolgono; brano in corso e coda
+ *  manuale non si toccano. */
+export function sprinkle(q: Queue, songs: Song[], every = 3): Queue {
+	const head = q.list.slice(0, q.index + 1)
+	const manual = pendingManual(q)
+	const rest = upcoming(q).filter((e) => !e.manual && !e.suggested)
+	const extra = songs.map((s): Entry => ({ ...entry(s), suggested: true }))
+	const mixed = rest.flatMap((e, i) => ((i + 1) % every === 0 && extra.length ? [e, extra.shift()!] : [e]))
+	return { ...q, list: [...head, ...manual, ...mixed] }
+}
+
+/** Il "+" su un consiglio: diventa un brano della sorgente come gli altri. */
+export function keep(q: Queue, key: number): Queue {
+	const e = q.list.find((x) => x.key === key)
+	if (!e?.suggested) return q
+	const kept = { ...e, suggested: undefined }
+	return { ...q, list: q.list.map((x) => (x === e ? kept : x)), source: [...q.source, kept] }
 }
 
 /** "Riproduci dopo": in testa alla coda manuale. "Aggiungi alla coda": in

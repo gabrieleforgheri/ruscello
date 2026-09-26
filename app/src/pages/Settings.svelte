@@ -10,6 +10,7 @@
 	import SortSheet from '../components/SortSheet.svelte'
 	import ConfirmSheet from '../components/ConfirmSheet.svelte'
 	import Icon from '../components/Icon.svelte'
+	import HiddenSongs from '../components/HiddenSongs.svelte'
 	import { closeSheet } from '../lib/sheet.svelte.ts'
 	import { connect, thisDevice, setConnectEnabled, renameDevice } from '../lib/connect.svelte.ts'
 
@@ -100,6 +101,7 @@
 	<div class="row"><span>{t('Album salvati')}</span><span class="v">{library.albums.length}</span></div>
 	<div class="row"><span>{t('Artisti seguiti')}</span><span class="v">{library.artists.length}</span></div>
 	<div class="row"><span>{t('Playlist')}</span><span class="v">{library.playlists.length}</span></div>
+	<button class="row" onclick={() => openSheet(HiddenSongs, {})}><span>{t('Brani nascosti')}<small>{t('Tolti dai consigli dello Smart Shuffle')}</small></span><Icon name="right" size={18} /></button>
 	<button class="row" onclick={() => library.refresh().then(() => toast(t('Libreria aggiornata')))}><span>{t('Ricarica la libreria')}</span></button>
 
 	<h2>{t('Informazioni')}</h2>

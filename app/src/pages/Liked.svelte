@@ -38,7 +38,7 @@
 	<div class="actions">
 		<DownloadButton id="liked" onclick={() => downloads.toggle({ kind: 'liked' }, library.songs)} />
 		<span class="grow"></span>
-		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
+		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(library.songs.length >= 15)} aria-label={t('Riproduzione casuale')}><Icon name={player.q.shuffle && player.q.smart && library.songs.length >= 15 ? 'shuffle-smart' : 'shuffle'} size={24} /></button>
 		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
 	</div>
 </div>

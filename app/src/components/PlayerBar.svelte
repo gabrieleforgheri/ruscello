@@ -82,7 +82,7 @@
 
 	<div class="center">
 		<div class="buttons">
-			<button class="icon" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} title={t('Riproduzione casuale')}><Icon name="shuffle" size={17} />{#if player.q.shuffle}<i class="dot"></i>{/if}</button>
+			<button class="icon" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} title={t('Riproduzione casuale')}><Icon name={player.smart ? 'shuffle-smart' : 'shuffle'} size={17} />{#if player.q.shuffle}<i class="dot"></i>{/if}</button>
 			<button class="icon strong" onclick={() => player.previous()} disabled={!song} title={t('Precedente')}><Icon name="previous" size={17} /></button>
 			<button class="play" onclick={() => player.toggle()} disabled={!song} title={player.playing ? t('Metti in pausa') : t('Riproduci')}>
 				<Icon name={player.playing ? 'pause' : 'play'} size={16} />

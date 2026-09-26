@@ -52,7 +52,7 @@
 				<li class="row" data-row>
 					<button class="minus" onclick={() => player.remove(e.key)} aria-label={t('Rimuovi {0} dalla coda', e.song.title)}><Icon name="minus" size={14} weight={3} /></button>
 					<button class="text jump" onclick={() => player.jump(e.key)}>
-						<p class="title ellipsis">{e.song.title}</p>
+						<p class="title ellipsis">{#if e.suggested}<span class="spark" title={t('Consigliato')}><Icon name="sparkle" size={12} /></span>{/if}{e.song.title}</p>
 						<p class="sub ellipsis">{e.song.artist}</p>
 					</button>
 					<span class="handle" aria-label={t('Trascina per riordinare')}><Icon name="drag" size={20} /></span>
@@ -63,7 +63,7 @@
 	</div>
 	{#if !embedded}
 	<div class="foot">
-		<button class="t press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()}><Icon name="shuffle" size={22} /><span>{t('Casuale')}</span></button>
+		<button class="t press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()}><Icon name={player.smart ? 'shuffle-smart' : 'shuffle'} size={22} /><span>{player.smart ? t('Smart Shuffle') : t('Casuale')}</span></button>
 		<button class="t press" class:on={player.repeat !== 'off'} onclick={() => player.cycleRepeat()}><Icon name="repeat" size={22} /><span>{player.repeat === 'one' ? t('Ripeti brano') : t('Ripeti')}</span></button>
 		<button class="t press" class:on={!!player.sleep} onclick={() => openSheet(SleepTimer, {})}><Icon name="timer" size={22} /><span>{t('Timer')}</span></button>
 	</div>
@@ -92,6 +92,7 @@
 	.text { flex: 1; min-width: 0; text-align: left; }
 	.title { font-size: 16px; display: flex; align-items: center; gap: 6px; }
 	.now .title { color: var(--accent); }
+	.spark { display: inline-flex; color: var(--accent); }
 	.sub { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 	.minus { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--text-2); display: grid; place-items: center; flex: none; }
 	.handle { color: var(--text-2); padding: 8px; margin: -8px; touch-action: none; cursor: grab; }
