@@ -78,7 +78,8 @@ export function sprinkle(q: Queue, songs: Song[], every = 3): Queue {
 	const head = q.list.slice(0, q.index + 1)
 	const manual = pendingManual(q)
 	const rest = upcoming(q).filter((e) => !e.manual && !e.suggested)
-	const extra = songs.map((s): Entry => ({ ...entry(s), suggested: true }))
+	const playing = current(q)?.song.id
+	const extra = songs.filter((s) => s.id !== playing).map((s): Entry => ({ ...entry(s), suggested: true }))
 	const mixed = rest.flatMap((e, i) => ((i + 1) % every === 0 && extra.length ? [e, extra.shift()!] : [e]))
 	return { ...q, list: [...head, ...manual, ...mixed] }
 }

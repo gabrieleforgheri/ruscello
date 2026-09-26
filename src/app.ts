@@ -97,6 +97,11 @@ function apiRouter() {
 		if (!picks) return void res.status(503).json({ error: 'consigli' })
 		res.json({ song: await songs(req.user!.id, picks) })
 	})
+	api.get('/smart/:contesto/simili/:id', async (req, res) => {
+		const more = await mixes.smartMore(req.user!, req.params.contesto, req.params.id).catch(() => undefined)
+		if (!more) return void res.status(503).json({ error: 'consigli' })
+		res.json({ song: await songs(req.user!.id, more) })
+	})
 	api.get('/mix', async (req, res) => {
 		res.json(await mixes.mixList(req.user!.id))
 	})

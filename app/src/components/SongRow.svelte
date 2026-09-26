@@ -26,7 +26,8 @@
 		onplay,
 		playlist,
 		index,
-		plays
+		plays,
+		suggest
 	}: {
 		song: Song
 		look?: 'plain' | 'art' | 'ranked'
@@ -40,6 +41,8 @@
 		index?: number
 		/** gli ascolti su Spotify, nei popolari di un artista: al posto dell'album, come Spotify */
 		plays?: number
+		/** un consiglio dello Smart Shuffle in una pagina: quadratino verde, "+" e "-" al posto del menu */
+		suggest?: { onadd: () => void; onremove: () => void }
 	} = $props()
 	const menu = () => openSheet(SongActions, { song, playlist })
 
@@ -74,6 +77,7 @@
 				<p class="title ellipsis" class:current>{song.title}</p>
 				<p class="sub ellipsis">
 					{@render dlBadge()}
+					{#if suggest}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
 					{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
 					{#if song.artistId}<button class="link" onclick={(e) => (e.stopPropagation(), go({ name: 'artist', id: song.artistId! }))}>{song.artist}</button>{:else}{song.artist}{/if}
 				</p>
@@ -83,11 +87,17 @@
 		{:else if look === 'art' && song.album}
 			<button class="dalbum link ellipsis" onclick={(e) => (e.stopPropagation(), song.albumId && go({ name: 'album', id: song.albumId }))}>{song.album}</button>
 		{:else}<span class="dalbum"></span>{/if}
+		{#if suggest}
+			<button class="icon dsave sug" onclick={(e) => (e.stopPropagation(), suggest.onadd())} title={t('Aggiungi')}><Icon name="add-circle" size={17} weight={1.7} /></button>
+			<span class="dur">{song.duration ? clock(song.duration) : ''}</span>
+			<button class="icon dmore sug" onclick={(e) => (e.stopPropagation(), suggest.onremove())} title={t('Togli dai consigli')}><Icon name="minus-circle" size={17} weight={1.7} /></button>
+		{:else}
 		<button class="icon dsave" class:on={liked} onclick={(e) => (e.stopPropagation(), saveSong(song))} title={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
 			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={17} weight={1.7} />
 		</button>
 		<span class="dur">{song.duration ? clock(song.duration) : ''}</span>
 		<button class="icon dmore" onclick={(e) => (e.stopPropagation(), menu())} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={16} /></button>
+		{/if}
 	</div>
 {:else}
 <div class="wrap">
@@ -133,7 +143,8 @@
 			</p>
 			<p class="sub ellipsis">
 				{@render dlBadge()}
-				{#if liked && !save}<span class="badge"><Icon name="heart-fill" size={11} /></span>{/if}
+				{#if suggest}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
+				{#if liked && !save && !suggest}<span class="badge"><Icon name="heart-fill" size={11} /></span>{/if}
 				{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
 				{secondary}
 			</p>
@@ -143,9 +154,14 @@
 				<Icon name={liked ? 'saved-circle' : 'add-circle'} size={22} weight={1.6} />
 			</button>
 		{/if}
+		{#if suggest}
+			<button class="icon sug" onclick={(e) => (e.stopPropagation(), suggest.onadd())} aria-label={t('Aggiungi')}><Icon name="add-circle" size={24} weight={1.5} /></button>
+			<button class="icon sug" onclick={(e) => (e.stopPropagation(), suggest.onremove())} aria-label={t('Togli dai consigli')}><Icon name="minus-circle" size={24} weight={1.5} /></button>
+		{:else}
 		<button class="icon more" onclick={(e) => (e.stopPropagation(), menu())} aria-label={t('Altre opzioni per {0}', song.title)}>
 			<Icon name="more" size={18} />
 		</button>
+		{/if}
 	</div>
 </div>
 {/if}
@@ -200,4 +216,6 @@
 		.drow { grid-template-columns: 32px minmax(0, 1fr) 32px 52px 32px; }
 		.dalbum { display: none; }
 	}
+	.sug { color: var(--text); }
+	.sub .smart-badge { margin-right: 0; }
 </style>

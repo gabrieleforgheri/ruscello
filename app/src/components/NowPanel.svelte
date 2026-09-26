@@ -51,11 +51,11 @@
 		<div class="cover"><Cover id={song.coverArt} size={600} radius="8px" /></div>
 		<div class="title-row">
 			<div class="what">
-				<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{#if player.suggested}<span class="spark" title={t('Consigliato')}><Icon name="sparkle" size={13} /></span>{/if}{song.title}</button>
-				<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{song.artist}</button>
+				<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{song.title}</button>
+				<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{#if player.suggested}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={10} /></span>{/if}{song.artist}</button>
 			</div>
 			{#if player.suggested}
-				<button class="icon" onclick={rejectSuggestion} title={t('Togli dai consigli')}><Icon name="minus-circle" size={20} weight={1.7} /></button>
+				<button class="icon" onclick={rejectSuggestion} title={t('Togli dai consigli')}><Icon name="close" size={18} weight={2} /></button>
 				<button class="icon" onclick={keepSuggestion} title={t('Aggiungi a {0}', player.context?.title ?? '')}><Icon name="add-circle" size={20} weight={1.7} /></button>
 			{:else}
 			<button class="icon" class:on={liked} onclick={() => saveSong(song)} title={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
@@ -102,7 +102,6 @@
 	.title-row { display: flex; align-items: center; gap: 12px; margin-top: -4px; }
 	.what { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 	.title { max-width: 100%; font-size: 24px; font-weight: 700; text-align: left; }
-	.spark { display: inline-block; color: var(--accent); margin-right: 6px; }
 	.artist { max-width: 100%; font-size: 16px; color: var(--text-2); text-align: left; }
 	.title:hover, .artist:hover { text-decoration: underline; }
 	.artist:hover { color: var(--text); }

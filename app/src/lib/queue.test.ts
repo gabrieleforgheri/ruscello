@@ -108,3 +108,8 @@ test('renew cambia la chiave e tiene manuale e consiglio', () => {
 	assert.equal(r.manual, true)
 	assert.equal(r.suggested, true)
 })
+
+test('Smart Shuffle: il brano in corso non torna fra i consigli', () => {
+	const q = sprinkle(start(songs('a', 'b', 'c', 'd'), 0, false), songs('a', 's1'))
+	assert.deepEqual(ids(q), ['b', 'c', 'd', 's1'])
+})

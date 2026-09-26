@@ -308,6 +308,23 @@ class Player {
 		this.changed()
 	}
 
+	/** Altri consigli (i simili dopo un "+"): prima dei vecchi, nei prossimi posti. */
+	addSuggestions(songs: Song[]) {
+		const old = this.upcoming.filter((e) => e.suggested && !songs.some((s) => s.id === e.song.id)).map((e) => e.song)
+		this.q = Q.sprinkle(this.q, [...songs, ...old])
+		this.changed()
+	}
+
+	/** Un consiglio toccato in una pagina: parte lui, poi la sorgente in Smart Shuffle. */
+	playSuggestion(song: Song, songs: Song[], context: Context) {
+		this.context = context
+		const q = Q.startShuffled(songs)
+		this.q = { ...q, smart: true, list: [{ ...Q.entry(song), suggested: true }, ...q.list] }
+		if (this.smart) this.suggest()
+		if (this.remote) return this.sendSession(true)
+		this.load(true)
+	}
+
 	/** Il "+" su un consiglio: ora e' della sorgente (smart.ts lo salva). */
 	keep(key: number) {
 		this.q = Q.keep(this.q, key)

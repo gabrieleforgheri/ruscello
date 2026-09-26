@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, getPlaylist, type Playlist } from '../lib/subsonic.ts'
+	import { api, getPlaylist, type Playlist, type Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
@@ -23,6 +23,8 @@
 	import DownloadButton from '../components/DownloadButton.svelte'
 	import { layout } from '../lib/layout.svelte.ts'
 	import { getMix, isMix, mixBand, type MixCard } from '../lib/mixes.ts'
+	import { pagePicks } from '../lib/picks.svelte.ts'
+	import { addSuggestion, hideSuggestion, interleave } from '../lib/smart.ts'
 
 	/* La pagina di una playlist (PlaylistView.swift). Le proprie si
 	 * modificano; quelle di Deezer ("dp-") e i mix della Home ("mx-", rifatti
@@ -64,6 +66,22 @@
 	const saved = $derived(library.has(id))
 	// lo Smart Shuffle vale da 15 brani, non sui mix (come player.smartOk)
 	const smartOk = $derived(!isMix(id) && songs.length >= 15)
+	/** I consigli dello Smart Shuffle in mezzo alle righe, come Spotify (smart.ts). */
+	const pickId = $derived(smartOk ? context.id : undefined)
+	const picks = pagePicks(() => pickId)
+	const rows = $derived(filter ? shown.map((row) => ({ pick: false as const, row })) : interleave(shown, picks.songs))
+	async function addPick(song: Song) {
+		const more = await addSuggestion(song, context)
+		if (!more) return
+		const i = picks.songs.findIndex((s) => s.id === song.id)
+		picks.songs = [...picks.songs.slice(0, i), ...more, ...picks.songs.slice(i + 1)]
+		load()
+	}
+	function removePick(song: Song) {
+		picks.songs = picks.songs.filter((s) => s.id !== song.id)
+		hideSuggestion(song, context)
+	}
+	const playPick = (song: Song) => player.playSuggestion(song, all.map((x) => x.song), context)
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - 160) / 60)))
 	const SORTS: [SongSort, string][] = [
 		['custom', t('Ordine personalizzato')],
@@ -146,8 +164,13 @@
 		<FindBar bind:value={filter} sortLabel={SORTS.find(([v]) => v === sort)?.[1]} onsort={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })} />
 	{/if}
 	<div class="tracks">
-		{#each shown as { song, index }, i (song.id + index)}
-			<SongRow {song} index={i + 1} onplay={() => play(index)} playlist={own ? { id, index, onremove: () => removeAt(index) } : undefined} />
+		{#each rows as r, i (r.pick ? 'consiglio' + r.song.id : r.row.song.id + r.row.index)}
+			{#if r.pick}
+				<SongRow song={r.song} onplay={() => playPick(r.song)} suggest={{ onadd: () => addPick(r.song), onremove: () => removePick(r.song) }} />
+			{:else}
+				{@const { song, index } = r.row}
+				<SongRow {song} index={i + 1} onplay={() => play(index)} playlist={own ? { id, index, onremove: () => removeAt(index) } : undefined} />
+			{/if}
 		{:else}
 			{#if playlist}
 				<p class="empty">{filter ? t('Nessun risultato per "{0}"', filter) : t('Questa playlist è vuota')}</p>

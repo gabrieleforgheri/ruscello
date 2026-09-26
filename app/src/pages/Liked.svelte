@@ -5,6 +5,9 @@
 	import { downloads } from '../lib/offline.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { arrange, type SongSort } from '../lib/sorting.ts'
+	import type { Song } from '../lib/subsonic.ts'
+	import { pagePicks } from '../lib/picks.svelte.ts'
+	import { addSuggestion, hideSuggestion, interleave } from '../lib/smart.ts'
 	import { t, tn } from '../lib/i18n.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import SongRow from '../components/SongRow.svelte'
@@ -25,6 +28,22 @@
 	const shown = $derived(filter ? arrange(library.songs, sort, filter) : all)
 	const play = (at: number) => player.playList(all.map((x) => x.song), all.findIndex((x) => x.index === at), context)
 	const context = { kind: 'liked' as const, title: t('Brani che ti piacciono'), id: 'liked' }
+	const smartOk = $derived(library.songs.length >= 15)
+	/** I consigli dello Smart Shuffle in mezzo alle righe, come Spotify (smart.ts). */
+	const pickId = $derived(smartOk ? context.id : undefined)
+	const picks = pagePicks(() => pickId)
+	const rows = $derived(filter ? shown.map((row) => ({ pick: false as const, row })) : interleave(shown, picks.songs))
+	async function addPick(song: Song) {
+		const more = await addSuggestion(song, context)
+		if (!more) return
+		const i = picks.songs.findIndex((s) => s.id === song.id)
+		picks.songs = [...picks.songs.slice(0, i), ...more, ...picks.songs.slice(i + 1)]
+	}
+	function removePick(song: Song) {
+		picks.songs = picks.songs.filter((s) => s.id !== song.id)
+		hideSuggestion(song, context)
+	}
+	const playPick = (song: Song) => player.playSuggestion(song, all.map((x) => x.song), context)
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - 100) / 60)))
 	const SORTS: [SongSort, string][] = [['custom', t('Aggiunti di recente')], ['title', t('Titolo')], ['artist', t('Artista')], ['album', t('Album')]]
 </script>
@@ -38,12 +57,16 @@
 	<div class="actions">
 		<DownloadButton id="liked" onclick={() => downloads.toggle({ kind: 'liked' }, library.songs)} />
 		<span class="grow"></span>
-		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(library.songs.length >= 15)} aria-label={t('Riproduzione casuale')}><Icon name={player.q.shuffle && player.q.smart && library.songs.length >= 15 ? 'shuffle-smart' : 'shuffle'} size={24} /></button>
+		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(smartOk)} aria-label={t('Riproduzione casuale')}><Icon name={player.q.shuffle && player.q.smart && smartOk ? 'shuffle-smart' : 'shuffle'} size={24} /></button>
 		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
 	</div>
 </div>
-{#each shown as { song, index }, i (song.id)}
-	<SongRow {song} index={i + 1} onplay={() => play(index)} />
+{#each rows as r, i (r.pick ? 'consiglio' + r.song.id : r.row.song.id)}
+	{#if r.pick}
+		<SongRow song={r.song} onplay={() => playPick(r.song)} suggest={{ onadd: () => addPick(r.song), onremove: () => removePick(r.song) }} />
+	{:else}
+		<SongRow song={r.row.song} index={i + 1} onplay={() => play(r.row.index)} />
+	{/if}
 {:else}
 	{#if library.loaded}
 		<div class="empty">

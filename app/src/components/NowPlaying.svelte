@@ -103,12 +103,12 @@
 				<div class="controls">
 					<div class="title-row">
 						<div class="what">
-							<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{#if player.suggested}<span class="spark" title={t('Consigliato')}><Icon name="sparkle" size={14} /></span>{/if}{song.title}</button>
-							<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{song.artist}</button>
+							<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{song.title}</button>
+							<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{#if player.suggested}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={10} /></span>{/if}{song.artist}</button>
 						</div>
 						{#if player.suggested}
 							<!-- un consiglio dello Smart Shuffle, come Spotify: toglierlo o tenerlo -->
-							<button class="save press" onclick={rejectSuggestion} aria-label={t('Togli dai consigli')}><Icon name="minus-circle" size={26} weight={1.6} /></button>
+							<button class="save press" onclick={rejectSuggestion} aria-label={t('Togli dai consigli')}><Icon name="close" size={24} weight={2} /></button>
 							<button class="save press" onclick={keepSuggestion} aria-label={t('Aggiungi a {0}', player.context?.title ?? '')}><Icon name="add-circle" size={26} weight={1.6} /></button>
 						{:else}
 						<button class="save press" class:on={liked} onclick={() => saveSong(song)} aria-label={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
@@ -199,7 +199,6 @@
 	.artist { display: block; max-width: 100%; font-size: 15px; color: rgb(255 255 255 / 0.72); text-align: left; margin-top: 2px; }
 	.save { color: #fff; }
 	.save.on { color: var(--accent); }
-	.spark { display: inline-block; color: var(--accent); margin-right: 6px; vertical-align: -1px; }
 	.transport { display: flex; align-items: center; justify-content: space-between; margin: 6px -6px 0; }
 	.t { position: relative; width: 44px; height: 44px; display: grid; place-items: center; color: #fff; }
 	.t.big { width: 50px; height: 50px; }

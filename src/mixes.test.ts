@@ -7,7 +7,7 @@ import { initSecrets } from './secrets.ts'
 import { createUser, getDb, initDb } from './db.ts'
 import { rememberAll, type CTrack } from './catalog.ts'
 import { hide, star } from './library.ts'
-import { blend, clusters, mix, mixList, smartPicks, vote } from './mixes.ts'
+import { blend, clusters, mix, mixList, smartMore, smartPicks, vote } from './mixes.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-mix-'))
 process.env.RUSCELLO_SECRET ??= 'x'.repeat(64)
@@ -73,6 +73,13 @@ test('Smart Shuffle: uno ogni tre, stesso giorno stessi consigli, niente nascost
 		getDb().prepare("INSERT INTO playlists (id, user_id, name, public, created_at, changed_at) VALUES (7, ?, 'p', 0, 0, 0)").run(user.id)
 		songs.forEach((t, i) => getDb().prepare('INSERT INTO playlist_tracks VALUES (7, ?, ?)').run(i, t.id))
 		assert.ok((await smartPicks(user, '7', now)).some((t) => t.id === 'tr-108'))
+		// col "+" il brano entra nella playlist: non e' piu' un consiglio, e ne arrivano altri simili
+		getDb().prepare('INSERT INTO playlist_tracks VALUES (7, 99, ?)').run('tr-107')
+		assert.ok(!(await smartPicks(user, '7', now)).some((t) => t.id === 'tr-107'))
+		const more = await smartMore(user, '7', 'tr-107', 3, now)
+		assert.equal(more.length, 3)
+		const shown = new Set([...(await smartPicks(user, '7', now)).map((t) => t.id), ...songs.map((t) => t.id), 'tr-107'])
+		assert.ok(more.every((t) => !shown.has(t.id)))
 	} finally {
 		restore()
 	}

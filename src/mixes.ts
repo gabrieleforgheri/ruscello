@@ -103,8 +103,18 @@ export async function smartPicks(user: User, contextId: string, now = Date.now()
 		if (!all.length) throw new Error('Nessun consiglio da Deezer')
 		return all.slice(0, Math.min(SMART_MAX, Math.ceil(tracks.length / 3)))
 	})
+	// fuori dalla cache: i nascosti col "-" e i brani entrati intanto nella playlist col "+"
+	const out = new Set([...library.hiddenIn(user.id, contextId), ...((await contextTracks(user, contextId)) ?? []).flatMap((t) => [t.id, catalog.songKey(t)])])
+	return picks.filter((t) => !out.has(t.id) && !out.has(catalog.songKey(t)))
+}
+
+/** Dopo un "+": altri `n` brani simili a quello, non ancora consigliati ne' nella playlist. */
+export async function smartMore(user: User, contextId: string, trackId: string, n = 3, now = Date.now()): Promise<catalog.CTrack[]> {
+	const [tracks, picks, mix] = await Promise.all([contextTracks(user, contextId), smartPicks(user, contextId, now), catalog.trackMix(trackId)])
 	const hidden = library.hiddenIn(user.id, contextId)
-	return picks.filter((t) => !hidden.has(t.id))
+	return vote([mix], [...(tracks ?? []), ...picks])
+		.filter((t) => !hidden.has(t.id))
+		.slice(0, n)
 }
 
 /* ---------- mix ---------- */
