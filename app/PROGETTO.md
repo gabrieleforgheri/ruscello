@@ -14,7 +14,7 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
 - Prima versione: Home, Cerca, Libreria, album/artista/playlist, player e coda,
   testi sincronizzati, offline come Navify, modifica playlist con copertina.
   Qualità audio per Wi-Fi/dati/download. Menu: statistiche, link all'area
-  personale, spazio usato, crediti. Niente mix "Fatti per te" né Radio.
+  personale, spazio usato, crediti. Niente mix "Fatti per te" né Radio (cambiata il 26/09: vedi Smart Shuffle e mix).
 - Installazione spiegata in tre posti: foglio in Safari, `/account/musica`,
   secondo bottone nella tile Musica (repo yG, alla promozione).
 - Commit piccoli e frequenti; questo file si aggiorna quando cambia una decisione o una fase.
@@ -53,6 +53,20 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
       passarla. Server `src/connect.ts` (in memoria, SSE + POST, attivo = chi fa `claim`), app
       `lib/connect.svelte.ts`, `DeviceSheet`. Si spegne per utente in Impostazioni (`user_prefs`).
       Identita' per scheda (sessionStorage), nome per browser.
+
+- [x] Smart Shuffle e mix (26/09, decisioni dell'owner), come Spotify. Server `src/mixes.ts`, app
+      `lib/smart.ts`, `lib/mixes.ts`, `queue.ts` (`sprinkle`, `keep`).
+      - Consigli dal Track Mix di Deezer (`catalog.trackMix`): 6 brani della playlist fanno da semi e vince
+        chi e' consigliato da piu' semi. Uno ogni tre, da 15 brani, su playlist tue, `dp-` e brani che ti
+        piacciono (non album, artisti, mix). Tutto si rifa' una volta al giorno, uguale su ogni dispositivo.
+      - Tasto shuffle a tre stati ovunque; `q.smart` resta acceso come lo shuffle. Nel player grande
+        (anche `NowPanel`) il consiglio ha "-" e "+". "-" nasconde il brano **solo in quella playlist**, per
+        l'utente (tabella `hidden`), con Annulla e la lista "Brani nascosti" in Impostazioni. "+" lo mette nella
+        playlist (o "mi piace" su liked e `dp-`). Senza consigli: avviso e casuale normale.
+      - Mix in Home: Daily Mix (artisti uniti dai "related" di Deezer), mix per artista e per genere, 3/4
+        brani noti (ascolti di 90 giorni e "mi piace") e 1/4 nuovi. Ogni fila compare solo con abbastanza
+        dati. Id `mx-…`, pagina playlist in sola lettura, solo in yG Music (non in `getPlaylists`).
+        Si salvano in libreria (`user_prefs` `mix-salvati`) e si copiano come playlist; niente download.
 
 ## Dove sta cosa
 - `src/app.ts` (Ruscello): serve `dist/` su `/app/`, login, porta di prova.
@@ -103,6 +117,13 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
   (link Deezer → artista → link Spotify; Wikidata non aveva Guè), ascoltatori e primi 5
   brani dallo stato iniziale di open.spotify.com/artist, gli altri da kworb.net. Nessuna
   API ufficiale: se cambiano le pagine, i numeri spariscono e la pagina resta com'era.
+- Track Mix (`song.getSearchTrackMix`) sta sul gateway del sito di Deezer, non nell'API pubblica: risponde
+  anche a un ospite (token da `deezer.getUserData`), quindi niente account lucida. Contiene anche il brano
+  di partenza e doppioni con un altro id (si filtrano per `songKey`). `GENRE_ID` e' un sottogenere interno,
+  non un id di `/genre`: il genere di un brano si sa solo dal suo album (`getAlbum`).
+- Prova locale del player con Chrome via CDP: senza account Deezer lo stream fallisce e il player salta
+  al brano dopo fino a fine coda. Si tengono appese le richieste `rest/stream` (`Fetch.enable`) e si
+  resta nella stessa connessione: chiudendola partono e la coda si consuma.
 - In Svelte, `() => (stato.x = y)` su un oggetto $state dà un avviso: graffe.
 - Sfondi colorati assoluti in cima alle pagine (`.bg`): `z-index: -1`, se no sul computer
   coprono le righe (non posizionate) e il titolo sparisce.
