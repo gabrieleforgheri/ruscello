@@ -1,0 +1,111 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { initSecrets } from './secrets.ts'
+import { createUser, getDb, initDb } from './db.ts'
+import { rememberAll, type CTrack } from './catalog.ts'
+import { hide, star } from './library.ts'
+import { blend, clusters, mix, mixList, smartPicks, vote } from './mixes.ts'
+
+const dir = mkdtempSync(join(tmpdir(), 'ruscello-mix-'))
+process.env.RUSCELLO_SECRET ??= 'x'.repeat(64)
+initSecrets(dir)
+initDb(dir)
+const user = createUser('mix', 'segreta', false)
+
+const track = (n: number, artist = n % 3, genre?: string): CTrack => ({
+	id: `tr-${n}`, kind: 'track', deezerId: String(n), title: `Brano ${n}`,
+	artist: `Artista ${artist}`, artistId: `ar-${artist}`, album: `Album ${n}`, albumId: `al-${n}`, duration: 200, popularity: n, genre
+})
+const gw = (t: CTrack) => ({ SNG_ID: t.deezerId, SNG_TITLE: t.title, ART_ID: t.artistId.slice(3), ART_NAME: t.artist, ALB_ID: t.albumId.slice(3), ALB_TITLE: t.album, DURATION: '200', RANK: String(t.popularity) })
+
+/** Deezer finto: ogni brano n consiglia se stesso, 100+n e i brani da 101 a 108. */
+function fakeDeezer() {
+	const real = globalThis.fetch
+	globalThis.fetch = (async (url: string, init?: RequestInit) => {
+		const u = new URL(url)
+		const json = (body: unknown, headers = {}) => new Response(JSON.stringify(body), { headers })
+		if (u.searchParams.get('method') === 'deezer.getUserData') return json({ error: [], results: { checkForm: 'tok' } }, { 'set-cookie': 'sid=1; Path=/' })
+		if (u.searchParams.get('method') === 'song.getSearchTrackMix') {
+			const n = Number(JSON.parse(String(init?.body)).sng_id)
+			return json({ error: [], results: { data: [n, 100 + n, 101, 102, 103, 104, 105, 106, 107, 108].map((m) => gw(track(m, 9))) } })
+		}
+		if (u.pathname === '/genre') return json({ data: [{ id: '116', name: 'Rap' }] })
+		if (u.pathname === '/chart/116/tracks') return json({ data: [500, 501, 502, 503, 504, 505, 506, 507].map((n) => ({ id: n, title: `Rap ${n}`, artist: { id: 8, name: 'Artista 8' }, album: { id: n, title: 'X' }, duration: 200 })) })
+		return json({ data: [] })
+	}) as typeof fetch
+	return () => (globalThis.fetch = real)
+}
+
+test('vote: prima i consigliati da piu\' semi, mai quelli gia\' nella playlist', () => {
+	const [a, b, c] = [track(1), track(2), track(3)]
+	const altroId = { ...a, id: 'tr-99', deezerId: '99' }
+	assert.deepEqual(vote([[b, c], [c, altroId], [c, b]], [a]).map((t) => t.id), ['tr-3', 'tr-2'])
+})
+
+test('blend: tre noti e uno nuovo', () => {
+	assert.deepEqual(blend<number | string>([1, 2, 3, 4, 5, 6, 7], ['a', 'b', 'c']), [1, 2, 3, 'a', 4, 5, 6, 'b', 7])
+})
+
+test('clusters: artisti collegati dai simili, anche in una direzione sola', () => {
+	const related = new Map([['a', ['b']], ['c', ['b', 'x']], ['d', []]])
+	assert.deepEqual(clusters(['a', 'b', 'c', 'd'], related).map((g) => g.toSorted()), [['a', 'b', 'c'], ['d']])
+})
+
+test('Smart Shuffle: uno ogni tre, stesso giorno stessi consigli, niente nascosti', async () => {
+	const restore = fakeDeezer()
+	try {
+		const songs = Array.from({ length: 15 }, (_, i) => track(i + 1))
+		rememberAll(songs)
+		for (const t of songs) star(user.id, t.id)
+		const now = Date.UTC(2026, 8, 26, 10)
+		const picks = await smartPicks(user, 'liked', now)
+		assert.equal(picks.length, 5)
+		// 101-108 li consigliano tutti i semi: vengono prima, i piu' popolari in testa
+		assert.deepEqual(picks.map((t) => t.id), ['tr-108', 'tr-107', 'tr-106', 'tr-105', 'tr-104'])
+		assert.ok(picks.every((t) => !songs.some((s) => s.id === t.id)))
+		assert.deepEqual((await smartPicks(user, 'liked', now + 3_600_000)).map((t) => t.id), picks.map((t) => t.id))
+		hide(user.id, 'liked', 'tr-108')
+		assert.ok(!(await smartPicks(user, 'liked', now)).some((t) => t.id === 'tr-108'))
+		// il nascosto vale solo in quella playlist
+		getDb().prepare("INSERT INTO playlists (id, user_id, name, public, created_at, changed_at) VALUES (7, ?, 'p', 0, 0, 0)").run(user.id)
+		songs.forEach((t, i) => getDb().prepare('INSERT INTO playlist_tracks VALUES (7, ?, ?)').run(i, t.id))
+		assert.ok((await smartPicks(user, '7', now)).some((t) => t.id === 'tr-108'))
+	} finally {
+		restore()
+	}
+})
+
+test('Smart Shuffle: sotto i 15 brani niente consigli', async () => {
+	const other = createUser('pochi', 'segreta', false)
+	star(other.id, 'tr-1')
+	assert.deepEqual(await smartPicks(other, 'liked'), [])
+})
+
+test('mix: le file compaiono solo con abbastanza brani noti, 3/4 noti e 1/4 nuovi', async () => {
+	const restore = fakeDeezer()
+	try {
+		const u = createUser('ascolta', 'segreta', false)
+		const now = Date.UTC(2026, 8, 27, 10)
+		// artista 5: 20 brani rap ascoltati; artista 6: 2 brani soli
+		const songs = [...Array.from({ length: 20 }, (_, i) => track(200 + i, 5, 'Rap')), track(300, 6), track(301, 6)]
+		rememberAll(songs)
+		for (const t of songs) getDb().prepare("INSERT INTO listens (user_id, entity_id, at, source) VALUES (?, ?, ?, 'stream')").run(u.id, t.id, now - 3_600_000)
+		const list = await mixList(u.id, now)
+		assert.deepEqual(list.artist.map((m) => m.id), ['mx-ar-5'])
+		assert.deepEqual(list.genre.map((m) => [m.id, m.name]), [['mx-g-116', 'Rap']])
+		assert.deepEqual(list.daily.map((m) => m.id), ['mx-daily-1'])
+		const m = (await mix(u.id, 'mx-ar-5', now))!
+		const known = m.songs.filter((t) => songs.some((s) => s.id === t.id))
+		assert.equal(known.length, 20)
+		assert.equal(m.songs.length - known.length, 6)
+		assert.equal(await mix(u.id, 'mx-ar-6', now), undefined)
+		// il mix del genere prende le novita' dalla classifica del genere
+		const g = (await mix(u.id, 'mx-g-116', now))!
+		assert.equal(g.songs.filter((t) => t.artist === 'Artista 8').length, 6)
+	} finally {
+		restore()
+	}
+})

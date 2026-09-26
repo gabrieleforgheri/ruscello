@@ -1,0 +1,247 @@
+import * as catalog from './catalog.ts'
+import { getDb, getUserPref, setUserPref, type User } from './db.ts'
+import * as library from './library.ts'
+import * as playlists from './playlists.ts'
+
+/* Smart Shuffle e mix di yG Music (/app/api/smart, /app/api/mix), come Spotify.
+ *
+ * - Smart Shuffle: i consigli per una playlist (una tua, 'liked' o 'dp-...').
+ *   Alcuni brani della playlist fanno da semi; per ognuno il Track Mix di Deezer
+ *   (catalog.trackMix, collaborative filtering). Vince chi e' consigliato da piu'
+ *   semi insieme: e' quello che "sta bene con la playlist". Uno ogni tre brani.
+ * - Mix: Daily Mix (gruppi di artisti che Deezer considera vicini), mix per
+ *   artista e per genere. 3/4 brani che conosci, 1/4 nuovi: dal Track Mix dei
+ *   tuoi brani piu' ascoltati del mix, o dalla classifica del genere.
+ * Tutto si rifa' una volta al giorno e resta uguale fino a mezzanotte su ogni
+ * dispositivo: il casuale ha per seme la data. Deezer puo' non rispondere:
+ * ogni chiamata ricade su vuoto. I brani nascosti ("-") si tolgono a ogni
+ * risposta, fuori dalla cache. */
+
+export const SMART_MIN = 15
+const SMART_MAX = 60
+const SEEDS = 6
+const KNOWN_DAYS = 90
+const MIX_KNOWN = 38
+const LIMITS = { daily: 6, artist: 6, genre: 4 }
+const MIN_KNOWN = { daily: 15, artist: 5, genre: 15 }
+const CLUSTER_ARTISTS = 30
+
+const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
+const day = (now: number) => new Date(now).toISOString().slice(0, 10)
+
+/** Un casuale ripetibile (mulberry32), con seme da una stringa. */
+export function seeded(key: string): () => number {
+	let h = 1779033703
+	for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 3432918353)
+	return () => {
+		h = (h + 0x6d2b79f5) | 0
+		let t = Math.imul(h ^ (h >>> 15), 1 | h)
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+	}
+}
+
+function shuffle<T>(items: T[], random: () => number): T[] {
+	const out = items.slice()
+	for (let i = out.length - 1; i > 0; i--) {
+		const j = Math.floor(random() * (i + 1))
+		;[out[i], out[j]] = [out[j]!, out[i]!]
+	}
+	return out
+}
+
+/** Una cache che vale per il giorno: a mezzanotte si svuota. */
+const cache = new Map<string, unknown>()
+let cacheDay = ''
+async function daily<T>(key: string, now: number, make: () => Promise<T>): Promise<T> {
+	if (cacheDay !== day(now)) {
+		cache.clear()
+		cacheDay = day(now)
+	}
+	if (!cache.has(key)) cache.set(key, make().catch((err) => (cache.delete(key), Promise.reject(err))))
+	return cache.get(key) as Promise<T>
+}
+
+/** I brani consigliati dal Track Mix di piu' semi insieme, prima quelli
+ *  consigliati da piu' semi, poi i piu' popolari. Mai quelli di `exclude`. */
+export function vote(mixes: catalog.CTrack[][], exclude: catalog.CTrack[]): catalog.CTrack[] {
+	const out = new Set([...exclude.map((t) => t.id), ...exclude.map(catalog.songKey)])
+	const votes = new Map<string, { track: catalog.CTrack; n: number }>()
+	for (const mix of mixes)
+		for (const t of new Map(mix.map((t) => [catalog.songKey(t), t])).values()) {
+			const key = catalog.songKey(t)
+			if (out.has(t.id) || out.has(key)) continue
+			const v = votes.get(key)
+			if (v) v.n++
+			else votes.set(key, { track: t, n: 1 })
+		}
+	return [...votes.values()].sort((a, b) => b.n - a.n || (b.track.popularity ?? 0) - (a.track.popularity ?? 0)).map((v) => v.track)
+}
+
+/* ---------- Smart Shuffle ---------- */
+
+/** I brani di una sorgente dello Smart Shuffle, o undefined se non la vedi. */
+export async function contextTracks(user: User, contextId: string): Promise<catalog.CTrack[] | undefined> {
+	if (contextId === 'liked') return library.load<catalog.CTrack>([...library.starredIds(user.id).keys()].filter((id) => id.startsWith('tr-')))
+	if (catalog.parseId(contextId)?.kind === 'playlist') return (await catalog.getAlbum(contextId))?.tracks
+	return playlists.get(contextId, user)?.tracks
+}
+
+export async function smartPicks(user: User, contextId: string, now = Date.now()): Promise<catalog.CTrack[]> {
+	const picks = await daily(`smart:${user.id}:${contextId}`, now, async () => {
+		const tracks = await contextTracks(user, contextId)
+		if (!tracks || tracks.length < SMART_MIN) return []
+		const seeds = shuffle(tracks, seeded(`${day(now)}:${contextId}`)).slice(0, SEEDS)
+		let mixes = await Promise.all(seeds.map((t) => safe(catalog.trackMix(t.id), [])))
+		// senza Track Mix: i brani migliori degli artisti simili, come getSimilarSongs2
+		if (!mixes.some((m) => m.length)) {
+			const related = await Promise.all(seeds.map((t) => safe(catalog.getSimilarArtists(t.artistId, 4), [])))
+			mixes = await Promise.all([...new Set(related.flat().map((a) => a.id))].map((id) => safe(catalog.getArtistTop(id, 5), [])))
+		}
+		const all = vote(mixes, tracks)
+		if (!all.length) throw new Error('Nessun consiglio da Deezer')
+		return all.slice(0, Math.min(SMART_MAX, Math.ceil(tracks.length / 3)))
+	})
+	const hidden = library.hiddenIn(user.id, contextId)
+	return picks.filter((t) => !hidden.has(t.id))
+}
+
+/* ---------- mix ---------- */
+
+export type MixKind = 'daily' | 'artist' | 'genre'
+/** Un mix come lo vede la Home: `name` e' il numero, l'artista o il genere,
+ *  il titolo lo compone l'app nella sua lingua. `artists` i nomi principali. */
+export type MixCard = { id: string; kind: MixKind; name: string; artists: string[]; image?: string }
+type Mix = MixCard & { known: string[] }
+
+/** I brani che conosci, pesati: ascolti degli ultimi KNOWN_DAYS giorni,
+ *  e i "mi piace" come due ascolti. */
+export function knownTracks(userId: number, now = Date.now()): Map<string, number> {
+	const rows = getDb()
+		.prepare(`SELECT entity_id AS id, COUNT(*) AS n FROM listens WHERE user_id = ? AND at >= ? AND entity_id LIKE 'tr-%' GROUP BY entity_id`)
+		.all(userId, now - KNOWN_DAYS * 86_400_000) as { id: string; n: number }[]
+	const weight = new Map(rows.map((r) => [r.id, r.n]))
+	for (const id of library.starredIds(userId).keys()) if (id.startsWith('tr-')) weight.set(id, (weight.get(id) ?? 0) + 2)
+	return weight
+}
+
+/** Gruppi di artisti: due stanno insieme se uno e' fra i simili dell'altro. */
+// ponytail: componenti connesse dei "related", clustering vero se i gruppi escono sbagliati
+export function clusters(artists: string[], related: Map<string, string[]>): string[][] {
+	const parent = new Map(artists.map((a) => [a, a]))
+	const root = (a: string): string => (parent.get(a) === a ? a : root(parent.get(a)!))
+	for (const a of artists) for (const b of related.get(a) ?? []) if (parent.has(b)) parent.set(root(b), root(a))
+	const groups = new Map<string, string[]>()
+	for (const a of artists) groups.set(root(a), [...(groups.get(root(a)) ?? []), a])
+	return [...groups.values()]
+}
+
+async function buildMixes(userId: number, now: number): Promise<Mix[]> {
+	const weight = knownTracks(userId, now)
+	const tracks = library.load<catalog.CTrack>([...weight.keys()]).filter((t) => t.artistId)
+	const byWeight = (ids: string[]) => ids.toSorted((a, b) => (weight.get(b) ?? 0) - (weight.get(a) ?? 0))
+	const group = (key: (t: catalog.CTrack) => string | undefined) => {
+		const out = new Map<string, string[]>()
+		for (const t of tracks) {
+			const k = key(t)
+			if (k) out.set(k, [...(out.get(k) ?? []), t.id])
+		}
+		return out
+	}
+	const sum = (ids: string[]) => ids.reduce((n, id) => n + (weight.get(id) ?? 0), 0)
+	const names = (ids: string[]) => [...new Set(library.load<catalog.CTrack>(byWeight(ids)).map((t) => t.artist))].slice(0, 3)
+	const image = (artistId: string, ids: string[]) =>
+		catalog.cached<catalog.CArtist>(artistId, true)?.cover ?? catalog.cached<catalog.CTrack>(byWeight(ids)[0]!, true)?.cover
+
+	const byArtist = group((t) => t.artistId)
+	const artistMixes: Mix[] = [...byArtist]
+		.filter(([, ids]) => ids.length >= MIN_KNOWN.artist)
+		.sort((a, b) => sum(b[1]) - sum(a[1]))
+		.slice(0, LIMITS.artist)
+		.map(([artistId, ids]) => ({ id: `mx-${artistId}`, kind: 'artist', name: catalog.cached<catalog.CTrack>(ids[0]!, true)!.artist, artists: [], image: image(artistId, ids), known: byWeight(ids) }))
+	// un mix artista ha anche i tuoi brani dei suoi simili: in testa i suoi
+	await Promise.all(
+		artistMixes.map(async (m) => {
+			const similar = new Set((await safe(catalog.getSimilarArtists(m.id.slice(3), 20), [])).map((a) => a.id))
+			const theirs = byWeight([...byArtist].filter(([a]) => similar.has(a)).flatMap(([, ids]) => ids))
+			m.known = [...m.known, ...theirs]
+			m.artists = names(m.known)
+		})
+	)
+
+	const genreOf = (t: catalog.CTrack) => t.genre ?? catalog.cached<catalog.CAlbum>(t.albumId, true)?.genre
+	const genreIds = new Map((await safe(catalog.genres(), [])).map((g) => [g.name, g.id]))
+	const genreMixes: Mix[] = [...group(genreOf)]
+		.filter(([g, ids]) => ids.length >= MIN_KNOWN.genre && genreIds.has(g))
+		.sort((a, b) => sum(b[1]) - sum(a[1]))
+		.slice(0, LIMITS.genre)
+		.map(([g, ids]) => {
+			const top = catalog.cached<catalog.CTrack>(byWeight(ids)[0]!, true)!
+			return { id: `mx-g-${genreIds.get(g)}`, kind: 'genre', name: g, artists: names(ids), image: image(top.artistId, ids), known: byWeight(ids) }
+		})
+
+	const topArtists = [...byArtist].sort((a, b) => sum(b[1]) - sum(a[1])).slice(0, CLUSTER_ARTISTS).map(([a]) => a)
+	const related = new Map(
+		await Promise.all(topArtists.map(async (a) => [a, (await safe(catalog.getSimilarArtists(a, 20), [])).map((s) => s.id)] as const))
+	)
+	const dailyMixes: Mix[] = clusters(topArtists, related)
+		.map((artists) => artists.flatMap((a) => byArtist.get(a) ?? []))
+		.filter((ids) => ids.length >= MIN_KNOWN.daily)
+		.sort((a, b) => sum(b) - sum(a))
+		.slice(0, LIMITS.daily)
+		.map((ids, i) => {
+			const top = catalog.cached<catalog.CTrack>(byWeight(ids)[0]!, true)!
+			return { id: `mx-daily-${i + 1}`, kind: 'daily', name: String(i + 1), artists: names(ids), image: image(top.artistId, ids), known: byWeight(ids) }
+		})
+	return [...dailyMixes, ...artistMixes, ...genreMixes]
+}
+
+const mixesOf = (userId: number, now: number) => daily(`mixes:${userId}`, now, () => buildMixes(userId, now))
+const card = ({ known: _, ...c }: Mix): MixCard => c
+
+const SAVED = 'mix-salvati'
+export const savedMixes = (userId: number): string[] => JSON.parse(getUserPref(userId, SAVED) ?? '[]')
+export function saveMix(userId: number, id: string, on: boolean) {
+	const rest = savedMixes(userId).filter((m) => m !== id)
+	setUserPref(userId, SAVED, JSON.stringify(on ? [id, ...rest] : rest))
+}
+
+/** Le tre file della Home e i mix salvati (quelli che oggi esistono). */
+export async function mixList(userId: number, now = Date.now()) {
+	const all = await mixesOf(userId, now)
+	const of = (kind: MixKind) => all.filter((m) => m.kind === kind).map(card)
+	const saved = savedMixes(userId)
+	return { daily: of('daily'), artist: of('artist'), genre: of('genre'), saved: all.filter((m) => saved.includes(m.id)).map(card) }
+}
+
+/** Tre brani che conosci e uno nuovo, alternati. */
+export function blend<T>(known: T[], fresh: T[]): T[] {
+	const out: T[] = []
+	for (let i = 0; i < known.length; i++) {
+		out.push(known[i]!)
+		if (i % 3 === 2 && fresh[Math.floor(i / 3)]) out.push(fresh[Math.floor(i / 3)]!)
+	}
+	return out
+}
+
+/** Un mix coi suoi brani, o undefined se oggi non c'e'. */
+export async function mix(userId: number, id: string, now = Date.now()) {
+	const found = (await mixesOf(userId, now)).find((m) => m.id === id)
+	if (!found) return undefined
+	const songs = await daily(`mix:${userId}:${id}`, now, async () => {
+		const random = seeded(`${day(now)}:${id}`)
+		// i piu' ascoltati sono sempre dentro, il resto a sorte
+		const top = found.known.slice(0, Math.ceil(MIX_KNOWN / 2))
+		const known = shuffle([...top, ...shuffle(found.known.slice(top.length), random).slice(0, MIX_KNOWN - top.length)], random)
+		const tracks = library.load<catalog.CTrack>(known)
+		const all = library.load<catalog.CTrack>([...knownTracks(userId, now).keys()])
+		// le novita' di un genere dalla sua classifica: il Track Mix non dice il genere
+		const mixes =
+			found.kind === 'genre'
+				? [shuffle(await safe(catalog.tracksByGenre(found.name, 100, 0), []), random)]
+				: await Promise.all(found.known.slice(0, 4).map((t) => safe(catalog.trackMix(t), [])))
+		const fresh = vote(mixes, all)
+		return blend(tracks, fresh.slice(0, Math.ceil(tracks.length / 3)))
+	})
+	return { ...card(found), songs }
+}

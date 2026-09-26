@@ -65,6 +65,29 @@ export function unstar(userId: number, entityId: string) {
 	getDb().prepare('DELETE FROM stars WHERE user_id = ? AND entity_id = ?').run(userId, entityId)
 }
 
+/* ---------- nascosti dai consigli ---------- */
+
+export function hide(userId: number, contextId: string, entityId: string) {
+	getDb()
+		.prepare('INSERT INTO hidden (user_id, context_id, entity_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
+		.run(userId, contextId, entityId, Date.now())
+}
+
+export function unhide(userId: number, contextId: string, entityId: string) {
+	getDb().prepare('DELETE FROM hidden WHERE user_id = ? AND context_id = ? AND entity_id = ?').run(userId, contextId, entityId)
+}
+
+export function hiddenIn(userId: number, contextId: string): Set<string> {
+	const rows = getDb().prepare('SELECT entity_id FROM hidden WHERE user_id = ? AND context_id = ?').all(userId, contextId) as { entity_id: string }[]
+	return new Set(rows.map((r) => r.entity_id))
+}
+
+export function hiddenAll(userId: number) {
+	return getDb()
+		.prepare('SELECT context_id AS context, entity_id AS id, created_at AS at FROM hidden WHERE user_id = ? ORDER BY created_at DESC')
+		.all(userId) as { context: string; id: string; at: number }[]
+}
+
 /* ---------- voti ---------- */
 
 export function setRating(userId: number, entityId: string, rating: number) {

@@ -1259,6 +1259,76 @@ export async function withArtists<T extends CTrack>(tracks: T[]): Promise<T[]> {
 	return tracks
 }
 
+/* ---------- Track Mix ----------
+ * Il "mix del brano" di Deezer: ~80 brani che chi ascolta quello ascolta anche
+ * (collaborative filtering, come i consigli di Spotify). L'API pubblica non ce
+ * l'ha: sta sul gateway del sito, che risponde anche a un ospite senza account,
+ * quindi gli account lucida restano allo streaming. La sessione ospite (token
+ * e cookie) si tiene e si rifa' quando Deezer la rifiuta. */
+
+const GW = 'https://www.deezer.com/ajax/gw-light.php'
+let guest: { token: string; cookie: string } | undefined
+
+async function gwGuest<T>(method: string, body: unknown, retry = true): Promise<T> {
+	const url = (m: string, token: string) =>
+		`${GW}?${new URLSearchParams({ method: m, input: '3', api_version: '1.0', api_token: token, cid: String(Math.floor(Math.random() * 1e9)) })}`
+	if (!guest) {
+		const res = await fetch(url('deezer.getUserData', ''), { method: 'POST', body: '{}' })
+		const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
+		const token = ((await res.json()) as { results?: { checkForm?: string } }).results?.checkForm
+		if (!token) throw new Error('Deezer: nessuna sessione ospite')
+		guest = { token, cookie }
+	}
+	const res = await fetch(url(method, guest.token), { method: 'POST', headers: { cookie: guest.cookie }, body: JSON.stringify(body) })
+	const json = (await res.json()) as { error?: unknown; results?: T }
+	const failed = json.error && !(Array.isArray(json.error) && !json.error.length)
+	if (failed || json.results === undefined) {
+		guest = undefined
+		if (retry) return gwGuest(method, body, false)
+		throw new Error(`Deezer gw ${method}: ${JSON.stringify(json.error)}`)
+	}
+	return json.results
+}
+
+/** Un brano come lo da' il gateway (SNG_ID, ART_NAME, ...). Niente genere:
+ *  GENRE_ID e' un sottogenere interno, non uno di quelli di /genre. */
+export function fromGw(raw: Raw): CTrack {
+	const md5 = typeof raw.ALB_PICTURE === 'string' && raw.ALB_PICTURE
+	return {
+		id: trackId(raw.SNG_ID),
+		kind: 'track',
+		deezerId: String(raw.SNG_ID),
+		title: [raw.SNG_TITLE, raw.VERSION].filter(Boolean).join(' ') || 'Sconosciuto',
+		artist: raw.ART_NAME ?? 'Sconosciuto',
+		artistId: raw.ART_ID ? artistId(raw.ART_ID) : '',
+		album: raw.ALB_TITLE ?? 'Sconosciuto',
+		albumId: raw.ALB_ID ? albumId(raw.ALB_ID) : '',
+		cover: md5 ? `https://e-cdns-images.dzcdn.net/images/cover/${md5}/1000x1000-000000-80-0-0.jpg` : undefined,
+		duration: Number(raw.DURATION) || 0,
+		track: raw.TRACK_NUMBER ? Number(raw.TRACK_NUMBER) : undefined,
+		disc: raw.DISK_NUMBER ? Number(raw.DISK_NUMBER) : undefined,
+		year: year(raw.PHYSICAL_RELEASE_DATE ?? raw.DIGITAL_RELEASE_DATE),
+		isrc: raw.ISRC,
+		explicit: raw.EXPLICIT_LYRICS === '1' || raw.EXPLICIT_LYRICS === 1,
+		popularity: Number(raw.RANK) || undefined,
+		artists: Array.isArray(raw.ARTISTS) ? raw.ARTISTS.map((a: Raw) => ({ id: artistId(a.ART_ID), name: String(a.ART_NAME) })) : undefined
+	}
+}
+
+/** Il mix di un brano, senza il brano stesso. */
+export async function trackMix(id: string): Promise<CTrack[]> {
+	const parsed = parseId(id)
+	if (parsed?.kind !== 'track') return []
+	const key = `gw:mix:${parsed.deezerId}`
+	const hit = memo.get(key)
+	if (hit && Date.now() - hit.at < param('deezerMemoMinutes') * 60_000) return JSON.parse(hit.text) as CTrack[]
+	const raw = await gate(() => gwGuest<{ data?: Raw[] }>('song.getSearchTrackMix', { sng_id: parsed.deezerId, start_with_input_track: false }))
+	const tracks = (raw.data ?? []).map(fromGw).filter((t) => t.id !== id)
+	rememberAll(tracks)
+	memo.set(key, { at: Date.now(), text: JSON.stringify(tracks) })
+	return tracks
+}
+
 /** Un id arrivato da una ricerca puo' non essere ancora in cache: prima di
  *  metterlo in playlist o tra i preferiti ci assicuriamo di avere i metadati,
  *  altrimenti la playlist mostrerebbe righe vuote. */

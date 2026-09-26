@@ -6,6 +6,10 @@ import { isImage, MAX_COVER, saveCover } from './covers.ts'
 import { writable } from './playlists.ts'
 import * as stats from './stats.ts'
 import { home } from './home.ts'
+import * as mixes from './mixes.ts'
+import * as catalog from './catalog.ts'
+import * as library from './library.ts'
+import * as E from './subsonic/entities.ts'
 import { connectEnabled, connectRouter } from './connect.ts'
 import { artistStats } from './spotify.ts'
 
@@ -81,6 +85,57 @@ function apiRouter() {
 	api.get('/home', async (req, res) => {
 		const seeds = ([] as unknown[]).concat(req.query.seme ?? []).map(String).slice(0, 5)
 		res.json(await home(req.user!.id, seeds))
+	})
+
+	// Smart Shuffle e mix (mixes.ts). I brani come quelli di Subsonic, per il player.
+	const songs = async (userId: number, tracks: catalog.CTrack[]) => {
+		const ctx = E.makeCtx(userId)
+		return (await catalog.withArtists(tracks)).map((t) => E.song(t, ctx))
+	}
+	api.get('/smart/:contesto', async (req, res) => {
+		const picks = await mixes.smartPicks(req.user!, req.params.contesto).catch(() => undefined)
+		if (!picks) return void res.status(503).json({ error: 'consigli' })
+		res.json({ song: await songs(req.user!.id, picks) })
+	})
+	api.get('/mix', async (req, res) => {
+		res.json(await mixes.mixList(req.user!.id))
+	})
+	api.get('/mix/:id', async (req, res) => {
+		const found = await mixes.mix(req.user!.id, req.params.id)
+		if (!found) return void res.status(404).json({ error: 'mix' })
+		res.json({ ...found, songs: await songs(req.user!.id, found.songs), saved: mixes.savedMixes(req.user!.id).includes(found.id) })
+	})
+	api.post('/mix/:id/salva', (req, res) => {
+		mixes.saveMix(req.user!.id, req.params.id, true)
+		res.status(204).end()
+	})
+	api.delete('/mix/:id/salva', (req, res) => {
+		mixes.saveMix(req.user!.id, req.params.id, false)
+		res.status(204).end()
+	})
+
+	// I brani tolti dai consigli di una playlist col "-" (Impostazioni li elenca)
+	api.get('/nascosti', async (req, res) => {
+		const rows = library.hiddenAll(req.user!.id)
+		const tracks = new Map(library.load<catalog.CTrack>(rows.map((r) => r.id)).map((t) => [t.id, t]))
+		const ctx = E.makeCtx(req.user!.id)
+		res.json(rows.filter((r) => tracks.has(r.id)).map((r) => ({ context: r.context, song: E.song(tracks.get(r.id)!, ctx) })))
+	})
+	const hiddenBody = (req: express.Request) => {
+		const { contesto, id } = (req.body ?? {}) as { contesto?: unknown; id?: unknown }
+		return typeof contesto === 'string' && typeof id === 'string' && id.startsWith('tr-') ? { contesto, id } : undefined
+	}
+	api.post('/nascosti', (req, res) => {
+		const b = hiddenBody(req)
+		if (!b) return void res.status(400).json({ error: 'contesto e id' })
+		library.hide(req.user!.id, b.contesto, b.id)
+		res.status(204).end()
+	})
+	api.delete('/nascosti', (req, res) => {
+		const b = hiddenBody(req)
+		if (!b) return void res.status(400).json({ error: 'contesto e id' })
+		library.unhide(req.user!.id, b.contesto, b.id)
+		res.status(204).end()
 	})
 
 	// gli ascolti di Spotify nella pagina di un artista (spotify.ts)

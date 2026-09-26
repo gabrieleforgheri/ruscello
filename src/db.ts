@@ -191,6 +191,16 @@ CREATE TABLE IF NOT EXISTS user_prefs (
   value TEXT NOT NULL,
   PRIMARY KEY (user_id, key)
 );
+
+-- I brani che l'utente ha tolto dai consigli di una playlist (il "-" dello
+-- Smart Shuffle di yG Music). context_id: id della playlist, 'liked' o 'dp-...'.
+CREATE TABLE IF NOT EXISTS hidden (
+  user_id INTEGER NOT NULL,
+  context_id TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, context_id, entity_id)
+);
 `
 
 export function initDb(dataDir: string): DatabaseSync {
@@ -370,6 +380,7 @@ export function deleteUser(id: number) {
 		d.prepare('DELETE FROM listens WHERE user_id = ?').run(id)
 		d.prepare('DELETE FROM ratings WHERE user_id = ?').run(id)
 		d.prepare('DELETE FROM user_prefs WHERE user_id = ?').run(id)
+		d.prepare('DELETE FROM hidden WHERE user_id = ?').run(id)
 	})
 }
 
