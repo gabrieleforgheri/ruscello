@@ -75,17 +75,20 @@ class Player {
 		a.preload = 'auto'
 		a.volume = this.volume
 		a.setAttribute('x-webkit-airplay', 'allow')
-		// playbackState tiene allineato il tasto della schermata di blocco
+		// playbackState e position() tengono allineati tasto e barra della schermata di blocco:
+		// Chrome fa avanzare la barra da sola dall'ultima posizione data, pause comprese
 		a.addEventListener('playing', () => {
 			this.playing = true
 			this.buffering = false
 			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'
+			this.position()
 			this.audioEvents++
 			this.report('playing')
 		})
 		a.addEventListener('pause', () => {
 			this.playing = false
 			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'
+			this.position()
 			if (!a.ended) this.report('paused')
 			if (!this.remote) this.audioEvents++
 			this.save(true)
