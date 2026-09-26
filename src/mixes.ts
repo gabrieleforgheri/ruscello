@@ -25,6 +25,7 @@ const MIX_KNOWN = 38
 const LIMITS = { daily: 6, artist: 6, genre: 4 }
 const MIN_KNOWN = { daily: 15, artist: 5, genre: 15 }
 const CLUSTER_ARTISTS = 30
+const GENRE_ALBUMS = 100
 
 const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
 const day = (now: number) => new Date(now).toISOString().slice(0, 10)
@@ -110,8 +111,9 @@ export async function smartPicks(user: User, contextId: string, now = Date.now()
 
 export type MixKind = 'daily' | 'artist' | 'genre'
 /** Un mix come lo vede la Home: `name` e' il numero, l'artista o il genere,
- *  il titolo lo compone l'app nella sua lingua. `artists` i nomi principali. */
-export type MixCard = { id: string; kind: MixKind; name: string; artists: string[]; image?: string }
+ *  il titolo lo compone l'app nella sua lingua. `artists` i nomi principali,
+ *  `coverArt` l'artista principale (la sua foto, da getCoverArt). */
+export type MixCard = { id: string; kind: MixKind; name: string; artists: string[]; coverArt: string }
 type Mix = MixCard & { known: string[] }
 
 /** I brani che conosci, pesati: ascolti degli ultimi KNOWN_DAYS giorni,
@@ -150,15 +152,13 @@ async function buildMixes(userId: number, now: number): Promise<Mix[]> {
 	}
 	const sum = (ids: string[]) => ids.reduce((n, id) => n + (weight.get(id) ?? 0), 0)
 	const names = (ids: string[]) => [...new Set(library.load<catalog.CTrack>(byWeight(ids)).map((t) => t.artist))].slice(0, 3)
-	const image = (artistId: string, ids: string[]) =>
-		catalog.cached<catalog.CArtist>(artistId, true)?.cover ?? catalog.cached<catalog.CTrack>(byWeight(ids)[0]!, true)?.cover
 
 	const byArtist = group((t) => t.artistId)
 	const artistMixes: Mix[] = [...byArtist]
 		.filter(([, ids]) => ids.length >= MIN_KNOWN.artist)
 		.sort((a, b) => sum(b[1]) - sum(a[1]))
 		.slice(0, LIMITS.artist)
-		.map(([artistId, ids]) => ({ id: `mx-${artistId}`, kind: 'artist', name: catalog.cached<catalog.CTrack>(ids[0]!, true)!.artist, artists: [], image: image(artistId, ids), known: byWeight(ids) }))
+		.map(([artistId, ids]) => ({ id: `mx-${artistId}`, kind: 'artist', name: catalog.cached<catalog.CTrack>(ids[0]!, true)!.artist, artists: [], coverArt: artistId, known: byWeight(ids) }))
 	// un mix artista ha anche i tuoi brani dei suoi simili: in testa i suoi
 	await Promise.all(
 		artistMixes.map(async (m) => {
@@ -169,6 +169,13 @@ async function buildMixes(userId: number, now: number): Promise<Mix[]> {
 		})
 	)
 
+	// il genere Deezer lo dice solo sull'album intero: si chiedono gli album dei
+	// brani piu' ascoltati che non l'hanno ancora, e restano in cache (entities)
+	// ponytail: al massimo GENRE_ALBUMS album per volta; oltre, i generi arrivano nei giorni dopo
+	const noGenre = [...new Set(library.load<catalog.CTrack>(byWeight(tracks.map((t) => t.id))).filter((t) => !t.genre).map((t) => t.albumId))]
+		.filter((a) => a && !catalog.cached<catalog.CAlbum>(a, true)?.genre)
+		.slice(0, GENRE_ALBUMS)
+	await Promise.all(noGenre.map((a) => safe(catalog.getAlbum(a), undefined)))
 	const genreOf = (t: catalog.CTrack) => t.genre ?? catalog.cached<catalog.CAlbum>(t.albumId, true)?.genre
 	const genreIds = new Map((await safe(catalog.genres(), [])).map((g) => [g.name, g.id]))
 	const genreMixes: Mix[] = [...group(genreOf)]
@@ -177,7 +184,7 @@ async function buildMixes(userId: number, now: number): Promise<Mix[]> {
 		.slice(0, LIMITS.genre)
 		.map(([g, ids]) => {
 			const top = catalog.cached<catalog.CTrack>(byWeight(ids)[0]!, true)!
-			return { id: `mx-g-${genreIds.get(g)}`, kind: 'genre', name: g, artists: names(ids), image: image(top.artistId, ids), known: byWeight(ids) }
+			return { id: `mx-g-${genreIds.get(g)}`, kind: 'genre', name: g, artists: names(ids), coverArt: top.artistId, known: byWeight(ids) }
 		})
 
 	const topArtists = [...byArtist].sort((a, b) => sum(b[1]) - sum(a[1])).slice(0, CLUSTER_ARTISTS).map(([a]) => a)
@@ -191,9 +198,13 @@ async function buildMixes(userId: number, now: number): Promise<Mix[]> {
 		.slice(0, LIMITS.daily)
 		.map((ids, i) => {
 			const top = catalog.cached<catalog.CTrack>(byWeight(ids)[0]!, true)!
-			return { id: `mx-daily-${i + 1}`, kind: 'daily', name: String(i + 1), artists: names(ids), image: image(top.artistId, ids), known: byWeight(ids) }
+			return { id: `mx-daily-${i + 1}`, kind: 'daily', name: String(i + 1), artists: names(ids), coverArt: top.artistId, known: byWeight(ids) }
 		})
-	return [...dailyMixes, ...artistMixes, ...genreMixes]
+	const all = [...dailyMixes, ...artistMixes, ...genreMixes]
+	// la copertina e' la foto dell'artista: uno conosciuto solo da un brano non ce l'ha ancora
+	const noPhoto = [...new Set(all.map((m) => m.coverArt))].filter((a) => !catalog.cached<catalog.CArtist>(a, true)?.cover)
+	await Promise.all(noPhoto.map((a) => safe(catalog.getArtist(a), undefined)))
+	return all
 }
 
 const mixesOf = (userId: number, now: number) => daily(`mixes:${userId}`, now, () => buildMixes(userId, now))
