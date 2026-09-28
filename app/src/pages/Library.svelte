@@ -59,7 +59,15 @@
 			// gli artisti appena ascoltati, anche se non li segui: come i recenti di Spotify
 			...recents.people.filter((a) => !followed.has(a.id)).slice(0, 5).map((a): Item => ({ kind: 'artist', key: `artist:${a.id}`, id: a.id, title: a.name, subtitle: t('Artista'), cover: a.id, route: { name: 'artist', id: a.id }, value: { id: a.id, name: a.name }, followed: false }))
 		]
-		let list = filter === 'all' ? all : filter === 'downloaded' ? all.filter((x) => downloads.state(x.id) !== 'none') : all.filter((x) => x.kind === filter || (filter === 'playlist' && x.kind === 'liked'))
+		// scaricati senza salvarli in libreria: senza rete devono potersi ritrovare
+		const unsaved = downloads.collections
+			.filter((c) => c.kind !== 'liked' && !all.some((x) => x.id === c.id))
+			.map((c): Item =>
+				c.kind === 'album'
+					? { kind: 'album', key: `album:${c.id}`, id: c.id, title: c.title, subtitle: t('Album • {0}', c.subtitle), cover: c.coverArt, route: { name: 'album', id: c.id }, value: { id: c.id, name: c.title, artist: c.subtitle, coverArt: c.coverArt } }
+					: { kind: 'playlist', key: `playlist:${c.id}`, id: c.id, title: c.title, subtitle: t('Playlist • {0}', c.subtitle), cover: c.coverArt, route: { name: 'playlist', id: c.id }, value: { id: c.id, name: c.title, owner: c.subtitle, coverArt: c.coverArt } }
+			)
+		let list = filter === 'all' ? all : filter === 'downloaded' ? [...all, ...unsaved].filter((x) => downloads.state(x.id) !== 'none') : all.filter((x) => x.kind === filter || (filter === 'playlist' && x.kind === 'liked'))
 		if (sort === 'alpha') list = list.toSorted((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
 		if (sort === 'creator') list = list.toSorted((a, b) => a.subtitle.localeCompare(b.subtitle) || a.title.localeCompare(b.title))
 		// i fissati in cima, nell'ordine in cui sono stati fissati
