@@ -12,6 +12,7 @@
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
 	import LyricsCard from './LyricsCard.svelte'
+	import { nowCanvas, followPlayer } from '../lib/canvas.svelte.ts'
 
 	/* Il pannello "in riproduzione" a destra, sul computer (la "Now playing
 	 * view" di Spotify desktop): la sorgente, la copertina grande, il brano,
@@ -33,13 +34,37 @@
 			if (player.current?.artistId === id) artist = { ...a, photo: info?.largeImageUrl ?? a.artistImageUrl, bio }
 		}).catch(() => {})
 	})
+	// with a Canvas the video fills the top of the panel, title over it, like
+	// Spotify; shown once its first frame is there, the cover until then
+	let canvasOn = $state(false)
+	$effect(() => {
+		void nowCanvas.url
+		canvasOn = false
+	})
 	const openContext = () => {
 		const r = contextRoute(player.context)
 		if (r) go(r)
 	}
 </script>
 
-<div class="now">
+{#snippet titleRow()}
+	<div class="title-row">
+		<div class="what">
+			<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{song.title}</button>
+			<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{#if player.suggested}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={10} /></span>{/if}{song.artist}</button>
+		</div>
+		{#if player.suggested}
+			<button class="icon" onclick={rejectSuggestion} title={t('Togli dai consigli')}><Icon name="close" size={18} weight={2} /></button>
+			<button class="icon" onclick={keepSuggestion} title={t('Aggiungi a {0}', player.context?.title ?? '')}><Icon name="add-circle" size={20} weight={1.7} /></button>
+		{:else}
+		<button class="icon" class:on={liked} onclick={() => saveSong(song)} title={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
+			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={20} weight={1.7} />
+		</button>
+		{/if}
+	</div>
+{/snippet}
+
+<div class="now" class:with-canvas={canvasOn}>
 	<div class="head">
 		<!-- come Spotify: chiudi il pannello, la sorgente, altro, allarga a tutta la finestra -->
 		<button class="icon" onclick={() => togglePanel('now')} title={t('Chiudi')}><Icon name="panel-close" size={18} /></button>
@@ -48,21 +73,16 @@
 		<button class="icon" onclick={() => (layout.expanded = true)} title={t('Allarga')}><Icon name="expand" size={16} /></button>
 	</div>
 	<div class="scroll">
-		<div class="cover"><Cover id={song.coverArt} size={600} radius="8px" /></div>
-		<div class="title-row">
-			<div class="what">
-				<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{song.title}</button>
-				<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{#if player.suggested}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={10} /></span>{/if}{song.artist}</button>
+		{#if nowCanvas.url}
+			<div class="canvas" class:on={canvasOn}>
+				<video src={nowCanvas.url} use:followPlayer muted loop playsinline onloadeddata={() => (canvasOn = true)}></video>
+				{#if canvasOn}{@render titleRow()}{/if}
 			</div>
-			{#if player.suggested}
-				<button class="icon" onclick={rejectSuggestion} title={t('Togli dai consigli')}><Icon name="close" size={18} weight={2} /></button>
-				<button class="icon" onclick={keepSuggestion} title={t('Aggiungi a {0}', player.context?.title ?? '')}><Icon name="add-circle" size={20} weight={1.7} /></button>
-			{:else}
-			<button class="icon" class:on={liked} onclick={() => saveSong(song)} title={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
-				<Icon name={liked ? 'saved-circle' : 'add-circle'} size={20} weight={1.7} />
-			</button>
-			{/if}
-		</div>
+		{/if}
+		{#if !canvasOn}
+			<div class="cover"><Cover id={song.coverArt} size={600} radius="8px" /></div>
+			{@render titleRow()}
+		{/if}
 		<LyricsCard {tint} onopen={() => togglePanel('lyrics')} />
 		{#if artist}
 			<button class="card about" onclick={() => go({ name: 'artist', id: artist!.id })}>
@@ -99,6 +119,17 @@
 	.icon.on { color: var(--accent); }
 	.scroll { flex: 1; overflow-y: auto; padding: 8px 16px 16px; display: flex; flex-direction: column; gap: 16px; }
 	.cover { flex: none; }
+	/* the Canvas from the panel's top edge, under the header, to ~70% of the window */
+	.now.with-canvas .head { position: absolute; top: 0; left: 0; right: 0; z-index: 2; text-shadow: 0 1px 6px rgb(0 0 0 / 0.5); }
+	.now { position: relative; }
+	.now.with-canvas .scroll { padding-top: 0; }
+	.canvas { position: relative; flex: none; margin: 0 -16px; height: 0; overflow: hidden; }
+	.canvas.on { height: auto; aspect-ratio: 9 / 16; max-height: 70vh; }
+	.canvas video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+	.canvas::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 0.45), transparent 22%, transparent 55%, rgb(0 0 0 / 0.75)); pointer-events: none; }
+	.canvas .title-row { position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 1; margin: 0; }
+	.canvas .title { font-size: 32px; font-weight: 800; }
+	.canvas .artist, .canvas .icon { color: rgb(255 255 255 / 0.85); }
 	.title-row { display: flex; align-items: center; gap: 12px; margin-top: -4px; }
 	.what { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 	.title { max-width: 100%; font-size: 24px; font-weight: 700; text-align: left; }

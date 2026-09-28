@@ -18,7 +18,7 @@
 	import SleepTimer from './SleepTimer.svelte'
 	import DeviceSheet from './DeviceSheet.svelte'
 	import { connect } from '../lib/connect.svelte.ts'
-	import { canvasAllowed } from '../lib/settings.svelte.ts'
+	import { nowCanvas, followPlayer } from '../lib/canvas.svelte.ts'
 
 	/* Il player a tutto schermo (NowPlayingView.swift). Si chiude
 	 * trascinandolo giu' dalla parte alta; la copertina si scorre di lato per
@@ -43,28 +43,12 @@
 		}).catch(() => {})
 	})
 
-	// il Canvas di Spotify (src/spotify.ts): un video in loop al posto della
-	// copertina, quando il brano ce l'ha. Qualche MB: si sceglie in Impostazioni
-	// per Wi-Fi e dati mobili; mai col risparmio dati o con meno animazioni
-	let canvas = $state<string>()
+	// il Canvas di Spotify (lib/canvas.svelte.ts): un video in loop al posto della
+	// copertina; si mostra solo quando il video ha il primo fotogramma
 	let canvasOn = $state(false)
-	let video = $state<HTMLVideoElement>()
 	$effect(() => {
-		const id = song?.id
-		canvas = undefined
+		void nowCanvas.url
 		canvasOn = false
-		const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-		if (!id || !canvasAllowed() || !navigator.onLine || saveData || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-		fetch(`/app/api/brano/${encodeURIComponent(id)}/canvas`, { credentials: 'same-origin' })
-			.then((r) => (r.ok ? r.json() : {}))
-			.then((d: { url?: string }) => player.current?.id === id && (canvas = d.url))
-			.catch(() => {})
-	})
-	// in pausa si ferma anche il video, come in Spotify
-	$effect(() => {
-		if (!video) return
-		if (player.playing) video.play().catch(() => {})
-		else video.pause()
 	})
 
 	// trascinare giu' chiude; di lato sulla copertina cambia brano
@@ -118,9 +102,9 @@
 				}}
 			>
 				<!-- il Canvas occupa solo il player e scorre con lui, non e' uno sfondo -->
-				{#if canvas}
+				{#if nowCanvas.url}
 					<div class="canvas-bg" aria-hidden="true">
-						<video src={canvas} bind:this={video} muted loop playsinline onloadeddata={() => (canvasOn = true)}></video>
+						<video src={nowCanvas.url} use:followPlayer muted loop playsinline onloadeddata={() => (canvasOn = true)}></video>
 					</div>
 				{/if}
 				<div class="bar grab">
