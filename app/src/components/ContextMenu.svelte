@@ -2,6 +2,7 @@
 	import { contextMenu, type MenuItem } from '../lib/contextmenu.svelte.ts'
 	import { popOverlay } from '../lib/router.svelte.ts'
 	import Icon from './Icon.svelte'
+	import { t } from '../lib/i18n.ts'
 
 	/* Il menu del tasto destro (lib/contextmenu.svelte.ts). Si apre verso il
 	 * basso a destra del puntatore, e dall'altra parte se non ci sta. */
@@ -18,7 +19,7 @@
 </script>
 
 {#if contextMenu.items.length}
-	<button class="veil" onclick={popOverlay} oncontextmenu={(e) => (e.preventDefault(), popOverlay())} aria-label="Chiudi" tabindex="-1"></button>
+	<button class="veil" onclick={popOverlay} oncontextmenu={(e) => (e.preventDefault(), popOverlay())} aria-label={t('Chiudi')} tabindex="-1"></button>
 	<div class="menu" role="menu" bind:this={el} bind:clientWidth={w} bind:clientHeight={h} style:left="{left}px" style:top="{top}px">
 		{#each contextMenu.items as item}
 			{#if item}

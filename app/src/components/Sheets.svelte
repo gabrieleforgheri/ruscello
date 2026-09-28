@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { sheets, closeSheet } from '../lib/sheet.svelte.ts'
 	import { drag } from '../lib/gestures.ts'
+	import { t } from '../lib/i18n.ts'
 
 	/* Il contenitore dei menu che salgono dal basso (SlideUpSheet.swift):
 	 * velo scuro, maniglia, e si chiudono toccando fuori o trascinando giu'. */
@@ -10,7 +11,7 @@
 {#each sheets as s (s.key)}
 	{@const Component = s.component}
 	<div class="layer" class:closing={s.closing}>
-		<button class="veil" aria-label="Chiudi" onclick={closeSheet}></button>
+		<button class="veil" aria-label={t('Chiudi')} onclick={closeSheet}></button>
 		<div
 			class="panel"
 			class:dragging={offsets[s.key] !== undefined}
