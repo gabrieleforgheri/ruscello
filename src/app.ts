@@ -17,7 +17,7 @@ import { artistStats, canvas } from './spotify.ts'
  * telefono (cartella app/, Svelte). Rifa' Navify (github.com/fredric27/navify)
  * nel browser, perche' su iPhone non si installano app fuori dall'App Store.
  * Dal 24/09/2026 sostituisce Feishin anche sul computer: / porta qui (web.ts).
- * Il progetto e le decisioni sono in app/PROGETTO.md.
+ * Project notes and decisions: .claude/kb/yg-music.md and .claude/kb/decisions.md.
  *
  * Stessa origine dell'API: il cookie della sessione (sso.ts) vale anche per
  * le chiamate /rest dell'app, e il login e' quello di yrb4g.com. */
