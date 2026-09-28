@@ -1,3 +1,4 @@
+import { exitVia } from './uscita.ts'
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { readFileSync } from 'node:fs'
 import {
@@ -108,7 +109,7 @@ export function adminRouter(): Router {
 				version: VERSION,
 				uptime: Math.round(process.uptime()),
 				accounts: { total: accounts.filter((a) => a.enabled).length, live: accounts.filter((a) => a.live).length },
-				deezer: out.deezer,
+				deezer: { ...out.deezer, via: exitVia() },
 				public: out.public ? { url: process.env.PUBLIC_URL, ...out.public } : null,
 				checkedAt: out.at
 			})

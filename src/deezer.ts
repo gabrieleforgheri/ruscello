@@ -3,6 +3,7 @@ import { DeezerFormat } from 'lucida/streamers/deezer/parse.js'
 import type { Track, TrackGetByUrlResponse } from 'lucida/types'
 import { accountArl, listAccounts, updateAccountStatus, getSetting, type Account } from './db.ts'
 import { isQuality, type Quality } from './quality.ts'
+import { checkExit } from './uscita.ts'
 
 type Pooled = {
 	id: number
@@ -98,6 +99,8 @@ async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T
 			p.failures++
 			p.loggedIn = false
 			updateAccountStatus(p.id, `errore: ${(err as Error).message}`.slice(0, 200), null, false)
+			// maybe it is the server's IP that is blocked, not the account
+			void checkExit()
 		}
 	}
 	throw last instanceof Error ? last : new NoAccountError()

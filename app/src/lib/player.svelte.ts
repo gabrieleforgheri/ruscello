@@ -114,12 +114,15 @@ class Player {
 		})
 		// un brano che non si legge non deve fermare la coda (offline si arriva
 		// cosi' ai brani scaricati), ma dopo un giro intero di errori ci si ferma:
-		// senza rete e con "ripeti tutto" la coda girava all'infinito
+		// senza rete e con "ripeti tutto" la coda girava all'infinito.
+		// Online, two failures in a row mean the server is not serving tracks:
+		// skipping further just burned through the whole queue
 		a.addEventListener('error', () => {
 			const trying = this.buffering
 			this.buffering = false
 			if (!trying) return
-			if (++this.failures < this.q.list.length) return this.next()
+			const limit = navigator.onLine ? Math.min(2, this.q.list.length) : this.q.list.length
+			if (++this.failures < limit) return this.next()
 			this.failures = 0
 			this.playing = false
 		})

@@ -48,5 +48,8 @@ services:
       # cookie sp_dc di un account Spotify, meglio gratuito e usa e getta.
       # Vuoto = niente video, la copertina come sempre.
       SPOTIFY_SP_DC: ${SPOTIFY_SP_DC:-}
+      # HTTP proxy for *.deezer.com, used only while Deezer blocks the server's
+      # IP (src/uscita.ts). Empty = always direct.
+      DEEZER_PROXY: ${DEEZER_PROXY:-}
     volumes:
       - ./data:/data

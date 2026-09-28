@@ -17,7 +17,8 @@
   "dependencies": {
     "express": "^5.1.0",
     "lucida": "^2.0.0-54",
-    "nodemailer": "^10.0.10"
+    "nodemailer": "^10.0.10",
+    "undici": "^8.11.2"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

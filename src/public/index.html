@@ -236,7 +236,7 @@ async function home() {
 				<span class="badge ${up ? 'ok' : 'bad'}">${up ? 'UP ✓' : 'PROBLEMI ✗'}</span></div>
 			<ul class="checks">
 				<li><span>Account Deezer</span><span class="v">${status.accounts.live} su ${status.accounts.total} connessi ${mark(status.accounts.live > 0)}</span></li>
-				<li><span>API Deezer <span class="muted small">(ricerca e metadati)</span></span><span class="v">${status.deezer.ok ? `${status.deezer.ms} ms` : esc(status.deezer.error ?? `HTTP ${status.deezer.code}`)} ${mark(status.deezer.ok)}</span></li>
+				<li><span>API Deezer <span class="muted small">(ricerca e metadati)</span></span><span class="v">${status.deezer.via === 'proxy' ? '<span class="muted small">via casa</span> ' : ''}${status.deezer.ok ? `${status.deezer.ms} ms` : esc(status.deezer.error ?? `HTTP ${status.deezer.code}`)} ${mark(status.deezer.ok)}</span></li>
 				<li><span>API pubblica ${status.public ? `<span class="muted small">${esc(status.public.url)}</span>` : ''}</span><span class="v">${status.public
 					? `${status.public.ok ? `${status.public.ms} ms` : esc(status.public.error ?? `HTTP ${status.public.code}`)} ${mark(status.public.ok)}`
 					: '<span class="muted">non configurata (PUBLIC_URL)</span>'}</span></li>

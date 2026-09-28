@@ -7,6 +7,7 @@ import { initSecrets } from './secrets.ts'
 import { createUser, getSetting, initDb, listUsers } from './db.ts'
 import { initCache, startSweeper } from './cache.ts'
 import { reloadPool } from './deezer.ts'
+import { startExit } from './uscita.ts'
 import { subsonicRouter } from './subsonic/index.ts'
 import { adminRouter } from './admin.ts'
 import { webRouter } from './web.ts'
@@ -39,6 +40,8 @@ if (listUsers().length === 0) {
 	console.log(`  utente: admin   password: ${password}\n`)
 }
 
+// before the logins: if Deezer blocks the IP, they go through the proxy too
+await startExit(reloadPool)
 await reloadPool()
 startNotices()
 
