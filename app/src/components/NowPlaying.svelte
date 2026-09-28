@@ -81,11 +81,6 @@
 
 {#if song}
 	<div class="np" style:--tint={bg} style:--deep={deep} style:transform={dy ? `translateY(${dy}px)` : undefined} class:dragging={dy > 0} class:canvas={canvasOn}>
-		{#if canvas}
-			<div class="canvas-bg" aria-hidden="true">
-				<video src={canvas} bind:this={video} muted loop playsinline onloadeddata={() => (canvasOn = true)}></video>
-			</div>
-		{/if}
 		<div class="scroll" onscroll={(e) => (scrolled = e.currentTarget.scrollTop)}>
 			<div
 				class="player"
@@ -101,6 +96,12 @@
 					}
 				}}
 			>
+				<!-- il Canvas occupa solo il player e scorre con lui, non e' uno sfondo -->
+				{#if canvas}
+					<div class="canvas-bg" aria-hidden="true">
+						<video src={canvas} bind:this={video} muted loop playsinline onloadeddata={() => (canvasOn = true)}></video>
+					</div>
+				{/if}
 				<div class="bar grab">
 					<button class="icon" onclick={popOverlay} aria-label={t('Chiudi')}><Icon name="down" size={22} weight={2.4} /></button>
 					<button class="from" onclick={() => { const r = contextRoute(player.context); if (r) go(r) }}>
@@ -210,7 +211,9 @@
 	.scroll { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; }
 	/* un po' meno alto dello schermo: sotto si affaccia la scheda del testo,
 	   come in Spotify, e si capisce che si scorre */
-	.player { display: flex; flex-direction: column; min-height: calc(100dvh - 64px); padding: var(--safe-top) 24px 20px; }
+	.player { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: calc(100dvh - 64px); padding: var(--safe-top) 24px 20px; }
+	/* col Canvas sotto il player il fondo e' scuro, come Spotify: il video sfuma li' */
+	.np.canvas { background: #121212; }
 	.grab { touch-action: none; }
 	.bar { display: flex; align-items: center; gap: 4px; margin: 4px -12px 0; height: 52px; }
 	.icon { width: 40px; height: 40px; display: grid; place-items: center; flex: none; }
@@ -226,11 +229,11 @@
 	/* le copertine accanto si vedono solo mentre si trascina */
 	.peek .art.side { visibility: visible; }
 	.controls { flex: none; }
-	.canvas-bg { position: absolute; inset: 0; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+	.canvas-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
 	.np.canvas .canvas-bg { opacity: 1; }
 	.canvas-bg video { width: 100%; height: 100%; object-fit: cover; }
 	/* scuro in alto e soprattutto in basso: titolo e comandi restano leggibili */
-	.canvas-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 0.35), transparent 18%, transparent 45%, rgb(0 0 0 / 0.8) 85%); }
+	.canvas-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 0.35), transparent 18%, transparent 40%, rgb(0 0 0 / 0.7) 80%, #121212); }
 	.thumb { width: 48px; flex: none; }
 	.title-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 	.what { flex: 1; min-width: 0; }
