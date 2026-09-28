@@ -56,7 +56,7 @@
 {#if error}
 	<Failed onretry={load} />
 {:else}
-	<Hero cover={album?.coverArt} {tint} {scrollY}>
+	<Hero cover={album?.coverArt} title={album?.name} {tint} {scrollY}>
 		<div class="info">
 			<h1>{album?.name ?? ''}</h1>
 			{#if album?.artist}

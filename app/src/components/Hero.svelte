@@ -6,7 +6,9 @@
 	 * svanisce mentre si scorre. */
 	/* Sul computer copertina a sinistra e titolo grande accanto (children),
 	 * come Spotify desktop; sul telefono il titolo va sotto. */
-	let { cover, src, tint, scrollY, placeholder = 'note', band, children }: { cover?: string; src?: string; tint: string; scrollY: number; placeholder?: 'note' | 'playlist'; band?: { text: string; color: string }; children?: Snippet } = $props()
+	/* On desktop the title shrinks with the middle panel's width and its own
+	 * length (`title`), at most two lines, like Spotify. */
+	let { cover, src, tint, scrollY, placeholder = 'note', band, title = '', children }: { cover?: string; src?: string; tint: string; scrollY: number; placeholder?: 'note' | 'playlist'; band?: { text: string; color: string }; title?: string; children?: Snippet } = $props()
 	const setTint = getContext<((c: string) => void) | undefined>('tinta-pagina')
 	$effect(() => setTint?.(tint))
 	const shrink = $derived(Math.min(1, Math.max(0, scrollY / 280)))
@@ -17,7 +19,7 @@
 	<div class="art" style:transform="translateY({scrollY * 0.5}px) scale({1 - shrink * 0.35})" style:opacity={1 - shrink}>
 		<Cover id={cover} {src} size={600} eager {placeholder} {band} />
 	</div>
-	{#if children}<div class="info">{@render children()}</div>{/if}
+	{#if children}<div class="info" style:--chars={Math.max(6, title.length)}>{@render children()}</div>{/if}
 </div>
 
 <style>
@@ -31,6 +33,6 @@
 	:global(html.desktop) .hero { flex-direction: row; align-items: flex-end; gap: 24px; padding: 72px 24px 24px; }
 	:global(html.desktop) .hero > .art { width: clamp(128px, 22%, 232px); margin: 0; transform: none !important; opacity: 1 !important; flex: none; }
 	:global(html.desktop) .info { flex: 1; min-width: 0; align-self: flex-end; }
-	:global(html.desktop) .info :global(h1) { font-size: clamp(32px, 7vw, 96px); font-weight: 800; letter-spacing: -0.04em; line-height: 1; margin: 8px 0 12px; }
+	:global(html.desktop) .info :global(h1) { font-size: clamp(32px, calc(110cqi / var(--chars)), 96px); font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; margin: 8px 0 12px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0.08em; }
 	.art { width: min(232px, 58vw); box-shadow: 0 10px 36px rgb(0 0 0 / 0.5); transform-origin: 50% 100%; }
 </style>

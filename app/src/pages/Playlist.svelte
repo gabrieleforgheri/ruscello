@@ -114,7 +114,7 @@
 {#if error}
 	<Failed onretry={load} />
 {:else}
-	<Hero cover={playlist?.coverArt} {tint} {scrollY} placeholder="playlist" band={mix && mixBand(mix)}>
+	<Hero cover={playlist?.coverArt} title={playlist?.name} {tint} {scrollY} placeholder="playlist" band={mix && mixBand(mix)}>
 		<div class="info">
 			{#if layout.desktop && playlist}<p class="kind">{playlist.public ? t('Playlist pubblica') : t('Playlist')}</p>{/if}
 			<h1>{playlist?.name ?? ''}</h1>
