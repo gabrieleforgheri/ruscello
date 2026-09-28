@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canvasRequest, canvasUrl, parseArtistPage, parseKworb, titleKey, totp, totpKey } from './spotify.ts'
+import { canvasRequest, canvasUrl, parseArtistPage, parseKworb, persistedHash, searchBundle, titleKey, totp, totpKey } from './spotify.ts'
 
 test('Spotify: ascoltatori e brani dallo stato iniziale della pagina artista', () => {
 	const state = { entities: { items: { 'spotify:artist:A': { stats: { monthlyListeners: 4941393 }, discography: { topTracks: { items: [{ track: { name: 'Brivido', playcount: '167563344' } }] } } } } } }
@@ -42,4 +42,13 @@ test('Canvas: la richiesta protobuf e l\'URL nella risposta', () => {
 
 test('TOTP: la chiave dal segreto offuscato', () => {
 	assert.equal(totpKey([9, 10]).toString(), '00')
+})
+
+test('Canvas: the searchTracks hash from the web player bundles', () => {
+	const main = 'a={4406:"xpui-routes-search",2706:"xpui-routes-recent-searches"};b={2706:"0badf00d",4406:"1a2b3c4d"}'
+	assert.equal(searchBundle(main, 'https://cdn/x/'), 'https://cdn/x/xpui-routes-search.1a2b3c4d.js')
+	assert.equal(searchBundle('nothing here', 'https://cdn/x/'), undefined)
+	const chunk = `x("searchDesktop","query","${'1'.repeat(64)}",y),z("searchTracks","query","${'b'.repeat(64)}",w)`
+	assert.equal(persistedHash(chunk, 'searchTracks'), 'b'.repeat(64))
+	assert.equal(persistedHash(chunk, 'searchAlbums'), undefined)
 })

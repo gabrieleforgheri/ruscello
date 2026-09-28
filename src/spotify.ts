@@ -117,7 +117,9 @@ export async function artistStats(artistId: string): Promise<ArtistStats> {
  * Il video breve in loop che Spotify mette dietro al player a tutto schermo.
  * Nessuna API pubblica, quindi le stesse strade del web player:
  * - l'ISRC del brano Deezer diventa l'id Spotify con la ricerca, col token
- *   anonimo della pagina embed (col token dell'account risponde 429);
+ *   anonimo della pagina embed. Since 28/09/2026 through pathfinder, the web
+ *   player's own GraphQL: /v1/search answers 429 QUOTA_EXCEEDED to every web
+ *   player token, anonymous or logged in, from any IP (retry-after up to a day);
  * - il Canvas lo da' solo un account con l'accesso fatto: il cookie sp_dc
  *   (SPOTIFY_SP_DC) diventa un token dal web player, che lo chiede con un
  *   TOTP. I segreti del TOTP Spotify li cambia ogni pochi giorni: si leggono
@@ -174,18 +176,53 @@ async function anonymousToken(): Promise<string> {
 	return value
 }
 
+/** The web player's search bundle (xpui-routes-search.<hash>.js), from its
+ *  main bundle: chunk names and chunk hashes are two maps keyed by the same id. */
+export function searchBundle(mainJs: string, base: string): string | undefined {
+	const id = mainJs.match(/(\d+):"xpui-routes-search"/)?.[1]
+	const hash = id && mainJs.match(new RegExp(`\\b${id}:"([0-9a-f]{8})"`))?.[1]
+	return hash ? `${base}xpui-routes-search.${hash}.js` : undefined
+}
+
+/** A persisted query's hash in a web player bundle: "name","query","sha256". */
+export const persistedHash = (js: string, operation: string) => js.match(new RegExp(`"${operation}","query","([0-9a-f]{64})"`))?.[1]
+
+// pathfinder only knows persisted queries, and their hashes change with the
+// web player's releases: read from its bundles, kept until a search fails
+let searchHash: string | undefined
+async function searchTracksHash(): Promise<string> {
+	if (searchHash) return searchHash
+	const home = await page('https://open.spotify.com/')
+	const main = home?.match(/src="(https:\/\/[^"]+\/web-player\.[0-9a-f]+\.js)"/)?.[1]
+	const bundle = main && searchBundle((await page(main)) ?? '', main.slice(0, main.lastIndexOf('/') + 1))
+	const hash = bundle && persistedHash((await page(bundle)) ?? '', 'searchTracks')
+	if (!hash) throw new Error('spotify searchTracks hash')
+	return (searchHash = hash)
+}
+
 // gli id Spotify di un ISRC non cambiano: senza scadenza. Sono piu' d'uno
 // (singolo, album, deluxe, raccolte) e il Canvas sta su uno solo, mentre la
 // ricerca mette spesso prima il singolo: si chiedono tutti in una richiesta
 const trackIds = new Map<string, string[]>()
 async function spotifyTrackIds(isrc: string): Promise<string[]> {
 	if (trackIds.has(isrc)) return trackIds.get(isrc)!
-	const res = await fetch(`https://api.spotify.com/v1/search?q=isrc:${encodeURIComponent(isrc)}&type=track&limit=10`, {
-		headers: { authorization: `Bearer ${await anonymousToken()}` },
+	const res = await fetch('https://api-partner.spotify.com/pathfinder/v2/query', {
+		method: 'POST',
+		headers: { authorization: `Bearer ${await anonymousToken()}`, 'content-type': 'application/json;charset=UTF-8', 'app-platform': 'WebPlayer' },
+		body: JSON.stringify({
+			variables: { searchTerm: `isrc:${isrc}`, offset: 0, limit: 10, numberOfTopResults: 5, includeAudiobooks: false, includePreReleases: false },
+			operationName: 'searchTracks',
+			extensions: { persistedQuery: { version: 1, sha256Hash: await searchTracksHash() } }
+		}),
 		signal: AbortSignal.timeout(8000)
 	})
-	if (!res.ok) throw new Error(`spotify search ${res.status}`)
-	const ids: string[] = (((await res.json()) as any)?.tracks?.items ?? []).map((t: { id: string }) => t.id)
+	const body: any = res.ok ? await res.json() : undefined
+	const items: { item?: { data?: { uri?: string } } }[] | undefined = body?.data?.searchV2?.tracksV2?.items
+	if (!items) {
+		searchHash = undefined // a new web player release: read the hash again next time
+		throw new Error(`spotify search ${res.status}`)
+	}
+	const ids = items.map((i) => i.item?.data?.uri?.split(':')[2]).filter((id): id is string => !!id)
 	trackIds.set(isrc, ids)
 	return ids
 }
