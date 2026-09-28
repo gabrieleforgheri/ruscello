@@ -79,8 +79,8 @@ export function parseKworb(html: string): Plays[] {
 /** La stessa canzone su Spotify e su Deezer: senza parentesi, "feat." e "- Remastered". */
 export const titleKey = (title: string) => baseTitle(title.replace(/\s+[-–]\s.*$/, '').replace(/\s+(feat|ft|with)\.?\s.*$/i, ''))
 
-async function page(url: string): Promise<string | undefined> {
-	const res = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'accept-language': 'en' }, signal: AbortSignal.timeout(8000) }).catch(() => undefined)
+async function page(url: string, ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'): Promise<string | undefined> {
+	const res = await fetch(url, { headers: { 'user-agent': ua, 'accept-language': 'en' }, signal: AbortSignal.timeout(8000) }).catch(() => undefined)
 	return res?.ok ? res.text() : undefined
 }
 
@@ -192,7 +192,8 @@ export const persistedHash = (js: string, operation: string) => js.match(new Reg
 let searchHash: string | undefined
 async function searchTracksHash(): Promise<string> {
 	if (searchHash) return searchHash
-	const home = await page('https://open.spotify.com/')
+	// a desktop browser: a short user agent gets the mobile web player, without this bundle
+	const home = await page('https://open.spotify.com/', BROWSER)
 	const main = home?.match(/src="(https:\/\/[^"]+\/web-player\.[0-9a-f]+\.js)"/)?.[1]
 	const bundle = main && searchBundle((await page(main)) ?? '', main.slice(0, main.lastIndexOf('/') + 1))
 	const hash = bundle && persistedHash((await page(bundle)) ?? '', 'searchTracks')
