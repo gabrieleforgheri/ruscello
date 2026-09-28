@@ -17,6 +17,7 @@
 	import Avatar from '../components/Avatar.svelte'
 	import CollectionActions from '../components/CollectionActions.svelte'
 	import Icon from '../components/Icon.svelte'
+	import Chip from '../components/Chip.svelte'
 	import { getMixes, mixBand, mixSubtitle, mixTitle, type MixCard, type Mixes } from '../lib/mixes.ts'
 
 	/* La Home (HomeView.swift): in cima la griglia degli ultimi ascoltati, poi
@@ -65,8 +66,13 @@
 		if (active) timer = setTimeout(load, 1500)
 	})
 
-	const hour = new Date().getHours()
-	const greeting = hour < 5 ? t('Buonanotte') : hour < 13 ? t('Buongiorno') : hour < 18 ? t('Buon pomeriggio') : t('Buonasera')
+	/* Le pillole in cima, come Spotify (al posto del saluto): filtrano
+	 * quadratini e file per tipo; i mix contano come playlist. */
+	type Kind = 'all' | 'playlist' | 'album' | 'artist'
+	const KINDS: [Kind, string][] = [['all', t('Tutti')], ['playlist', t('Playlist')], ['album', t('Album')], ['artist', t('Artisti')]]
+	let kind = $state<Kind>('all')
+	const show = (k: Kind) => kind === 'all' || kind === k
+	const kindOf = (r: Route): Kind => (r.name === 'liked' || r.name === 'playlist' ? 'playlist' : r.name === 'artist' ? 'artist' : 'album')
 	/* I quadratini in cima, come Spotify: prima le playlist che ascolti di piu'
 	 * in questi giorni (quante sono), poi gli album piu' ascoltati, poi quello
 	 * suonato di recente (album e artisti); per riempire i brani che ti piacciono,
@@ -104,12 +110,17 @@
 		const server = data.recent.map((a) => ({ key: 'album' + a.id, id: a.id, kind: 'album' as const, title: a.name, subtitle: a.artist ?? '', cover: a.coverArt }))
 		return [...local, ...server].filter((x) => !seen.has(x.key) && seen.add(x.key)).slice(0, 12)
 	})
+	const shownQuick = $derived(quick.filter((x) => show(kindOf(x.route))))
+	const shownRecent = $derived(recentCards.filter((c) => show(c.kind === 'liked' ? 'playlist' : c.kind)))
+	// una pillola senza niente sotto: una riga invece della pagina vuota
+	const shelves = $derived(kind === 'playlist' ? [data.mixes.daily, data.mixes.artist, data.mixes.genre] : kind === 'album' ? [data.forYou, data.frequent, data.charts, data.genres] : [data.because, data.artists])
+	const nothing = $derived(kind !== 'all' && !shownQuick.length && !shownRecent.length && !shelves.some((x) => x.length))
 	const albumMenu = (a: Album) => openSheet(CollectionActions, { target: { kind: 'album', value: a } })
 	const playAlbum = async (a: Album) => player.playAll((await getAlbum(a.id)).song ?? [], { kind: 'album', title: a.name, id: a.id })
 </script>
 
 {#snippet mixShelf(title: string, mixes: MixCard[])}
-	{#if mixes.length}
+	{#if mixes.length && show('playlist')}
 		<section>
 			<SectionHeader {title} />
 			<Shelf items={mixes}>
@@ -122,6 +133,7 @@
 {/snippet}
 
 {#snippet albumShelf(title: string, albums: Album[], type?: string)}
+	{#if show('album')}
 	<section>
 		<SectionHeader {title} onall={type ? () => go({ name: 'albums', id: type, title }) : undefined} />
 		<Shelf items={albums}>
@@ -130,11 +142,16 @@
 			{/snippet}
 		</Shelf>
 	</section>
+	{/if}
 {/snippet}
 
 <div class="top" style:--bg="rgb(18 18 18 / {Math.min(1, scrollY / 60)})">
 	<button class="me press" onclick={openMenu} aria-label={t('Profilo e impostazioni')}><Avatar name={me.name} size={32} /></button>
-	<h1>{greeting}</h1>
+	<div class="chips">
+		{#each KINDS as [value, label] (value)}
+			<Chip selected={kind === value} onclick={() => (kind = value)}>{label}</Chip>
+		{/each}
+	</div>
 </div>
 
 <div class="page">
@@ -156,9 +173,12 @@
 			{/if}
 		</section>
 	{:else}
-		{#if quick.length}
+		{#if nothing}
+			<p class="none">{t('Ancora niente qui')}<span>{t('Ascolta qualcosa e lo ritroverai qui.')}</span></p>
+		{/if}
+		{#if shownQuick.length}
 			<div class="quick">
-				{#each quick as tile (tile.key)}
+				{#each shownQuick as tile (tile.key)}
 					<button class="tile press-soft" onclick={() => go(tile.route)} oncontextmenu={(e) => tile.album && (e.preventDefault(), albumMenu(tile.album))}>
 						{#if tile.liked}<div class="art liked"><Icon name="heart-fill" size={20} /></div>
 						{:else}<div class="art"><Cover id={tile.cover} size={120} round={tile.round} /></div>{/if}
@@ -167,10 +187,10 @@
 				{/each}
 			</div>
 		{/if}
-		{#if recentCards.length}
+		{#if shownRecent.length}
 			<section>
 				<SectionHeader title={t('Ascoltati di recente')} />
-				<Shelf items={recentCards}>
+				<Shelf items={shownRecent}>
 					{#snippet card(c)}
 						<Card cover={c.cover} title={c.title} subtitle={c.subtitle} round={c.kind === 'artist'} onclick={() => go(c.kind === 'artist' ? { name: 'artist', id: c.id } : c.kind === 'playlist' ? { name: 'playlist', id: c.id } : { name: 'album', id: c.id })} />
 					{/snippet}
@@ -181,7 +201,7 @@
 		{#if data.forYou.length}{@render albumShelf(t('Consigliati per te'), data.forYou as Album[])}{/if}
 		{@render mixShelf(t('Mix dei tuoi artisti'), data.mixes.artist)}
 		{@render mixShelf(t('Mix per genere'), data.mixes.genre)}
-		{#each data.because as b (b.artist.id)}
+		{#each show('artist') ? data.because : [] as b (b.artist.id)}
 			<section>
 				<SectionHeader title={t('Se ti piace {0}', b.artist.name)} />
 				<Shelf items={b.artists}>
@@ -192,7 +212,7 @@
 			</section>
 		{/each}
 		{#if data.frequent.length}{@render albumShelf(t('Torna ad ascoltare'), data.frequent, 'frequent')}{/if}
-		{#if data.artists.length}
+		{#if data.artists.length && show('artist')}
 			<section>
 				<SectionHeader title={t('I tuoi artisti preferiti')} />
 				<Shelf items={data.artists}>
@@ -203,7 +223,7 @@
 			</section>
 		{/if}
 		{#if data.charts.length}{@render albumShelf(t('Di tendenza'), data.charts)}{/if}
-		{#each data.genres as g (g.genre)}
+		{#each show('album') ? data.genres : [] as g (g.genre)}
 			<section>
 				<SectionHeader title={t('Il meglio di {0}', g.genre)} onall={() => go({ name: 'genre', id: g.genre })} />
 				<Shelf items={g.albums}>
@@ -220,7 +240,8 @@
 	/* sul computer il profilo e' nella barra in alto */
 	:global(html.desktop) .me { display: none; }
 	.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: calc(var(--safe-top) + 10px) var(--pad) 10px; background: var(--bg); }
-	h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+	.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+	.chips::-webkit-scrollbar { display: none; }
 	.page { padding-top: 8px; }
 	.quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 var(--pad); margin-bottom: var(--section); }
 	.tile { display: flex; align-items: center; gap: 8px; height: 52px; border-radius: 4px; background: rgb(255 255 255 / 0.1); overflow: hidden; text-align: left; padding-right: 8px; }
@@ -232,5 +253,6 @@
 	.offline h2 { font-size: 18px; font-weight: 700; padding: 0 var(--pad); }
 	.offline > p { font-size: 13px; color: var(--text-2); padding: 4px var(--pad) 14px; }
 	.none { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px var(--pad); color: var(--text-2); text-align: center; }
+	.none span { font-size: 13px; }
 	@container (min-width: 820px) { .quick { grid-template-columns: repeat(4, 1fr); } }
 </style>
