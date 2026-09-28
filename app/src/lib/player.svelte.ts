@@ -30,6 +30,8 @@ class Player {
 	repeat = $state<Q.Repeat>('off')
 	playing = $state(false)
 	buffering = $state(false)
+	/** Brani di fila che non si sono letti (vedi l'evento error). */
+	private failures = 0
 	time = $state(0)
 	duration = $state(0)
 	sleep = $state<Sleep>()
@@ -78,6 +80,7 @@ class Player {
 		// playbackState e position() tengono allineati tasto e barra della schermata di blocco:
 		// Chrome fa avanzare la barra da sola dall'ultima posizione data, pause comprese
 		a.addEventListener('playing', () => {
+			this.failures = 0
 			this.playing = true
 			this.buffering = false
 			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'
@@ -109,11 +112,16 @@ class Player {
 			this.report('stopped')
 			this.ended()
 		})
-		// un brano che non si legge non deve fermare la coda
+		// un brano che non si legge non deve fermare la coda (offline si arriva
+		// cosi' ai brani scaricati), ma dopo un giro intero di errori ci si ferma:
+		// senza rete e con "ripeti tutto" la coda girava all'infinito
 		a.addEventListener('error', () => {
 			const trying = this.buffering
 			this.buffering = false
-			if (trying) this.next()
+			if (!trying) return
+			if (++this.failures < this.q.list.length) return this.next()
+			this.failures = 0
+			this.playing = false
 		})
 		a.addEventListener('webkitplaybacktargetavailabilitychanged', ((e: Event & { availability: string }) => {
 			this.airplay = e.availability === 'available'
