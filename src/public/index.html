@@ -227,10 +227,10 @@ let state, users = []
 function trafficTable(rows) {
 	if (!rows?.length) return '<p class="muted">Nessuna richiesta dall\'avvio.</p>'
 	const total = (k) => rows.reduce((s, r) => s + r[k], 0)
-	const proxy = total('proxy') > 0
-	const row = (r, strong) => `<tr${strong ? ' style="font-weight:600"' : ''}><td>${esc(r.kind)}</td><td class="num">${r.hour}</td><td class="num">${r.day}</td>${proxy ? `<td class="num">${r.proxy}</td>` : ''}</tr>`
-	return `<table><thead><tr><th>Tipo</th><th class="num">Quest'ora</th><th class="num">24 ore</th>${proxy ? '<th class="num">Via casa</th>' : ''}</tr></thead><tbody>
-		${row({ kind: 'Totale', hour: total('hour'), day: total('day'), proxy: total('proxy') }, true)}${rows.map((r) => row(r)).join('')}</tbody></table>
+	const vias = [['vpn', 'Via VPN'], ['casa', 'Via casa']].filter(([k]) => total(k) > 0)
+	const row = (r, strong) => `<tr${strong ? ' style="font-weight:600"' : ''}><td>${esc(r.kind)}</td><td class="num">${r.hour}</td><td class="num">${r.day}</td>${vias.map(([k]) => `<td class="num">${r[k]}</td>`).join('')}</tr>`
+	return `<table><thead><tr><th>Tipo</th><th class="num">Quest'ora</th><th class="num">24 ore</th>${vias.map(([, label]) => `<th class="num">${label}</th>`).join('')}</tr></thead><tbody>
+		${row({ kind: 'Totale', hour: total('hour'), day: total('day'), vpn: total('vpn'), casa: total('casa') }, true)}${rows.map((r) => row(r)).join('')}</tbody></table>
 		<p class="muted small" style="margin:8px 0 0">Contate dall'ultimo avvio, al massimo le ultime 24 ore. "api" sono ricerca e metadati, "gw" il sito di Deezer (account, dimensioni dei file), "audio" i brani scaricati.</p>`
 }
 
@@ -247,7 +247,8 @@ async function home() {
 				<span class="badge ${up ? 'ok' : 'bad'}">${up ? 'UP ✓' : 'PROBLEMI ✗'}</span></div>
 			<ul class="checks">
 				<li><span>Account Deezer</span><span class="v">${status.accounts.live} su ${status.accounts.total} connessi ${mark(status.accounts.live > 0)}</span></li>
-				<li><span>API Deezer <span class="muted small">(ricerca e metadati)</span></span><span class="v">${status.deezer.via === 'proxy' ? '<span class="muted small">via casa</span> ' : ''}${status.deezer.ok ? `${status.deezer.ms} ms` : esc(status.deezer.error ?? `HTTP ${status.deezer.code}`)} ${mark(status.deezer.ok)}</span></li>
+				<li><span>API Deezer <span class="muted small">(ricerca e metadati)</span></span><span class="v">${status.deezer.via !== 'diretta' ? `<span class="muted small">via ${status.deezer.via === 'vpn' ? 'VPN' : 'casa'}</span> ` : ''}${status.deezer.ok ? `${status.deezer.ms} ms` : esc(status.deezer.error ?? `HTTP ${status.deezer.code}`)} ${mark(status.deezer.ok)}</span></li>
+				${status.vpn ? `<li><span>VPN <span class="muted small">${status.vpn.rotations.length ? `cambi di server: ${status.vpn.rotations.slice(-5).reverse().map((r) => `${ago(r.at)}${r.ip ? ` (lasciato ${esc(r.ip)})` : ''}`).join(', ')}` : 'nessun cambio di server'}</span></span><span class="v">${status.vpn.ip ? `<code>${esc(status.vpn.ip)}</code> ${mark(true)}` : `<span class="muted">tunnel giù</span> ${mark(false)}`}</span></li>` : ''}
 				<li><span>API pubblica ${status.public ? `<span class="muted small">${esc(status.public.url)}</span>` : ''}</span><span class="v">${status.public
 					? `${status.public.ok ? `${status.public.ms} ms` : esc(status.public.error ?? `HTTP ${status.public.code}`)} ${mark(status.public.ok)}`
 					: '<span class="muted">non configurata (PUBLIC_URL)</span>'}</span></li>

@@ -1,4 +1,4 @@
-import { deezerTraffic, exitVia } from './uscita.ts'
+import { deezerTraffic, exitStatus } from './uscita.ts'
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { readFileSync } from 'node:fs'
 import {
@@ -104,12 +104,13 @@ export function adminRouter(): Router {
 		'/api/status',
 		wrap(async (_req, res) => {
 			const accounts = poolStatus(listAccounts())
-			const out = await outside()
+			const [out, exit] = await Promise.all([outside(), exitStatus()])
 			res.json({
 				version: VERSION,
 				uptime: Math.round(process.uptime()),
 				accounts: { total: accounts.filter((a) => a.enabled).length, live: accounts.filter((a) => a.live).length },
-				deezer: { ...out.deezer, via: exitVia() },
+				deezer: { ...out.deezer, via: exit.via },
+				vpn: exit.vpn ?? null,
 				traffic: deezerTraffic(),
 				public: out.public ? { url: process.env.PUBLIC_URL, ...out.public } : null,
 				checkedAt: out.at

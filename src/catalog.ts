@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getDb, getSetting, param, transaction } from './db.ts'
 import { trackArtists } from './deezer.ts'
-import { checkExit, exitVia } from './uscita.ts'
+import { checkExit, exitBlocked, exitGen } from './uscita.ts'
 import {
 	baseTitle,
 	byDeezerOrder,
@@ -183,14 +183,14 @@ async function dz<T>(path: string): Promise<T> {
 				body = JSON.parse(text)
 			} catch {
 				// The same 403 page is the CDN's quota or a block on the whole IP
-				// (seen 28/09/2026). A block switches exit (uscita.ts) and the
-				// retry goes through the proxy at once; a 403 from the proxy too
-				// means both exits are blocked, and retrying only hammers Akamai.
+				// (seen 28/09/2026). A block moves to another exit or VPN server
+				// (uscita.ts) and the retry leaves from the new IP at once; when no
+				// exit answers, retrying only hammers Akamai.
 				if (res.status === 403) {
-					const via = exitVia()
+					const before = exitGen()
 					await checkExit()
-					if (via === 'proxy') throw new Error('Deezer: accesso negato anche dal proxy (HTTP 403)')
-					if (exitVia() === 'proxy') continue
+					if (exitGen() !== before) continue
+					if (exitBlocked()) throw new Error('Deezer: accesso negato da ogni uscita (HTTP 403)')
 				}
 				body = { error: { type: 'Exception', message: `quota (HTTP ${res.status}, risposta non JSON)` } }
 			}

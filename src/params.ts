@@ -195,10 +195,19 @@ export const PARAMS: Param[] = [
 	n({ key: 'deezerRetryDelayMs', section: 'rete', group: 'API Deezer', label: 'Attesa fra i tentativi (ms, cresce a ogni tentativo)', default: 1500, min: 0 }),
 	n({
 		key: 'exitCheckMinutes', section: 'rete', group: 'Uscita verso Deezer', label: 'Controllo del blocco ogni (minuti)', default: 5, min: 1,
-		help: 'Con DEEZER_PROXY: quanto spesso si riprova l\'uscita diretta, per passare dal proxy di casa o tornarne.'
+		help: 'Con la VPN o DEEZER_PROXY: quanto spesso si ricontrolla l\'uscita (ordine: VPN, diretta, casa), per tornare alla VPN appena risponde.'
 	}),
 	n({
 		key: 'exitRecheckSeconds', section: 'rete', group: 'Uscita verso Deezer', label: 'Controllo dopo un errore, al massimo ogni (secondi)', default: 30, min: 5
+	}),
+	n({
+		key: 'vpnRotateMinutes', section: 'rete', group: 'Uscita verso Deezer', label: 'Fra due cambi di server VPN almeno (minuti)', default: 2, min: 1,
+		help: 'Quando Deezer blocca l\'IP della VPN si passa a un altro server. Nel frattempo si esce diretti o da casa.'
+	}),
+	n({ key: 'vpnRotatePerHour', section: 'rete', group: 'Uscita verso Deezer', label: 'Cambi di server VPN al massimo all\'ora', default: 6, min: 0, help: '0 = mai cambiare server.' }),
+	n({
+		key: 'vpnReconnectSeconds', section: 'rete', group: 'Uscita verso Deezer', label: 'Attesa del nuovo server VPN (secondi)', default: 30, min: 5,
+		help: 'Dopo un cambio di server, quanto si aspetta che il tunnel risponda prima di provare le altre uscite.'
 	})
 ]
 

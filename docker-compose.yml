@@ -48,8 +48,35 @@ services:
       # cookie sp_dc di un account Spotify, meglio gratuito e usa e getta.
       # Vuoto = niente video, la copertina come sempre.
       SPOTIFY_SP_DC: ${SPOTIFY_SP_DC:-}
-      # HTTP proxy for *.deezer.com, used only while Deezer blocks the server's
-      # IP (src/uscita.ts). Empty = always direct.
+      # Exits for *.deezer.com (src/uscita.ts), first that answers: the VPN
+      # (gluetun below: http://gluetun:3128, control http://gluetun:8000 with
+      # its API key), direct, then DEEZER_PROXY, an HTTP proxy at home. All
+      # empty = always direct.
+      DEEZER_VPN: ${DEEZER_VPN:-}
+      DEEZER_VPN_CONTROL: ${DEEZER_VPN_CONTROL:-}
+      DEEZER_VPN_KEY: ${DEEZER_VPN_KEY:-}
       DEEZER_PROXY: ${DEEZER_PROXY:-}
     volumes:
       - ./data:/data
+
+  # NordVPN for requests to Deezer (owner's decision 28/09/2026). Starts only
+  # with COMPOSE_PROFILES=vpn in .env. No published ports: its HTTP proxy and
+  # control server are reachable only from ruscello on this compose network.
+  gluetun:
+    image: qmcgaw/gluetun:v3
+    container_name: ruscello-vpn
+    profiles: [vpn]
+    restart: unless-stopped
+    cap_add: [NET_ADMIN]
+    devices: ['/dev/net/tun:/dev/net/tun']
+    environment:
+      VPN_SERVICE_PROVIDER: nordvpn
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY:-}
+      # a random server among these on every (re)connection
+      SERVER_COUNTRIES: ${VPN_COUNTRIES:-Italy}
+      HTTPPROXY: 'on'
+      # not 8888: the host forwards that port elsewhere
+      HTTPPROXY_LISTENING_ADDRESS: ':3128'
+      HTTPPROXY_STEALTH: 'on'
+      HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE: '{"auth":"apikey","apikey":"${DEEZER_VPN_KEY:-}"}'
