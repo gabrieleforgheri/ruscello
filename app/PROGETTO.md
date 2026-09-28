@@ -68,6 +68,10 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
         dati. Id `mx-…`, pagina playlist in sola lettura, solo in yG Music (non in `getPlaylists`).
         Si salvano in libreria (`user_prefs` `mix-salvati`) e si copiano come playlist; niente download.
 
+- [x] Home come Spotify (28/09, decisione dell'owner): al posto del saluto avatar e pillole
+      Tutti / Playlist / Album / Artisti, che filtrano quadratini e file (i mix contano come playlist).
+      Solo nell'app: "Musica / Audiolibri" servirebbe il genere dal server (molti album non ce l'hanno).
+
 ## Dove sta cosa
 - `src/app.ts` (Ruscello): serve `dist/` su `/app/`, login, porta di prova.
   `src/sso.ts` `backTo`: dopo il login si torna alla pagina dell'app.
@@ -83,10 +87,14 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
 - `cd app && npm test` (traduzioni), `npx svelte-check`; `npm test` nella radice (server).
 - In locale: `RUSCELLO=http://127.0.0.1:<porta> npx vite` con un Ruscello (o un finto
   Subsonic) dietro; Chrome via CDP a 393×852.
+- Contro i dati veri: `RUSCELLO=https://music.yrb4g.com npx vite`, e nel browser il cookie
+  `ruscello_web` copiato da music.yrb4g.com a localhost (niente service worker: l'offline vero solo in produzione).
 - Pubblicare: il tar come per Ruscello deve includere `app/` senza `node_modules`
   e `dist`; la build la fa il Dockerfile (stage `app`).
 
 ## Trappole
+- `$state` profondo: `q.list[i]` e `q.source[j]` sono proxy diversi anche per la stessa voce.
+  Le voci si confrontano per `key`, mai con `===`/`indexOf` (lo shuffle duplicava il brano in corso).
 - Un solo `<audio>`: il brano dopo parte in "ended" cambiando `src`. Due elementi
   o Web Audio si fermano in sottofondo su iOS.
 - Nei file sotto `index.html` e CSS i percorsi si scrivono senza `/app` (`/fonti/…`):
