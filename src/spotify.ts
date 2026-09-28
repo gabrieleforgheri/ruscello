@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { baseTitle } from './rank.ts'
 import * as catalog from './catalog.ts'
+import { getDb, getSetting, param } from './db.ts'
 
 /* Gli ascolti di Spotify nella pagina di un artista di yG Music: gli
  * ascoltatori mensili e gli ascolti di ogni brano, come nella sua app.
@@ -21,10 +22,8 @@ const HOUR = 3_600_000
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export type Plays = { title: string; plays: number }
-export type ArtistStats = { listeners?: number; plays: Record<string, number> }
+export type ArtistStats = { listeners?: number; plays: Record<string, number>; avatar?: string; header?: string; gallery?: string[]; bio?: string }
 
-// ponytail: cache in memoria senza tetto; con migliaia di artisti visitati diventa una tabella
-const ids = new Map<string, { id: string | null; at: number }>()
 const stats = new Map<string, { value: ArtistStats; at: number }>()
 
 // MusicBrainz chiede al massimo una richiesta al secondo per client
@@ -43,17 +42,55 @@ function mb(path: string): Promise<any> {
 	return run
 }
 
-/** L'artista Spotify di un artista Deezer, o null se MusicBrainz non lo sa. */
-export async function spotifyArtistId(deezerId: string): Promise<string | null> {
-	const hit = ids.get(deezerId)
-	// chi non c'e' si richiede dopo un giorno: su MusicBrainz i link si aggiungono
-	if (hit && (hit.id || Date.now() - hit.at < 24 * HOUR)) return hit.id
+/* Deezer artist → Spotify artist and its avatar, in `spotify_artists`: every
+ * artist list shows the avatar, so it must be known without asking anyone. */
+type Known = { spotifyId: string | null; avatar: string | null; at: number }
+let known: Map<string, Known> | undefined
+function table(): Map<string, Known> {
+	if (!known) {
+		known = new Map()
+		for (const r of getDb().prepare('SELECT deezer_id, spotify_id, avatar, checked_at FROM spotify_artists').all() as any[])
+			known.set(r.deezer_id, { spotifyId: r.spotify_id, avatar: r.avatar, at: r.checked_at })
+	}
+	return known
+}
+function remember(deezerId: string, spotifyId: string | null, avatar: string | null) {
+	table().set(deezerId, { spotifyId, avatar, at: Date.now() })
+	getDb()
+		.prepare('INSERT OR REPLACE INTO spotify_artists (deezer_id, spotify_id, avatar, checked_at) VALUES (?, ?, ?, ?)')
+		.run(deezerId, spotifyId, avatar, Date.now())
+}
+const stale = (k: Known) => Date.now() - k.at > param('spotifyRecheckDays') * 24 * HOUR
+
+/** A name as Spotify and Deezer may both write it: no accents, case or extra spaces. */
+export const nameKey = (name: string) => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
+
+/** The one search result with exactly this name; two namesakes → null, better
+ *  Deezer's photo than someone else's. */
+export function sameName(items: { name: string; id: string }[], name: string): string | null {
+	const same = items.filter((i) => nameKey(i.name) === nameKey(name))
+	return same.length === 1 ? same[0]!.id : null
+}
+
+/** L'artista Spotify di un artista Deezer, o null se MusicBrainz non lo sa
+ *  (e, col nome, la ricerca di Spotify non da' un solo artista con quel nome). */
+export async function spotifyArtistId(deezerId: string, name?: string): Promise<string | null> {
+	const hit = table().get(deezerId)
+	// chi non c'e' si richiede dopo qualche giorno: su MusicBrainz i link si aggiungono
+	if (hit && (hit.spotifyId || !stale(hit))) return hit.spotifyId
 	const url = await mb(`url?resource=${encodeURIComponent(`https://www.deezer.com/artist/${deezerId}`)}&inc=artist-rels&fmt=json`)
 	const mbid = url?.relations?.find((r: any) => r.artist?.id)?.artist.id
 	const artist = mbid ? await mb(`artist/${mbid}?inc=url-rels&fmt=json`) : undefined
 	const links: string[] = (artist?.relations ?? []).map((r: any) => String(r.url?.resource ?? ''))
-	const id = links.map((u) => u.match(/open\.spotify\.com\/artist\/([A-Za-z0-9]{22})/)?.[1]).find(Boolean) ?? null
-	ids.set(deezerId, { id, at: Date.now() })
+	let id = links.map((u) => u.match(/open\.spotify\.com\/artist\/([A-Za-z0-9]{22})/)?.[1]).find(Boolean) ?? null
+	if (!id && name && getSetting('spotifyNameMatch') === 'si') {
+		const body = await pathfinder('searchArtists', { searchTerm: name, offset: 0, limit: 10, numberOfTopResults: 5, includeAudiobooks: false, includePreReleases: false })
+		const items: any[] | undefined = body?.data?.searchV2?.artists?.items
+		if (!items) throw new Error('spotify searchArtists')
+		id = sameName(items.map((i) => ({ name: String(i?.data?.profile?.name ?? ''), id: String(i?.data?.uri ?? '').split(':')[2] ?? '' })), name)
+	}
+	// without the name the search was not tried: "not found" would be premature
+	if (id || name || getSetting('spotifyNameMatch') !== 'si') remember(deezerId, id, hit?.avatar ?? null)
 	return id
 }
 
@@ -90,14 +127,20 @@ async function page(url: string, ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10
 export async function artistStats(artistId: string): Promise<ArtistStats> {
 	const hit = stats.get(artistId)
 	if (hit && Date.now() - hit.at < 6 * HOUR) return hit.value
-	const deezerId = catalog.parseId(artistId)?.deezerId
-	const spotifyId = deezerId ? await spotifyArtistId(deezerId).catch(() => null) : null
-	if (!spotifyId) return { plays: {} }
-	const [spotifyHtml, kworbHtml, top] = await Promise.all([
+	// only ar- ids: an album or playlist title must never become an artist search
+	const parsed = catalog.parseId(artistId)
+	if (parsed?.kind !== 'artist') return { plays: {} }
+	const deezerId = parsed.deezerId
+	const name = catalog.cached<catalog.CArtist>(artistId, true)?.name ?? (await catalog.getArtist(artistId).catch(() => undefined))?.artist.name
+	const spotifyId = deezerId ? await spotifyArtistId(deezerId, name).catch(() => null) : null
+	if (!deezerId || !spotifyId) return { plays: {} }
+	const [spotifyHtml, kworbHtml, top, look] = await Promise.all([
 		page(`https://open.spotify.com/artist/${spotifyId}`),
 		page(`https://kworb.net/spotify/artist/${spotifyId}_songs.html`),
-		catalog.getArtistTop(artistId, 50).catch(() => [])
+		catalog.getArtistTop(artistId, 50).catch(() => []),
+		artistVisuals(spotifyId).catch((e) => void console.warn('visuals:', artistId, (e as Error).message))
 	])
+	if (look?.avatar) remember(deezerId, spotifyId, look.avatar)
 	const spotify = spotifyHtml ? parseArtistPage(spotifyHtml, spotifyId) : { tracks: [] }
 	const byTitle = new Map<string, number>()
 	// kworb ha anche le versioni (live, remix): vale la piu' ascoltata
@@ -108,7 +151,7 @@ export async function artistStats(artistId: string): Promise<ArtistStats> {
 		const n = byTitle.get(titleKey(t.title))
 		if (n) plays[t.id] = n
 	}
-	const value = { listeners: spotify.listeners, plays }
+	const value = { listeners: spotify.listeners, plays, ...look }
 	if (spotifyHtml) stats.set(artistId, { value, at: Date.now() })
 	return value
 }
@@ -188,44 +231,156 @@ export function searchBundle(mainJs: string, base: string): string | undefined {
 export const persistedHash = (js: string, operation: string) => js.match(new RegExp(`"${operation}","query","([0-9a-f]{64})"`))?.[1]
 
 // pathfinder only knows persisted queries, and their hashes change with the
-// web player's releases: read from its bundles, kept until a search fails
-let searchHash: string | undefined
-async function searchTracksHash(): Promise<string> {
-	if (searchHash) return searchHash
-	// a desktop browser: a short user agent gets the mobile web player, without this bundle
+// web player's releases: read from its bundles (the main one, then search's),
+// kept until a query with that hash fails
+const hashes = new Map<string, Promise<string>>()
+function persisted(operation: string): Promise<string> {
+	// one lookup at a time per operation: the bundles weigh megabytes
+	if (!hashes.has(operation)) hashes.set(operation, readHash(operation).catch((e) => (hashes.delete(operation), Promise.reject(e))))
+	return hashes.get(operation)!
+}
+async function readHash(operation: string): Promise<string> {
+	// a desktop browser: a short user agent gets the mobile web player, without these bundles
 	const home = await page('https://open.spotify.com/', BROWSER)
 	const main = home?.match(/src="(https:\/\/[^"]+\/web-player\.[0-9a-f]+\.js)"/)?.[1]
-	const bundle = main && searchBundle((await page(main)) ?? '', main.slice(0, main.lastIndexOf('/') + 1))
-	const hash = bundle && persistedHash((await page(bundle)) ?? '', 'searchTracks')
-	if (!hash) throw new Error('spotify searchTracks hash')
-	return (searchHash = hash)
+	const mainJs = (main && (await page(main))) || ''
+	let hash = persistedHash(mainJs, operation)
+	if (!hash && main) {
+		const bundle = searchBundle(mainJs, main.slice(0, main.lastIndexOf('/') + 1))
+		hash = bundle && persistedHash((await page(bundle)) ?? '', operation)
+	}
+	if (!hash) throw new Error(`spotify ${operation} hash`)
+	return hash
 }
+
+/** A web player GraphQL query with the anonymous embed token. */
+async function pathfinder(operation: string, variables: object): Promise<any> {
+	const res = await fetch('https://api-partner.spotify.com/pathfinder/v2/query', {
+		method: 'POST',
+		headers: { authorization: `Bearer ${await anonymousToken()}`, 'content-type': 'application/json;charset=UTF-8', 'app-platform': 'WebPlayer' },
+		body: JSON.stringify({ variables, operationName: operation, extensions: { persistedQuery: { version: 1, sha256Hash: await persisted(operation) } } }),
+		signal: AbortSignal.timeout(8000)
+	})
+	if (!res.ok) throw new Error(`spotify ${operation} ${res.status}`)
+	const body: any = await res.json()
+	// a new web player release (unknown hash): read it again next time
+	if (!body?.data) hashes.delete(operation)
+	return body
+}
+
+/** Only Spotify's image CDNs reach the clients, as https. */
+// the path too: these URLs end up inside CSS url("...") in yG Music
+const spotifyImage = (url: unknown) => (typeof url === 'string' && /^https:\/\/[a-z0-9.-]+\.(scdn\.co|spotifycdn\.com)\/[A-Za-z0-9/._-]+$/.test(url) ? url : undefined)
+
+/** The widest of an image's sources (Spotify lists them in no fixed order). */
+function widest(sources: unknown): string | undefined {
+	if (!Array.isArray(sources)) return undefined
+	const size = (s: any) => Number(s?.width ?? s?.maxWidth ?? 0)
+	return spotifyImage(sources.filter((s) => spotifyImage(s?.url)).sort((a, b) => size(b) - size(a))[0]?.url)
+}
+
+export type Visuals = { avatar?: string; header?: string; gallery: string[]; bio?: string }
+
+/** queryArtistOverview → avatar (≤640), the wide header (≤2660×1140), the gallery
+ *  and the biography as plain text (Spotify links artists and albums in it). */
+export function parseVisuals(body: any): Visuals {
+	const a = body?.data?.artistUnion
+	const gallery: string[] = (a?.visuals?.gallery?.items ?? []).map((i: any) => widest(i?.sources)).filter(Boolean)
+	const bio = String(a?.profile?.biography?.text ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim()
+	return { avatar: widest(a?.visuals?.avatarImage?.sources), header: widest(a?.headerImage?.data?.sources), gallery, bio: bio || undefined }
+}
+
+async function artistVisuals(spotifyId: string): Promise<Visuals> {
+	const body = await pathfinder('queryArtistOverview', { uri: `spotify:artist:${spotifyId}`, locale: '', includePrerelease: true })
+	if (!body?.data?.artistUnion) throw new Error('spotify queryArtistOverview')
+	return parseVisuals(body)
+}
+
+/** The cover of the first search hit, kept for albums Deezer has no cover for. */
+export const searchCover = (items: any[]) => widest(items[0]?.item?.data?.albumOfTrack?.coverArt?.sources)
 
 // gli id Spotify di un ISRC non cambiano: senza scadenza. Sono piu' d'uno
 // (singolo, album, deluxe, raccolte) e il Canvas sta su uno solo, mentre la
 // ricerca mette spesso prima il singolo: si chiedono tutti in una richiesta
-const trackIds = new Map<string, string[]>()
-async function spotifyTrackIds(isrc: string): Promise<string[]> {
+const trackIds = new Map<string, { ids: string[]; cover?: string }>()
+async function spotifyTrack(isrc: string): Promise<{ ids: string[]; cover?: string }> {
 	if (trackIds.has(isrc)) return trackIds.get(isrc)!
-	const res = await fetch('https://api-partner.spotify.com/pathfinder/v2/query', {
-		method: 'POST',
-		headers: { authorization: `Bearer ${await anonymousToken()}`, 'content-type': 'application/json;charset=UTF-8', 'app-platform': 'WebPlayer' },
-		body: JSON.stringify({
-			variables: { searchTerm: `isrc:${isrc}`, offset: 0, limit: 10, numberOfTopResults: 5, includeAudiobooks: false, includePreReleases: false },
-			operationName: 'searchTracks',
-			extensions: { persistedQuery: { version: 1, sha256Hash: await searchTracksHash() } }
-		}),
-		signal: AbortSignal.timeout(8000)
-	})
-	const body: any = res.ok ? await res.json() : undefined
+	const body = await pathfinder('searchTracks', { searchTerm: `isrc:${isrc}`, offset: 0, limit: 10, numberOfTopResults: 5, includeAudiobooks: false, includePreReleases: false })
 	const items: { item?: { data?: { uri?: string } } }[] | undefined = body?.data?.searchV2?.tracksV2?.items
-	if (!items) {
-		searchHash = undefined // a new web player release: read the hash again next time
-		throw new Error(`spotify search ${res.status}`)
+	if (!items) throw new Error('spotify search')
+	const hit = { ids: items.map((i) => i.item?.data?.uri?.split(':')[2]).filter((id): id is string => !!id), cover: searchCover(items) }
+	trackIds.set(isrc, hit)
+	return hit
+}
+const spotifyTrackIds = async (isrc: string) => (await spotifyTrack(isrc)).ids
+
+/* ---------- Artist photos and missing covers ----------
+ * The Spotify avatar replaces Deezer's photo everywhere once known. Unknown
+ * artists are looked up in the background, one at a time (MusicBrainz wants
+ * one request a second), so no list waits: the first time they show Deezer's. */
+
+const queue = new Map<string, string>()
+let draining = false
+let spent = { hour: 0, n: 0 }
+
+function budgetLeft() {
+	const hour = Math.floor(Date.now() / HOUR)
+	if (spent.hour !== hour) spent = { hour, n: 0 }
+	return param('spotifyLookupsPerHour') - spent.n
+}
+
+async function drain() {
+	if (draining) return
+	draining = true
+	try {
+		for (const [deezerId, name] of queue) {
+			queue.delete(deezerId)
+			if (budgetLeft() <= 0) break
+			spent.n++
+			try {
+				const id = await spotifyArtistId(deezerId, name)
+				if (id) remember(deezerId, id, (await artistVisuals(id)).avatar ?? null)
+			} catch (e) {
+				console.warn('artist photo:', deezerId, (e as Error).message)
+			}
+		}
+	} finally {
+		draining = false
 	}
-	const ids = items.map((i) => i.item?.data?.uri?.split(':')[2]).filter((id): id is string => !!id)
-	trackIds.set(isrc, ids)
-	return ids
+}
+
+/** The photo of an artist: Spotify's avatar when known, otherwise Deezer's. */
+export function artistPhoto(a: catalog.CArtist): string | undefined {
+	if (getSetting('spotifyArtistPhotos') !== 'si' || !a.deezerId) return a.cover
+	const k = table().get(a.deezerId)
+	if (k?.avatar) return k.avatar
+	if ((!k || stale(k)) && !queue.has(a.deezerId) && queue.size < budgetLeft()) {
+		queue.set(a.deezerId, a.name)
+		void drain()
+	}
+	return a.cover
+}
+
+// ponytail: no size limit, but only entities already cached and without a Deezer cover get here
+const covers = new Map<string, { url?: string; at: number }>()
+
+/** Spotify's cover of a cached track or album Deezer has none for (by ISRC;
+ *  an album by its first track). Answers kept a day, errors an hour. */
+export async function spotifyCover(entity: catalog.CTrack | catalog.CAlbum): Promise<string | undefined> {
+	if (getSetting('spotifyCoverFallback') !== 'si') return undefined
+	const hit = covers.get(entity.id)
+	if (hit && Date.now() - hit.at < 24 * HOUR) return hit.url
+	try {
+		const trackId = entity.kind === 'track' ? entity.id : (await catalog.getAlbum(entity.id))?.tracks[0]?.id
+		const isrc = trackId && (await catalog.trackIsrc(trackId))
+		const url = isrc ? (await spotifyTrack(isrc)).cover : undefined
+		covers.set(entity.id, { url, at: Date.now() })
+		return url
+	} catch (e) {
+		console.warn('cover:', entity.id, (e as Error).message)
+		covers.set(entity.id, { at: Date.now() - 23 * HOUR })
+		return undefined
+	}
 }
 
 /** La richiesta protobuf di canvaz-cache: { tracks: [{ track_uri }, ...] }.

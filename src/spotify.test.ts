@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canvasRequest, canvasUrl, parseArtistPage, parseCredits, parseKworb, persistedHash, searchBundle, titleKey, totp, totpKey } from './spotify.ts'
+import { canvasRequest, canvasUrl, nameKey, parseArtistPage, parseCredits, parseKworb, parseVisuals, persistedHash, sameName, searchBundle, searchCover, titleKey, totp, totpKey } from './spotify.ts'
 
 test('Spotify: ascoltatori e brani dallo stato iniziale della pagina artista', () => {
 	const state = { entities: { items: { 'spotify:artist:A': { stats: { monthlyListeners: 4941393 }, discography: { topTracks: { items: [{ track: { name: 'Brivido', playcount: '167563344' } }] } } } } } }
@@ -72,4 +72,38 @@ test('credits: one entry per person, subroles or the group as the role', () => {
 		sources: ['Republic Records']
 	})
 	assert.deepEqual(parseCredits(undefined), { people: [], sources: [] })
+})
+
+test('artist visuals: the widest source of each image, only from Spotify CDNs', () => {
+	const img = (id: string, ...w: number[]) => w.map((width) => ({ url: `https://i.scdn.co/image/${id}${width}`, width, height: width }))
+	const body = {
+		data: {
+			artistUnion: {
+				headerImage: { data: { sources: [{ url: 'https://image-cdn-fa.spotifycdn.com/image/h1495', maxWidth: 1495 }, { url: 'https://image-cdn-fa.spotifycdn.com/image/h2660', maxWidth: 2660 }] } },
+				visuals: { avatarImage: { sources: img('a', 160, 640, 320) }, gallery: { items: [{ sources: img('g', 640) }, { sources: [{ url: 'http://evil.example/x.jpg', width: 9999 }] }, { sources: [{ url: 'https://i.scdn.co/x");position:fixed;inset:0', width: 9999 }] }] } },
+				profile: { biography: { text: 'Born in <a href="spotify:artist:x">Milan</a> &amp; raised there.' } }
+			}
+		}
+	}
+	assert.deepEqual(parseVisuals(body), {
+		avatar: 'https://i.scdn.co/image/a640',
+		header: 'https://image-cdn-fa.spotifycdn.com/image/h2660',
+		gallery: ['https://i.scdn.co/image/g640'],
+		bio: 'Born in Milan & raised there.'
+	})
+	assert.deepEqual(parseVisuals({ data: { artistUnion: { __typename: 'NotFound' } } }), { avatar: undefined, header: undefined, gallery: [], bio: undefined })
+})
+
+test('artist by name: only one artist with exactly that name', () => {
+	assert.equal(nameKey('  Guè   Pequeno '), 'gue pequeno')
+	const items = [{ name: 'Guè', id: 'A' }, { name: 'David Guetta', id: 'B' }]
+	assert.equal(sameName(items, 'Gue'), 'A')
+	assert.equal(sameName(items, 'Guè Pequeno'), null)
+	assert.equal(sameName([...items, { name: 'GUÈ', id: 'C' }], 'Guè'), null)
+})
+
+test('track search: the cover of the first hit', () => {
+	const hit = (w: number) => ({ item: { data: { albumOfTrack: { coverArt: { sources: [{ url: `https://i.scdn.co/image/c${w}`, width: w }, { url: 'https://i.scdn.co/image/c64', width: 64 }] } } } } })
+	assert.equal(searchCover([hit(640), hit(300)]), 'https://i.scdn.co/image/c640')
+	assert.equal(searchCover([]), undefined)
 })

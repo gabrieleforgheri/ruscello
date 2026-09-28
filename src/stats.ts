@@ -1,5 +1,6 @@
 import { getDb, listUsers, param } from './db.ts'
 import { cached, type CAlbum, type CArtist, type CTrack } from './catalog.ts'
+import { artistPhoto } from './spotify.ts'
 
 /** Le statistiche alla Maloja, per un utente (`userId`) o per tutto il server
  *  (`undefined`): l'admin le mostra adesso, il portale un giorno solo le sue.
@@ -149,6 +150,11 @@ type Entry = { id: string; name: string; sub?: string; subId?: string; cover?: s
 
 /** Le chiavi di un ascolto per una classifica: un featuring conta per tutti
  *  gli artisti del brano, come in Maloja. */
+const artistCover = (id: string) => {
+	const a = cached<CArtist>(id, true)
+	return a && artistPhoto(a)
+}
+
 function keys(l: Listen, kind: Kind): Omit<Entry, 'listens' | 'minutes' | 'users'>[] {
 	const t = l.track
 	if (kind === 'track') return [{ id: t.id, name: t.title, sub: t.artist, subId: t.artists[0]?.id, cover: t.cover }]
@@ -174,7 +180,7 @@ export function top(ls: Listen[], kind: Kind, limit = 20) {
 			rank: i + 1,
 			minutes: Math.round(e.minutes),
 			users: e.users.size,
-			cover: e.cover ?? (kind === 'artist' ? cached<CArtist>(e.id, true)?.cover : undefined)
+			cover: (kind === 'artist' ? artistCover(e.id) : undefined) ?? e.cover
 		}))
 }
 

@@ -123,6 +123,15 @@ CREATE TABLE IF NOT EXISTS deezer_memo (
 );
 CREATE INDEX IF NOT EXISTS deezer_memo_at ON deezer_memo(at);
 
+-- Deezer artist → Spotify artist and its avatar (spotify.ts). spotify_id NULL:
+-- no match when checked_at was written, asked again after spotifyRecheckDays.
+CREATE TABLE IF NOT EXISTS spotify_artists (
+  deezer_id TEXT PRIMARY KEY,
+  spotify_id TEXT,
+  avatar TEXT,
+  checked_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS stars (
   user_id INTEGER NOT NULL,
   entity_id TEXT NOT NULL,

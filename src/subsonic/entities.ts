@@ -3,6 +3,7 @@ import type { CAlbum, CArtist, CTrack } from '../catalog.ts'
 import { defaultQuality } from '../deezer.ts'
 import { playStats, ratings, starredIds } from '../library.ts'
 import { BITRATE, SUFFIX } from '../quality.ts'
+import { artistPhoto } from '../spotify.ts'
 
 export type Ctx = {
 	starred: Map<string, number>
@@ -128,7 +129,7 @@ export function artist(a: CArtist, ctx: Ctx, albumCount?: number) {
 		id: a.id,
 		name: a.name,
 		coverArt: a.id,
-		artistImageUrl: a.cover,
+		artistImageUrl: artistPhoto(a),
 		albumCount: albumCount ?? a.albumCount ?? 0,
 		starred: starredAt(ctx, a.id),
 		userRating: ctx.rated.get(a.id),

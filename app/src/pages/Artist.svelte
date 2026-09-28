@@ -16,6 +16,7 @@
 	import SectionHeader from '../components/SectionHeader.svelte'
 	import CollectionActions from '../components/CollectionActions.svelte'
 	import Failed from '../components/Failed.svelte'
+	import AboutCard, { type About } from '../components/AboutCard.svelte'
 
 	/* La pagina di un artista (ArtistView.swift): foto grande col nome sopra,
 	 * i popolari, la discografia divisa in album e singoli, gli artisti simili. */
@@ -28,8 +29,9 @@
 	let showAll = $state(false)
 	let error = $state(false)
 	let tint = $state('#3a3a3a')
-	// ascoltatori mensili e ascolti dei brani, da Spotify (src/spotify.ts sul server)
-	let stats = $state<{ listeners?: number; plays: Record<string, number> }>({ plays: {} })
+	// ascoltatori mensili e ascolti dei brani, da Spotify (src/spotify.ts sul server),
+	// with the artist's Spotify header, gallery and biography
+	let stats = $state<About & { plays: Record<string, number>; header?: string }>({ plays: {} })
 	// il corpo aspetta popolari e ascolti (questi al massimo un secondo e mezzo):
 	// prima i brani comparivano con "artista • album", gli album salivano e un
 	// attimo dopo tutto cambiava forma
@@ -91,7 +93,8 @@
 {:else}
 	<header style:height="{HEADER}px">
 		<div class="photo" style:background={tint} style:height="{HEADER + stretch}px" style:transform="translateY({-stretch + Math.max(0, scrollY) * 0.4}px)">
-			{#if photo}<img src={photo} alt="" />{/if}
+			<!-- after the Spotify answer (≤1.5 s): Deezer's photo first, then the header, flashed -->
+			{#if statsReady && (stats.header ?? stats.avatar ?? photo)}<img src={stats.header ?? stats.avatar ?? photo} alt="" />{/if}
 		</div>
 		<div class="shade"></div>
 		<div class="name">
@@ -132,6 +135,7 @@
 			</Shelf>
 		</section>
 	{/if}
+	{#if artist}<section><AboutCard name={artist.name} about={stats} /></section>{/if}
 	{/if}
 {/if}
 

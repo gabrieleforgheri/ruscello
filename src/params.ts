@@ -31,7 +31,8 @@ export const SECTIONS: [string, string][] = [
 	['statistiche', 'Statistiche'],
 	['testi', 'Testi'],
 	['avvisi', 'Avvisi'],
-	['rete', 'Rete']
+	['rete', 'Rete'],
+	['spotify', 'Spotify']
 ]
 
 const n = (p: Omit<Param, 'default'> & { default: number }): Param => ({ ...p, default: String(p.default) })
@@ -208,7 +209,25 @@ export const PARAMS: Param[] = [
 	n({
 		key: 'vpnReconnectSeconds', section: 'rete', group: 'Uscita verso Deezer', label: 'Attesa del nuovo server VPN (secondi)', default: 30, min: 5,
 		help: 'Dopo un cambio di server, quanto si aspetta che il tunnel risponda prima di provare le altre uscite.'
-	})
+	}),
+
+	/* ---------- spotify ---------- */
+	{
+		key: 'spotifyArtistPhotos', section: 'spotify', group: 'Foto', label: 'Foto degli artisti da Spotify', default: 'si', kind: 'select',
+		options: [['si', 'Sì'], ['no', 'No']],
+		help: 'La foto profilo di Spotify al posto di quella Deezer, ovunque (anche nei client Subsonic). Un artista mai visto si cerca in sottofondo: la prima volta si vede ancora Deezer.'
+	},
+	{
+		key: 'spotifyNameMatch', section: 'spotify', group: 'Foto', label: 'Se MusicBrainz non lo conosce, cerca l\'artista per nome', default: 'si', kind: 'select',
+		options: [['si', 'Sì'], ['no', 'No']],
+		help: 'Si accetta solo se su Spotify c\'è un solo artista con lo stesso nome; con omonimi resta la foto Deezer.'
+	},
+	{
+		key: 'spotifyCoverFallback', section: 'spotify', group: 'Foto', label: 'Copertina Spotify quando Deezer non ne ha', default: 'si', kind: 'select',
+		options: [['si', 'Sì'], ['no', 'No']]
+	},
+	n({ key: 'spotifyLookupsPerHour', section: 'spotify', group: 'Foto', label: 'Artisti cercati in sottofondo al massimo all\'ora', default: 600, min: 0, max: 3600, help: '0 = nessuna ricerca in sottofondo.' }),
+	n({ key: 'spotifyRecheckDays', section: 'spotify', group: 'Foto', label: 'Artista senza foto Spotify: riprova dopo (giorni)', default: 1, min: 1, max: 30 })
 ]
 
 export const DEFAULT_SETTINGS: Record<string, string> = Object.fromEntries(PARAMS.map((p) => [p.key, p.default]))

@@ -16,6 +16,7 @@ import { requestedQuality, type Quality } from '../quality.ts'
 import { getSetting, param } from '../db.ts'
 import * as playlists from '../playlists.ts'
 import * as listens from '../listens.ts'
+import { artistPhoto, spotifyCover } from '../spotify.ts'
 
 
 const str = (req: Request, name: string) => {
@@ -189,12 +190,13 @@ export function subsonicRouter(): Router {
 		if (!found) throw notFound('Artista non trovato')
 		const ctx = E.makeCtx(req.user!.id)
 		const similar = await catalog.getSimilarArtists(id, num(req, 'count', 20))
+		const photo = artistPhoto(found.artist)
 		send(req, res, {
 			[key]: {
 				biography: '',
-				smallImageUrl: found.artist.cover,
-				mediumImageUrl: found.artist.cover,
-				largeImageUrl: found.artist.cover,
+				smallImageUrl: photo,
+				mediumImageUrl: photo,
+				largeImageUrl: photo,
 				similarArtist: similar.map((a) => E.artist(a, ctx))
 			}
 		})
@@ -763,9 +765,10 @@ async function coverArt(req: Request, res: Response) {
 	const entity =
 		catalog.cached<catalog.CTrack | catalog.CAlbum | catalog.CArtist>(id, true) ??
 		(catalog.parseId(id)?.kind === 'track' ? await catalog.getTrack(id) : undefined)
-	let url = entity && 'cover' in entity ? entity.cover : undefined
+	let url = entity?.kind === 'artist' ? artistPhoto(entity) : entity && 'cover' in entity ? entity.cover : undefined
 	if (!url && entity && 'albumId' in entity && entity.albumId)
 		url = catalog.cached<catalog.CAlbum>(entity.albumId, true)?.cover
+	if (!url && entity && entity.kind !== 'artist') url = await spotifyCover(entity)
 	if (!url) throw notFound('Copertina non disponibile')
 	if (size) url = url.replace(/\/\d+x\d+-/, `/${size}x${size}-`)
 
