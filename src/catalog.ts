@@ -349,6 +349,16 @@ export async function getTrack(id: string): Promise<CTrack | undefined> {
 	return track
 }
 
+/** L'ISRC di un brano: le liste di Deezer (ricerca, classifiche) non lo
+ *  portano, e allora si chiede il brano intero. */
+export async function trackIsrc(id: string): Promise<string | undefined> {
+	const t = await getTrack(id)
+	if (t?.isrc || !t) return t?.isrc
+	const full = toTrack(await dz<Raw>(`/track/${parseId(id)!.deezerId}`))
+	remember(full)
+	return full.isrc
+}
+
 async function playlistTracks(deezerId: string, limit: number): Promise<CTrack[]> {
 	const raw = await dz<{ data: Raw[] }>(`/playlist/${deezerId}/tracks?limit=${Math.min(1000, limit)}`)
 	const tracks = (raw.data ?? []).map((t, i) => {

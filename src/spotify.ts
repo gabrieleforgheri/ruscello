@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { baseTitle } from './rank.ts'
 import * as catalog from './catalog.ts'
 
@@ -110,4 +111,120 @@ export async function artistStats(artistId: string): Promise<ArtistStats> {
 	const value = { listeners: spotify.listeners, plays }
 	if (spotifyHtml) stats.set(artistId, { value, at: Date.now() })
 	return value
+}
+
+/* ---------- Canvas ----------
+ * Il video breve in loop che Spotify mette dietro al player a tutto schermo.
+ * Nessuna API pubblica, quindi le stesse strade del web player:
+ * - l'ISRC del brano Deezer diventa l'id Spotify con la ricerca, col token
+ *   anonimo della pagina embed (col token dell'account risponde 429);
+ * - il Canvas lo da' solo un account con l'accesso fatto: il cookie sp_dc
+ *   (SPOTIFY_SP_DC) diventa un token dal web player, che lo chiede con un
+ *   TOTP. I segreti del TOTP Spotify li cambia ogni pochi giorni: si leggono
+ *   dall'elenco che tiene aggiornato spot-secrets-go.
+ * Senza SPOTIFY_SP_DC, o se una strada si rompe, niente video: il player
+ * mostra la copertina come sempre. */
+
+const SECRETS = 'https://raw.githubusercontent.com/xyloflake/spot-secrets-go/main/secrets/secretDict.json'
+const BROWSER = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36'
+
+/** TOTP (RFC 6238): HMAC-SHA1 sui passi di 30 secondi, 6 cifre. */
+export function totp(key: Buffer, ms: number): string {
+	const step = Buffer.alloc(8)
+	step.writeBigUInt64BE(BigInt(Math.floor(ms / 30_000)))
+	const h = createHmac('sha1', key).update(step).digest()
+	return String((h.readUInt32BE(h[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0')
+}
+
+/** Dal segreto offuscato del web player alla chiave del TOTP. */
+export const totpKey = (secret: number[]) => Buffer.from(secret.map((b, i) => b ^ ((i % 33) + 9)).join(''), 'utf8')
+
+type Token = { value: string; until: number }
+let userToken: Token | undefined
+let embedToken: Token | undefined
+let secret: { ver: string; key: Buffer; at: number } | undefined
+
+async function totpSecret() {
+	if (secret && Date.now() - secret.at < HOUR) return secret
+	const all = (await (await fetch(SECRETS, { signal: AbortSignal.timeout(8000) })).json()) as Record<string, number[]>
+	const ver = Object.keys(all).sort((a, b) => Number(b) - Number(a))[0]!
+	return (secret = { ver, key: totpKey(all[ver]!), at: Date.now() })
+}
+
+async function spotifyToken(): Promise<string> {
+	if (userToken && Date.now() < userToken.until - 60_000) return userToken.value
+	const { ver, key } = await totpSecret()
+	const code = totp(key, Date.now())
+	const res = await fetch(`https://open.spotify.com/api/token?reason=init&productType=mobile-web-player&totp=${code}&totpServer=${code}&totpVer=${ver}`, {
+		headers: { 'user-agent': BROWSER, origin: 'https://open.spotify.com/', referer: 'https://open.spotify.com/', cookie: `sp_dc=${process.env.SPOTIFY_SP_DC}` },
+		signal: AbortSignal.timeout(8000)
+	})
+	const d: any = res.ok ? await res.json() : undefined
+	if (!d?.accessToken || d.isAnonymous) throw new Error(`spotify token ${res.status}`)
+	userToken = { value: d.accessToken, until: Number(d.accessTokenExpirationTimestampMs) }
+	return userToken.value
+}
+
+async function anonymousToken(): Promise<string> {
+	if (embedToken && Date.now() < embedToken.until - 60_000) return embedToken.value
+	const html = await page('https://open.spotify.com/embed/track/7ijBMRypP26HhCStJoIWdn')
+	const value = html?.match(/"accessToken":"([^"]+)"/)?.[1]
+	if (!value) throw new Error('spotify embed token')
+	embedToken = { value, until: Number(html!.match(/"accessTokenExpirationTimestampMs":(\d+)/)?.[1] ?? Date.now() + HOUR) }
+	return value
+}
+
+// l'id Spotify di un ISRC non cambia: senza scadenza
+const trackIds = new Map<string, string | null>()
+async function spotifyTrackId(isrc: string): Promise<string | null> {
+	if (trackIds.has(isrc)) return trackIds.get(isrc)!
+	const res = await fetch(`https://api.spotify.com/v1/search?q=isrc:${encodeURIComponent(isrc)}&type=track&limit=1`, {
+		headers: { authorization: `Bearer ${await anonymousToken()}` },
+		signal: AbortSignal.timeout(8000)
+	})
+	if (!res.ok) throw new Error(`spotify search ${res.status}`)
+	const id: string | null = ((await res.json()) as any)?.tracks?.items?.[0]?.id ?? null
+	trackIds.set(isrc, id)
+	return id
+}
+
+/** La richiesta protobuf di canvaz-cache: { tracks: [{ track_uri }] }. */
+export function canvasRequest(uri: string): Buffer {
+	const u = Buffer.from(uri)
+	return Buffer.concat([Buffer.from([0x0a, u.length + 2, 0x0a, u.length]), u])
+}
+
+/** L'URL del video nella risposta protobuf.
+ *  ponytail: un'espressione regolare al posto di un decoder protobuf; se la risposta cambia forma, un decoder */
+export const canvasUrl = (body: Buffer) => body.toString('latin1').match(/https:\/\/canvaz\.scdn\.co\/[\x21-\x7e]+?\.mp4/)?.[0]
+
+const canvases = new Map<string, { url: string | null; at: number }>()
+
+/** Il Canvas di un brano (tr-...), o null se non ce l'ha o non si riesce. */
+export async function canvas(trackId: string): Promise<string | null> {
+	if (!process.env.SPOTIFY_SP_DC) return null
+	const hit = canvases.get(trackId)
+	if (hit && Date.now() - hit.at < 24 * HOUR) return hit.url
+	try {
+		const isrc = await catalog.trackIsrc(trackId)
+		const id = isrc ? await spotifyTrackId(isrc) : null
+		let url: string | null = null
+		if (id) {
+			const res = await fetch('https://spclient.wg.spotify.com/canvaz-cache/v0/canvases', {
+				method: 'POST',
+				body: canvasRequest(`spotify:track:${id}`),
+				headers: { authorization: `Bearer ${await spotifyToken()}`, accept: 'application/protobuf', 'content-type': 'application/x-www-form-urlencoded', 'accept-language': 'en', 'user-agent': 'Spotify/9.0.34.593 iOS/18.4 (iPhone15,3)' },
+				signal: AbortSignal.timeout(8000)
+			})
+			if (!res.ok) throw new Error(`canvaz ${res.status}`)
+			url = canvasUrl(Buffer.from(await res.arrayBuffer())) ?? null
+		}
+		canvases.set(trackId, { url, at: Date.now() })
+		return url
+	} catch (e) {
+		console.warn('canvas:', trackId, (e as Error).message)
+		// un errore si riprova fra un'ora, non a ogni brano
+		canvases.set(trackId, { url: null, at: Date.now() - 23 * HOUR })
+		return null
+	}
 }

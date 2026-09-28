@@ -87,6 +87,12 @@
 	{/if}
 	<p class="note">{t('La qualità si applica al brano successivo.')}</p>
 
+	<h2>{t('Riproduzione')}</h2>
+	<button class="row" onclick={() => ((settings.canvas = !settings.canvas), saveSettings())} role="switch" aria-checked={settings.canvas}>
+		<span>Canvas<small>{t('Brevi video in loop dietro al player, quando il brano ne ha uno. Consumano qualche MB a brano.')}</small></span>
+		<span class="switch" class:on={settings.canvas}></span>
+	</button>
+
 	<h2>{t('Spazio di archiviazione')}</h2>
 	<div class="row"><span>{t('Brani scaricati')}</span><span class="v">{downloads.ids.size}</span></div>
 	{#if space}

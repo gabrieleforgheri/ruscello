@@ -44,5 +44,9 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      # Il Canvas di Spotify dietro al player di yG Music (src/spotify.ts): il
+      # cookie sp_dc di un account Spotify, meglio gratuito e usa e getta.
+      # Vuoto = niente video, la copertina come sempre.
+      SPOTIFY_SP_DC: ${SPOTIFY_SP_DC:-}
     volumes:
       - ./data:/data

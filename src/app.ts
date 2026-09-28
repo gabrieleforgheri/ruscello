@@ -11,7 +11,7 @@ import * as catalog from './catalog.ts'
 import * as library from './library.ts'
 import * as E from './subsonic/entities.ts'
 import { connectEnabled, connectRouter } from './connect.ts'
-import { artistStats } from './spotify.ts'
+import { artistStats, canvas } from './spotify.ts'
 
 /* yG Music: il player di music.yrb4g.com, nel browser e installato sul
  * telefono (cartella app/, Svelte). Rifa' Navify (github.com/fredric27/navify)
@@ -147,6 +147,13 @@ function apiRouter() {
 	api.get('/artista/:id/ascolti', async (req, res) => {
 		res.set('Cache-Control', 'private, max-age=3600')
 		res.json(await artistStats(req.params.id).catch(() => ({ plays: {} })))
+	})
+
+	// il video in loop di Spotify dietro al player, quando c'e' (spotify.ts)
+	api.get('/brano/:id/canvas', async (req, res) => {
+		const url = await canvas(req.params.id)
+		res.set('Cache-Control', `private, max-age=${url ? 86400 : 3600}`)
+		res.json(url ? { url } : {})
 	})
 
 	// Connect: i dispositivi dell'utente si vedono e si comandano (connect.ts)

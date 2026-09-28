@@ -10,10 +10,12 @@ const saved = (() => {
 	}
 })()
 
-export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality }>({
+export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvas: boolean }>({
 	wifi: saved.wifi ?? 'high',
 	cell: saved.cell ?? 'normal',
-	download: saved.download ?? 'high'
+	download: saved.download ?? 'high',
+	// il video in loop dietro al player (NowPlaying.svelte): qualche MB a brano
+	canvas: saved.canvas ?? true
 })
 
 export function saveSettings() {

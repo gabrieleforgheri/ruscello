@@ -18,6 +18,7 @@
 	import SleepTimer from './SleepTimer.svelte'
 	import DeviceSheet from './DeviceSheet.svelte'
 	import { connect } from '../lib/connect.svelte.ts'
+	import { settings, onWifi } from '../lib/settings.svelte.ts'
 
 	/* Il player a tutto schermo (NowPlayingView.swift). Si chiude
 	 * trascinandolo giu' dalla parte alta; la copertina si scorre di lato per
@@ -42,6 +43,30 @@
 		}).catch(() => {})
 	})
 
+	// il Canvas di Spotify (src/spotify.ts): un video in loop al posto della
+	// copertina, quando il brano ce l'ha. Qualche MB: non coi dati mobili
+	// dichiarati, col risparmio dati o con meno animazioni
+	let canvas = $state<string>()
+	let canvasOn = $state(false)
+	let video = $state<HTMLVideoElement>()
+	$effect(() => {
+		const id = song?.id
+		canvas = undefined
+		canvasOn = false
+		const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+		if (!id || !settings.canvas || !navigator.onLine || onWifi() === false || saveData || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+		fetch(`/app/api/brano/${encodeURIComponent(id)}/canvas`, { credentials: 'same-origin' })
+			.then((r) => (r.ok ? r.json() : {}))
+			.then((d: { url?: string }) => player.current?.id === id && (canvas = d.url))
+			.catch(() => {})
+	})
+	// in pausa si ferma anche il video, come in Spotify
+	$effect(() => {
+		if (!video) return
+		if (player.playing) video.play().catch(() => {})
+		else video.pause()
+	})
+
 	// trascinare giu' chiude; di lato sulla copertina cambia brano
 	let dy = $state(0)
 	let dx = $state(0)
@@ -55,7 +80,12 @@
 </script>
 
 {#if song}
-	<div class="np" style:--tint={bg} style:--deep={deep} style:transform={dy ? `translateY(${dy}px)` : undefined} class:dragging={dy > 0}>
+	<div class="np" style:--tint={bg} style:--deep={deep} style:transform={dy ? `translateY(${dy}px)` : undefined} class:dragging={dy > 0} class:canvas={canvasOn}>
+		{#if canvas}
+			<div class="canvas-bg" aria-hidden="true">
+				<video src={canvas} bind:this={video} muted loop playsinline autoplay onplaying={() => (canvasOn = true)}></video>
+			</div>
+		{/if}
 		<div class="scroll" onscroll={(e) => (scrolled = e.currentTarget.scrollTop)}>
 			<div
 				class="player"
@@ -102,6 +132,7 @@
 
 				<div class="controls">
 					<div class="title-row">
+						{#if canvasOn}<div class="thumb"><Cover id={song.coverArt} size={120} radius="4px" /></div>{/if}
 						<div class="what">
 							<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{song.title}</button>
 							<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{#if player.suggested}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={10} /></span>{/if}{song.artist}</button>
@@ -190,9 +221,17 @@
 	.art-row.dragging { transition: none; }
 	.art { width: min(calc(100vw - 48px), 52vh, 560px); flex: none; box-shadow: 0 12px 44px rgb(0 0 0 / 0.45); border-radius: 6px; }
 	.art.side { box-shadow: none; opacity: 0.6; visibility: hidden; }
+	/* col Canvas la copertina grande lascia il posto al video */
+	.np.canvas .art { visibility: hidden; }
 	/* le copertine accanto si vedono solo mentre si trascina */
 	.peek .art.side { visibility: visible; }
 	.controls { flex: none; }
+	.canvas-bg { position: absolute; inset: 0; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+	.np.canvas .canvas-bg { opacity: 1; }
+	.canvas-bg video { width: 100%; height: 100%; object-fit: cover; }
+	/* scuro in alto e soprattutto in basso: titolo e comandi restano leggibili */
+	.canvas-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 0.35), transparent 18%, transparent 45%, rgb(0 0 0 / 0.8) 85%); }
+	.thumb { width: 48px; flex: none; }
 	.title-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 	.what { flex: 1; min-width: 0; }
 	.title { display: block; max-width: 100%; font-size: 22px; font-weight: 700; text-align: left; }

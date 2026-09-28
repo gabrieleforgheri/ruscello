@@ -72,6 +72,12 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
       Tutti / Playlist / Album / Artisti, che filtrano quadratini e file (i mix contano come playlist).
       Solo nell'app: "Musica / Audiolibri" servirebbe il genere dal server (molti album non ce l'hanno).
 
+- [x] Canvas di Spotify (28/09): il video in loop dietro al player a tutto schermo, al posto della
+      copertina (che va piccola accanto al titolo). `src/spotify.ts` `canvas()`: ISRC Deezer → id
+      Spotify (ricerca col token anonimo dell'embed) → canvaz-cache col token di un account vero
+      (cookie `SPOTIFY_SP_DC` nel `.env` del VPS, TOTP coi segreti di spot-secrets-go). Interruttore
+      in Impostazioni; non si carica coi dati mobili dichiarati, col risparmio dati, con meno animazioni.
+
 ## Dove sta cosa
 - `src/app.ts` (Ruscello): serve `dist/` su `/app/`, login, porta di prova.
   `src/sso.ts` `backTo`: dopo il login si torna alla pagina dell'app.
@@ -141,3 +147,7 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
 - Connect: iPhone non fa partire l'audio senza un tocco su quel telefono: "passa la musica"
   verso un iPhone che non ha ancora suonato mostra "Tocca play per ascoltare qui".
   EventSource non riprova dopo una risposta d'errore (502 in un riavvio): si riapre a mano.
+- Canvas: senza account i token anonimi non lo danno (embed: `canvas: null`; web player: 403 o
+  risposta vuota). Serve `sp_dc`; la ricerca per ISRC col token dell'account risponde 429, quindi
+  quella va col token dell'embed. Un video pesa anche 9 MB. Se si rompe (segreti TOTP ruotati,
+  cookie scaduto) nel log c'e' `canvas: tr-… <errore>` e il player mostra la copertina.

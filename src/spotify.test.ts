@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseArtistPage, parseKworb, titleKey } from './spotify.ts'
+import { canvasRequest, canvasUrl, parseArtistPage, parseKworb, titleKey, totp, totpKey } from './spotify.ts'
 
 test('Spotify: ascoltatori e brani dallo stato iniziale della pagina artista', () => {
 	const state = { entities: { items: { 'spotify:artist:A': { stats: { monthlyListeners: 4941393 }, discography: { topTracks: { items: [{ track: { name: 'Brivido', playcount: '167563344' } }] } } } } } }
@@ -21,4 +21,23 @@ test('lo stesso brano su Spotify e su Deezer', () => {
 	assert.equal(titleKey('MILANO TESTAROSSA (feat. Guè)'), titleKey('Milano Testarossa'))
 	assert.equal(titleKey('Hotel California - 2013 Remaster'), titleKey('Hotel California'))
 	assert.notEqual(titleKey('Brivido'), titleKey('Brividi'))
+})
+
+test('TOTP: il vettore della RFC 6238 (SHA1, t=59)', () => {
+	assert.equal(totp(Buffer.from('12345678901234567890'), 59_000), '287082')
+	assert.equal(totp(Buffer.from('12345678901234567890'), 1111111109_000), '081804')
+})
+
+test('Canvas: la richiesta protobuf e l\'URL nella risposta', () => {
+	const uri = 'spotify:track:7ijBMRypP26HhCStJoIWdn'
+	assert.deepEqual(canvasRequest(uri), Buffer.concat([Buffer.from([0x0a, 38, 0x0a, 36]), Buffer.from(uri)]))
+	const url = 'https://canvaz.scdn.co/upload/artist/A/video/e92d.cnvs.mp4'
+	// id, url (campo 2), poi il track_uri (campo 5, tag 0x2a = "*")
+	const body = Buffer.concat([Buffer.from([0x0a, 0x7f, 0x0a, 4]), Buffer.from('e92d'), Buffer.from([0x12, url.length]), Buffer.from(url), Buffer.from([0x2a, uri.length]), Buffer.from(uri)])
+	assert.equal(canvasUrl(body), url)
+	assert.equal(canvasUrl(Buffer.from([0x0a, 0x00])), undefined)
+})
+
+test('TOTP: la chiave dal segreto offuscato', () => {
+	assert.equal(totpKey([9, 10]).toString(), '00')
 })
