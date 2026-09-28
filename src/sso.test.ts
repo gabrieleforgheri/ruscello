@@ -155,7 +155,7 @@ test('API di yG Music: solo con la sessione e dallo stesso sito', async () => {
 	assert.equal((await get('/app/api/io', { cookie })).status, 401, 'senza Sec-Fetch-Site niente')
 	assert.equal((await get('/app/api/io', { 'sec-fetch-site': 'same-origin' })).status, 401, 'senza cookie niente')
 	const io = await (await get('/app/api/io', { cookie, 'sec-fetch-site': 'same-origin' })).json()
-	assert.deepEqual(io, { username: 'api', admin: false, connect: true })
+	assert.deepEqual(io, { username: 'api', admin: false, connect: true, searchTypingMs: 400 })
 	const stats = (await (await get('/app/api/statistiche?range=7d', { cookie, 'sec-fetch-site': 'same-origin' })).json()) as { overview: { listens: number }; people?: unknown }
 	assert.equal(stats.overview.listens, 0)
 	assert.equal(stats.people, undefined, 'niente dati degli altri utenti')

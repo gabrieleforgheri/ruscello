@@ -1,4 +1,6 @@
+import dc from 'node:diagnostics_channel'
 import { Agent, ProxyAgent, fetch, setGlobalDispatcher, type Dispatcher } from 'undici'
+import { param } from './db.ts'
 
 /** Akamai, in front of Deezer, can block the server's IP: 403 with an HTML
  *  page on every deezer.com host (VPS, 28/09/2026). From home it works,
@@ -36,10 +38,10 @@ async function directBlocked() {
 	}
 }
 
-/** Re-tests the direct exit, at most once every 30 seconds, so it can be
- *  called on every Deezer error without a second thought. */
+/** Re-tests the direct exit, at most once every `exitRecheckSeconds`, so it
+ *  can be called on every Deezer error without a second thought. */
 export async function checkExit() {
-	if (!proxy || Date.now() - checkedAt < 30_000) return
+	if (!proxy || Date.now() - checkedAt < param('exitRecheckSeconds') * 1000) return
 	checkedAt = Date.now()
 	const now = await directBlocked()
 	if (now === undefined || now === blocked) return
@@ -60,5 +62,58 @@ export async function startExit(changed: () => unknown) {
 	setGlobalDispatcher(new Uscita())
 	await checkExit()
 	onChange = changed
-	setInterval(checkExit, 5 * 60_000).unref()
+	const again = () => setTimeout(() => void checkExit().finally(again), param('exitCheckMinutes') * 60_000).unref()
+	again()
+}
+
+/* Requests to Deezer by kind, in hourly buckets for the last 24 hours: which
+ * part of Ruscello spends the quota (admin home). Undici's diagnostics channel
+ * sees every request, Node's fetch and lucida's alike, retries included. */
+const HOUR = 3_600_000
+const hours = new Map<number, Map<string, { n: number; proxy: number }>>()
+
+/** api /artist/:id/top, gw song.getData, audio, immagini; undefined if not Deezer. */
+export function trafficKind(url: URL): string | undefined {
+	const host = url.hostname
+	// ids and isrc:CODE fold, so the kinds stay a short fixed list
+	if (host === 'api.deezer.com') return `api ${url.pathname.replace(/\/[^/]*[\d:][^/]*/g, '/:id')}`
+	if (host === 'www.deezer.com' && url.pathname.startsWith('/ajax/gw-light')) return `gw ${url.searchParams.get('method') ?? '?'}`
+	if (/(^|\.)dzcdn\.net$/.test(host)) return host.includes('images') ? 'immagini' : 'audio'
+	if (DEEZER.test(host)) return host
+}
+
+dc.subscribe('undici:request:create', (message) => {
+	const { origin, path } = (message as { request: { origin: unknown; path: string } }).request
+	let url: URL
+	try {
+		url = new URL(path, String(origin))
+	} catch {
+		return
+	}
+	const kind = trafficKind(url)
+	if (!kind) return
+	const hour = Math.floor(Date.now() / HOUR)
+	let bucket = hours.get(hour)
+	if (!bucket) {
+		hours.set(hour, (bucket = new Map()))
+		for (const h of hours.keys()) if (h <= hour - 24) hours.delete(h)
+	}
+	const count = bucket.get(kind) ?? { n: 0, proxy: 0 }
+	count.n++
+	if (blocked && proxy && DEEZER.test(url.hostname)) count.proxy++
+	bucket.set(kind, count)
+})
+
+export function deezerTraffic() {
+	const now = Math.floor(Date.now() / HOUR)
+	const rows = new Map<string, { kind: string; hour: number; day: number; proxy: number }>()
+	for (const [hour, bucket] of hours)
+		for (const [kind, { n, proxy }] of bucket) {
+			const row = rows.get(kind) ?? { kind, hour: 0, day: 0, proxy: 0 }
+			row.day += n
+			row.proxy += proxy
+			if (hour === now) row.hour += n
+			rows.set(kind, row)
+		}
+	return [...rows.values()].sort((a, b) => b.day - a.day)
 }

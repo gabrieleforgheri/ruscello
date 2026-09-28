@@ -114,6 +114,15 @@ CREATE TABLE IF NOT EXISTS entities (
 );
 CREATE INDEX IF NOT EXISTS entities_kind ON entities(kind, name COLLATE NOCASE);
 
+-- api.deezer.com answers that are not searches (albums, artists, charts): they
+-- outlive a restart, so a deploy does not redo every call (catalog.ts dz()).
+CREATE TABLE IF NOT EXISTS deezer_memo (
+  path TEXT PRIMARY KEY,
+  at INTEGER NOT NULL,
+  text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS deezer_memo_at ON deezer_memo(at);
+
 CREATE TABLE IF NOT EXISTS stars (
   user_id INTEGER NOT NULL,
   entity_id TEXT NOT NULL,

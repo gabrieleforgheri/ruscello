@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getDb, getSetting, param, transaction } from './db.ts'
 import { trackArtists } from './deezer.ts'
+import { checkExit, exitVia } from './uscita.ts'
 import {
 	baseTitle,
 	byDeezerOrder,
@@ -118,9 +119,44 @@ const memo = new Map<string, { at: number; text: string }>()
  *  che la ricerca fa, senza passarlo a mano per tutta la catena. */
 const cancellation = new AsyncLocalStorage<AbortSignal>()
 
-async function dz<T>(path: string): Promise<T> {
+// Searches change with every keystroke and stay in memory for minutes; the
+// rest (albums, artists, playlists, charts) changes rarely: kept for hours and
+// on disk, so a restart does not redo the whole Home for everyone.
+const isSearch = (path: string) => path.startsWith('/search')
+const memoTtl = (path: string) => (isSearch(path) ? param('deezerMemoMinutes') * 60_000 : param('deezerMemoHours') * 3_600_000)
+let stored = 0
+
+function keep(path: string, text: string, at = Date.now()) {
+	memo.delete(path) // reinserita in fondo: l'ordine della Map e' l'eta'
+	memo.set(path, { at, text })
+	if (memo.size > param('deezerMemoMax')) memo.delete(memo.keys().next().value!)
+}
+
+function recall(path: string): string | undefined {
 	const hit = memo.get(path)
-	if (hit && Date.now() - hit.at < param('deezerMemoMinutes') * 60_000) return JSON.parse(hit.text) as T
+	if (hit && Date.now() - hit.at < memoTtl(path)) return hit.text
+	if (isSearch(path)) return undefined
+	const row = getDb().prepare('SELECT at, text FROM deezer_memo WHERE path = ?').get(path) as { at: number; text: string } | undefined
+	if (!row || Date.now() - row.at >= memoTtl(path)) return undefined
+	keep(path, row.text, row.at)
+	return row.text
+}
+
+function store(path: string, text: string) {
+	keep(path, text)
+	if (isSearch(path)) return
+	const db = getDb()
+	db.prepare('INSERT INTO deezer_memo (path, at, text) VALUES (?, ?, ?) ON CONFLICT(path) DO UPDATE SET at = excluded.at, text = excluded.text').run(path, Date.now(), text)
+	// ponytail: expired and excess rows go every 200 writes, a timer if that ever lags
+	if (++stored % 200 === 0) {
+		db.prepare('DELETE FROM deezer_memo WHERE at < ?').run(Date.now() - memoTtl(path))
+		db.prepare('DELETE FROM deezer_memo WHERE path NOT IN (SELECT path FROM deezer_memo ORDER BY at DESC LIMIT ?)').run(param('deezerMemoDiskMax'))
+	}
+}
+
+async function dz<T>(path: string): Promise<T> {
+	const hit = recall(path)
+	if (hit !== undefined) return JSON.parse(hit) as T
 	const signal = cancellation.getStore()
 	signal?.throwIfAborted()
 	return gate(async () => {
@@ -146,12 +182,20 @@ async function dz<T>(path: string): Promise<T> {
 			try {
 				body = JSON.parse(text)
 			} catch {
+				// The same 403 page is the CDN's quota or a block on the whole IP
+				// (seen 28/09/2026). A block switches exit (uscita.ts) and the
+				// retry goes through the proxy at once; a 403 from the proxy too
+				// means both exits are blocked, and retrying only hammers Akamai.
+				if (res.status === 403) {
+					const via = exitVia()
+					await checkExit()
+					if (via === 'proxy') throw new Error('Deezer: accesso negato anche dal proxy (HTTP 403)')
+					if (exitVia() === 'proxy') continue
+				}
 				body = { error: { type: 'Exception', message: `quota (HTTP ${res.status}, risposta non JSON)` } }
 			}
 			if (!body?.error) {
-				memo.delete(path) // reinserita in fondo: l'ordine della Map e' l'eta'
-				memo.set(path, { at: Date.now(), text })
-				if (memo.size > param('deezerMemoMax')) memo.delete(memo.keys().next().value!)
+				store(path, text)
 				return body as T
 			}
 			if (body.error.type === 'Exception' && /quota/i.test(body.error.message ?? '')) {
@@ -374,7 +418,9 @@ async function playlistTracks(deezerId: string, limit: number): Promise<CTrack[]
 /** Solo i metadati, follower compresi: 3 KB e ~90 ms, contro i 150-390 KB e
  *  fino a 2,5 s della playlist intera con i suoi 100 brani. */
 async function playlistMeta(deezerId: string): Promise<CAlbum> {
-	return toDzPlaylist(await dz<Raw>(`/playlist/${deezerId}?limit=1`))
+	const item = toDzPlaylist(await dz<Raw>(`/playlist/${deezerId}?limit=1`))
+	remember(item) // its followers answer the next search without a call
+	return item
 }
 
 /** Una sola chiamata: da' i metadati della playlist (fan compresi, che la
@@ -1082,7 +1128,11 @@ async function runSearch(
 	const completedArtists = Promise.all(topArtists.map((a, i) => (i < param('completeArtists') ? completeArtist(a) : a)))
 	const opened = await Promise.all(
 		openable.slice(0, probes).map(async ({ raw, position }) => {
-			const item = await playlistMeta(String(raw.id)).catch(() => undefined)
+			// followers of a big playlist move slowly: an old count is as good for
+			// telling a genre's reference from a private list, and costs no call
+			// (typing "calcutta paracetamolo" opened 22 playlists)
+			const known = cached<CAlbum>(dzPlaylistId(raw.id), true)
+			const item = known?.popularity !== undefined ? known : await playlistMeta(String(raw.id)).catch(() => undefined)
 			if (!item) return undefined
 			const text = Math.max(textScore(q, item.name), deezerText(position))
 			const fans = item.popularity ?? 0
@@ -1152,7 +1202,8 @@ async function runSearch(
  *  volta che l'artista compare, poi resta in cache. */
 async function completeArtist(a: CArtist): Promise<CArtist> {
 	if (a.cover && a.albumCount !== undefined) return a
-	const hit = cached<CArtist>(a.id)
+	// even stale: a photo and an album count are fine a few weeks old
+	const hit = cached<CArtist>(a.id, true)
 	if (hit?.cover && hit.albumCount !== undefined) return hit
 	try {
 		return toArtist(await dz<Raw>(`/artist/${a.deezerId}`))

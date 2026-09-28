@@ -99,10 +99,18 @@ export const PARAMS: Param[] = [
 		help: 'Titoli, durate e generi salvati: oltre si richiedono a Deezer.'
 	}),
 	n({
-		key: 'deezerMemoMinutes', section: 'cache', group: 'Metadati', label: 'Memoria delle risposte Deezer (minuti)', default: 10, min: 0,
+		key: 'deezerMemoMinutes', section: 'cache', group: 'Metadati', label: 'Memoria delle ricerche Deezer (minuti)', default: 10, min: 0,
 		help: 'Chi scrive lettera per lettera rifà le stesse chiamate a pochi secondi di distanza.'
 	}),
+	n({
+		key: 'deezerMemoHours', section: 'cache', group: 'Metadati', label: 'Memoria delle altre risposte Deezer (ore)', default: 6, min: 0,
+		help: 'Album, artisti, playlist, classifiche: cambiano di rado e restano anche dopo un riavvio. Meno chiamate, ma un disco appena uscito può comparire con qualche ora di ritardo.'
+	}),
 	n({ key: 'deezerMemoMax', section: 'cache', group: 'Metadati', label: 'Risposte Deezer in memoria', default: 1000, min: 0 }),
+	n({
+		key: 'deezerMemoDiskMax', section: 'cache', group: 'Metadati', label: 'Risposte Deezer salvate su disco', default: 5000, min: 0,
+		help: 'Tetto della memoria in ore: oltre si tolgono le più vecchie. Una playlist intera pesa fino a 400 KB.'
+	}),
 	n({ key: 'lyricsMemoMinutes', section: 'cache', group: 'Metadati', label: 'Memoria dei testi (minuti)', default: 60, min: 0 }),
 	n({ key: 'lyricsMemoMax', section: 'cache', group: 'Metadati', label: 'Testi in memoria', default: 500, min: 0 }),
 
@@ -139,6 +147,10 @@ export const PARAMS: Param[] = [
 	n({ key: 'completeArtists', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Artisti completati col numero di album', default: 8, min: 0 }),
 	n({ key: 'fansDepth', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Brani di cui si verificano gli autori', default: 12, min: 0 }),
 	n({ key: 'fansCalls', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Autori chiesti a Deezer per ricerca', default: 8, min: 0 }),
+	n({
+		key: 'searchTypingMs', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Attesa di yG Music dopo l\'ultimo tasto (ms)', default: 400, min: 0, max: 2000,
+		help: 'Ogni parola scritta a metà che parte è una ricerca intera, fino a una ventina di chiamate a Deezer. Più alta: meno chiamate, risultati un attimo dopo.'
+	}),
 	n({ key: 'lyricWords', section: 'ricerca', group: 'Ricerca per verso', label: 'Parole minime perché sia un verso', default: 5, min: 1 }),
 	n({ key: 'lyricWeak', section: 'ricerca', group: 'Ricerca per verso', label: 'Punteggio sotto cui si prova col verso', default: 0.8, ...share }),
 	n({ key: 'lyricProbeTimeoutMs', section: 'ricerca', group: 'Ricerca per verso', label: 'Attesa massima del catalogo Apple (ms)', default: 2500, min: 100 }),
@@ -180,7 +192,14 @@ export const PARAMS: Param[] = [
 	/* ---------- rete ---------- */
 	n({ key: 'deezerConcurrency', section: 'rete', group: 'API Deezer', label: 'Chiamate contemporanee', default: 8, min: 1, help: 'Deezer concede circa 50 richieste ogni 5 secondi per IP.' }),
 	n({ key: 'deezerRetries', section: 'rete', group: 'API Deezer', label: 'Tentativi quando Deezer dice "quota"', default: 3, min: 1 }),
-	n({ key: 'deezerRetryDelayMs', section: 'rete', group: 'API Deezer', label: 'Attesa fra i tentativi (ms, cresce a ogni tentativo)', default: 1500, min: 0 })
+	n({ key: 'deezerRetryDelayMs', section: 'rete', group: 'API Deezer', label: 'Attesa fra i tentativi (ms, cresce a ogni tentativo)', default: 1500, min: 0 }),
+	n({
+		key: 'exitCheckMinutes', section: 'rete', group: 'Uscita verso Deezer', label: 'Controllo del blocco ogni (minuti)', default: 5, min: 1,
+		help: 'Con DEEZER_PROXY: quanto spesso si riprova l\'uscita diretta, per passare dal proxy di casa o tornarne.'
+	}),
+	n({
+		key: 'exitRecheckSeconds', section: 'rete', group: 'Uscita verso Deezer', label: 'Controllo dopo un errore, al massimo ogni (secondi)', default: 30, min: 5
+	})
 ]
 
 export const DEFAULT_SETTINGS: Record<string, string> = Object.fromEntries(PARAMS.map((p) => [p.key, p.default]))

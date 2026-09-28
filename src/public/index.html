@@ -223,6 +223,17 @@ $('#backdrop').addEventListener('click', () => setRail(true))
 
 let state, users = []
 
+// what spends Deezer's quota: counted since the last restart, at most 24 hours
+function trafficTable(rows) {
+	if (!rows?.length) return '<p class="muted">Nessuna richiesta dall\'avvio.</p>'
+	const total = (k) => rows.reduce((s, r) => s + r[k], 0)
+	const proxy = total('proxy') > 0
+	const row = (r, strong) => `<tr${strong ? ' style="font-weight:600"' : ''}><td>${esc(r.kind)}</td><td class="num">${r.hour}</td><td class="num">${r.day}</td>${proxy ? `<td class="num">${r.proxy}</td>` : ''}</tr>`
+	return `<table><thead><tr><th>Tipo</th><th class="num">Quest'ora</th><th class="num">24 ore</th>${proxy ? '<th class="num">Via casa</th>' : ''}</tr></thead><tbody>
+		${row({ kind: 'Totale', hour: total('hour'), day: total('day'), proxy: total('proxy') }, true)}${rows.map((r) => row(r)).join('')}</tbody></table>
+		<p class="muted small" style="margin:8px 0 0">Contate dall'ultimo avvio, al massimo le ultime 24 ore. "api" sono ricerca e metadati, "gw" il sito di Deezer (account, dimensioni dei file), "audio" i brani scaricati.</p>`
+}
+
 async function home() {
 	const [status, live, week] = await Promise.all([api('/status'), api('/stats/live'), api('/stats/server?range=7d')])
 	users = live.users
@@ -245,6 +256,7 @@ async function home() {
 			</ul>
 			<p class="muted small" style="margin:8px 0 0">Controlli esterni di ${ago(status.checkedAt)}, ripetuti al massimo una volta al minuto.</p>
 		</section>
+		<section><h2>Richieste a Deezer</h2>${trafficTable(status.traffic)}</section>
 		<section><h2>Ascoltatori attuali</h2>${liveCards(live.playing)}</section>
 		<div class="cols">
 			<section><h2>Ascolti</h2>

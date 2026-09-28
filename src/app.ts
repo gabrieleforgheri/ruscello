@@ -6,6 +6,7 @@ import { isImage, MAX_COVER, saveCover } from './covers.ts'
 import { writable } from './playlists.ts'
 import * as stats from './stats.ts'
 import { home } from './home.ts'
+import { param } from './db.ts'
 import * as mixes from './mixes.ts'
 import * as catalog from './catalog.ts'
 import * as library from './library.ts'
@@ -69,7 +70,13 @@ function apiRouter() {
 
 	// chi e' collegato: l'iniziale in cima alla Home e il menu
 	api.get('/io', (req, res) => {
-		res.json({ username: req.user!.username, admin: req.user!.is_admin === 1, connect: connectEnabled(req.user!.id) })
+		res.json({
+			username: req.user!.username,
+			admin: req.user!.is_admin === 1,
+			connect: connectEnabled(req.user!.id),
+			// the search pause is a server setting: it is Deezer's quota it protects
+			searchTypingMs: param('searchTypingMs')
+		})
 	})
 
 	// Le statistiche d'ascolto dell'utente (le stesse del pannello, stats.ts),

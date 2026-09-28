@@ -33,6 +33,7 @@
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { t } from '../lib/i18n.ts'
 	import { layout } from '../lib/layout.svelte.ts'
+	import { me } from '../lib/me.svelte.ts'
 	import SongRow from '../components/SongRow.svelte'
 	import Cover from '../components/Cover.svelte'
 	import Chip from '../components/Chip.svelte'
@@ -71,7 +72,10 @@
 			return
 		}
 		loading = true
-		// un attimo di pausa fra una lettera e l'altra: niente richiesta per ogni tasto
+		// un attimo di pausa fra una lettera e l'altra: niente richiesta per ogni tasto.
+		// 400 ms by default, not 250: on a phone the gap between letters often
+		// passed 250, and every half-typed word cost Deezer up to twenty calls.
+		// A server setting (searchTypingMs), sent with /app/api/io
 		timer = setTimeout(async () => {
 			const r = await search(text, 20).catch(() => undefined)
 			if (text === query.q.trim()) {
@@ -79,7 +83,7 @@
 				failed = !r
 				loading = false
 			}
-		}, 250)
+		}, me.searchTypingMs)
 	})
 
 	// toccato un risultato la tastiera si chiude (su iPhone un bottone non toglie il fuoco al campo)
