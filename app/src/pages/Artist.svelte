@@ -106,7 +106,7 @@
 		{/if}
 		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(false)} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
 		<span class="grow"></span>
-		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, top)} />
+		<PlayButton playing={player.isFrom(context) && player.playing} disabled={!topReady} onclick={() => player.playFrom(context, top)} />
 	</div>
 	{#if topReady && statsReady}
 	{#if top.length}

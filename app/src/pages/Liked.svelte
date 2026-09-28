@@ -58,7 +58,7 @@
 		<DownloadButton id="liked" onclick={() => downloads.toggle({ kind: 'liked' }, library.songs)} />
 		<span class="grow"></span>
 		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(smartOk)} aria-label={t('Riproduzione casuale')}><Icon name={player.q.shuffle && player.q.smart && smartOk ? 'shuffle-smart' : 'shuffle'} size={24} /></button>
-		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
+		<PlayButton playing={player.isFrom(context) && player.playing} disabled={!library.loaded} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
 	</div>
 </div>
 {#each rows as r, i (r.pick ? 'consiglio' + r.song.id : r.row.song.id)}

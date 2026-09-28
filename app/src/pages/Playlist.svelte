@@ -149,7 +149,7 @@
 			<button class="dsort" onclick={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })}>{SORTS.find(([v]) => v === sort)?.[1]}<Icon name="list" size={18} /></button>
 		{/if}
 		<button class="icon press shuffle" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(smartOk)} aria-label={t('Riproduzione casuale')}><Icon name={player.q.shuffle && player.q.smart && smartOk ? 'shuffle-smart' : 'shuffle'} size={24} /></button>
-		<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
+		<PlayButton playing={player.isFrom(context) && player.playing} disabled={!playlist} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
 	</div>
 	{#if own && playlist}
 		<div class="chips">
