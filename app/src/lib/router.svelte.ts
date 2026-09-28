@@ -115,6 +115,9 @@ export function go(route: Route) {
 		history.go(-overlays.length)
 		return
 	}
+	// doppio tocco su una card: la stessa pagina due volte chiedeva due "indietro"
+	const top = live(nav.tab).at(-1)
+	if (top && pathOf(top.route) === pathOf(route)) return
 	const p = page(route, 'enter')
 	nav.stacks[nav.tab].push(p)
 	history.pushState(mark(nav.tab, live(nav.tab).length - 1), '', pathOf(route))
