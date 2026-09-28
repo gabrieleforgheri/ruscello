@@ -87,11 +87,16 @@
 	{/if}
 	<p class="note">{t('La qualità si applica al brano successivo.')}</p>
 
-	<h2>{t('Riproduzione')}</h2>
-	<button class="row" onclick={() => ((settings.canvas = !settings.canvas), saveSettings())} role="switch" aria-checked={settings.canvas}>
-		<span>Canvas<small>{t('Brevi video in loop dietro al player, quando il brano ne ha uno. Consumano qualche MB a brano.')}</small></span>
-		<span class="switch" class:on={settings.canvas}></span>
+	<h2>Canvas</h2>
+	<button class="row" onclick={() => ((settings.canvasWifi = !settings.canvasWifi), saveSettings())} role="switch" aria-checked={settings.canvasWifi}>
+		<span>{t('Con il Wi-Fi')}</span>
+		<span class="switch" class:on={settings.canvasWifi}></span>
 	</button>
+	<button class="row" onclick={() => ((settings.canvasCell = !settings.canvasCell), saveSettings())} role="switch" aria-checked={settings.canvasCell}>
+		<span>{t('Con i dati mobili')}</span>
+		<span class="switch" class:on={settings.canvasCell}></span>
+	</button>
+	<p class="note">{t('Brevi video in loop al posto della copertina, quando il brano ne ha uno. Consumano qualche MB a brano.')}{#if onWifi() === undefined}{' '}{t('Questo telefono non dice all’app se è in Wi-Fi: vale l’impostazione dei dati mobili.')}{/if}</p>
 
 	<h2>{t('Spazio di archiviazione')}</h2>
 	<div class="row"><span>{t('Brani scaricati')}</span><span class="v">{downloads.ids.size}</span></div>

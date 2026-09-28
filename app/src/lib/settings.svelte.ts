@@ -10,12 +10,13 @@ const saved = (() => {
 	}
 })()
 
-export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvas: boolean }>({
+export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean }>({
 	wifi: saved.wifi ?? 'high',
 	cell: saved.cell ?? 'normal',
 	download: saved.download ?? 'high',
-	// il video in loop dietro al player (NowPlaying.svelte): qualche MB a brano
-	canvas: saved.canvas ?? true
+	// il Canvas nel player (NowPlaying.svelte), qualche MB a brano: col Wi-Fi e coi dati mobili
+	canvasWifi: saved.canvasWifi ?? saved.canvas ?? true,
+	canvasCell: saved.canvasCell ?? saved.canvas ?? true
 })
 
 export function saveSettings() {
@@ -41,3 +42,7 @@ export function onWifi(): boolean | undefined {
 }
 
 export const streamQuality = (): Quality => (onWifi() ? settings.wifi : settings.cell)
+
+/** Se caricare il Canvas adesso: come la qualita', senza sapere se e' Wi-Fi
+ *  (iPhone) vale l'impostazione dei dati mobili. */
+export const canvasAllowed = () => (onWifi() ? settings.canvasWifi : settings.canvasCell)

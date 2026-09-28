@@ -174,24 +174,29 @@ async function anonymousToken(): Promise<string> {
 	return value
 }
 
-// l'id Spotify di un ISRC non cambia: senza scadenza
-const trackIds = new Map<string, string | null>()
-async function spotifyTrackId(isrc: string): Promise<string | null> {
+// gli id Spotify di un ISRC non cambiano: senza scadenza. Sono piu' d'uno
+// (singolo, album, deluxe, raccolte) e il Canvas sta su uno solo, mentre la
+// ricerca mette spesso prima il singolo: si chiedono tutti in una richiesta
+const trackIds = new Map<string, string[]>()
+async function spotifyTrackIds(isrc: string): Promise<string[]> {
 	if (trackIds.has(isrc)) return trackIds.get(isrc)!
-	const res = await fetch(`https://api.spotify.com/v1/search?q=isrc:${encodeURIComponent(isrc)}&type=track&limit=1`, {
+	const res = await fetch(`https://api.spotify.com/v1/search?q=isrc:${encodeURIComponent(isrc)}&type=track&limit=10`, {
 		headers: { authorization: `Bearer ${await anonymousToken()}` },
 		signal: AbortSignal.timeout(8000)
 	})
 	if (!res.ok) throw new Error(`spotify search ${res.status}`)
-	const id: string | null = ((await res.json()) as any)?.tracks?.items?.[0]?.id ?? null
-	trackIds.set(isrc, id)
-	return id
+	const ids: string[] = (((await res.json()) as any)?.tracks?.items ?? []).map((t: { id: string }) => t.id)
+	trackIds.set(isrc, ids)
+	return ids
 }
 
-/** La richiesta protobuf di canvaz-cache: { tracks: [{ track_uri }] }. */
-export function canvasRequest(uri: string): Buffer {
-	const u = Buffer.from(uri)
-	return Buffer.concat([Buffer.from([0x0a, u.length + 2, 0x0a, u.length]), u])
+/** La richiesta protobuf di canvaz-cache: { tracks: [{ track_uri }, ...] }.
+ *  Risponde solo per i brani che un Canvas ce l'hanno. */
+export function canvasRequest(uris: string[]): Buffer {
+	return Buffer.concat(uris.map((uri) => {
+		const u = Buffer.from(uri)
+		return Buffer.concat([Buffer.from([0x0a, u.length + 2, 0x0a, u.length]), u])
+	}))
 }
 
 /** L'URL del video nella risposta protobuf.
@@ -207,12 +212,12 @@ export async function canvas(trackId: string): Promise<string | null> {
 	if (hit && Date.now() - hit.at < 24 * HOUR) return hit.url
 	try {
 		const isrc = await catalog.trackIsrc(trackId)
-		const id = isrc ? await spotifyTrackId(isrc) : null
+		const ids = isrc ? await spotifyTrackIds(isrc) : []
 		let url: string | null = null
-		if (id) {
+		if (ids.length) {
 			const res = await fetch('https://spclient.wg.spotify.com/canvaz-cache/v0/canvases', {
 				method: 'POST',
-				body: canvasRequest(`spotify:track:${id}`),
+				body: canvasRequest(ids.map((id) => `spotify:track:${id}`)),
 				headers: { authorization: `Bearer ${await spotifyToken()}`, accept: 'application/protobuf', 'content-type': 'application/x-www-form-urlencoded', 'accept-language': 'en', 'user-agent': 'Spotify/9.0.34.593 iOS/18.4 (iPhone15,3)' },
 				signal: AbortSignal.timeout(8000)
 			})

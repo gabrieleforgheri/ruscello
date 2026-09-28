@@ -18,7 +18,7 @@
 	import SleepTimer from './SleepTimer.svelte'
 	import DeviceSheet from './DeviceSheet.svelte'
 	import { connect } from '../lib/connect.svelte.ts'
-	import { settings, onWifi } from '../lib/settings.svelte.ts'
+	import { canvasAllowed } from '../lib/settings.svelte.ts'
 
 	/* Il player a tutto schermo (NowPlayingView.swift). Si chiude
 	 * trascinandolo giu' dalla parte alta; la copertina si scorre di lato per
@@ -44,8 +44,8 @@
 	})
 
 	// il Canvas di Spotify (src/spotify.ts): un video in loop al posto della
-	// copertina, quando il brano ce l'ha. Qualche MB: non coi dati mobili
-	// dichiarati, col risparmio dati o con meno animazioni
+	// copertina, quando il brano ce l'ha. Qualche MB: si sceglie in Impostazioni
+	// per Wi-Fi e dati mobili; mai col risparmio dati o con meno animazioni
 	let canvas = $state<string>()
 	let canvasOn = $state(false)
 	let video = $state<HTMLVideoElement>()
@@ -54,7 +54,7 @@
 		canvas = undefined
 		canvasOn = false
 		const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-		if (!id || !settings.canvas || !navigator.onLine || onWifi() === false || saveData || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+		if (!id || !canvasAllowed() || !navigator.onLine || saveData || matchMedia('(prefers-reduced-motion: reduce)').matches) return
 		fetch(`/app/api/brano/${encodeURIComponent(id)}/canvas`, { credentials: 'same-origin' })
 			.then((r) => (r.ok ? r.json() : {}))
 			.then((d: { url?: string }) => player.current?.id === id && (canvas = d.url))

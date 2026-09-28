@@ -30,7 +30,9 @@ test('TOTP: il vettore della RFC 6238 (SHA1, t=59)', () => {
 
 test('Canvas: la richiesta protobuf e l\'URL nella risposta', () => {
 	const uri = 'spotify:track:7ijBMRypP26HhCStJoIWdn'
-	assert.deepEqual(canvasRequest(uri), Buffer.concat([Buffer.from([0x0a, 38, 0x0a, 36]), Buffer.from(uri)]))
+	const one = Buffer.concat([Buffer.from([0x0a, 38, 0x0a, 36]), Buffer.from(uri)])
+	assert.deepEqual(canvasRequest([uri]), one)
+	assert.deepEqual(canvasRequest([uri, uri]), Buffer.concat([one, one]))
 	const url = 'https://canvaz.scdn.co/upload/artist/A/video/e92d.cnvs.mp4'
 	// id, url (campo 2), poi il track_uri (campo 5, tag 0x2a = "*")
 	const body = Buffer.concat([Buffer.from([0x0a, 0x7f, 0x0a, 4]), Buffer.from('e92d'), Buffer.from([0x12, url.length]), Buffer.from(url), Buffer.from([0x2a, uri.length]), Buffer.from(uri)])
