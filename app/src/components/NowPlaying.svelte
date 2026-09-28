@@ -83,7 +83,7 @@
 	<div class="np" style:--tint={bg} style:--deep={deep} style:transform={dy ? `translateY(${dy}px)` : undefined} class:dragging={dy > 0} class:canvas={canvasOn}>
 		{#if canvas}
 			<div class="canvas-bg" aria-hidden="true">
-				<video src={canvas} bind:this={video} muted loop playsinline autoplay onplaying={() => (canvasOn = true)}></video>
+				<video src={canvas} bind:this={video} muted loop playsinline onloadeddata={() => (canvasOn = true)}></video>
 			</div>
 		{/if}
 		<div class="scroll" onscroll={(e) => (scrolled = e.currentTarget.scrollTop)}>
