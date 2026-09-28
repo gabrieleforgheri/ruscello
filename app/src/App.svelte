@@ -18,7 +18,9 @@
 	import Toasts from './components/Toasts.svelte'
 	import InstallSheet from './components/InstallSheet.svelte'
 	import { statusbar, setThemeColor, BASE } from './lib/statusbar.svelte.ts'
-	import { layout } from './lib/layout.svelte.ts'
+	import { layout, saveWidths, LIB_ICONS, LIB_SNAP, LIB_MIN, LIB_MAX, PANEL_MIN, PANEL_MAX, MAIN_MIN } from './lib/layout.svelte.ts'
+	import Resizer from './components/Resizer.svelte'
+	import { tick } from 'svelte'
 	import { popOverlay } from './lib/router.svelte.ts'
 	import PlayerBar from './components/PlayerBar.svelte'
 	import DesktopTop from './components/DesktopTop.svelte'
@@ -42,6 +44,53 @@
 	// il pannello "in riproduzione" c'e' solo se qualcosa suona
 	const panel = $derived(layout.panel === 'now' && !player.current ? null : layout.panel)
 	let libScroll = $state(0)
+
+	/* Side panels resized from their inner edge, like Spotify desktop; the
+	 * middle keeps at least MAIN_MIN. 16 = the page padding, 16 = the two gaps. */
+	let innerWidth = $state(window.innerWidth)
+	let libEl = $state<HTMLElement>()
+	const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi))
+	const compact = $derived(layout.libWidth <= LIB_ICONS)
+	const panelW = $derived(panel ? clamp(layout.panelWidth, PANEL_MIN, Math.min(PANEL_MAX, innerWidth - 32 - MAIN_MIN - (compact ? LIB_ICONS : LIB_MIN))) : 0)
+	const libMax = $derived(Math.min(LIB_MAX, innerWidth - 32 - MAIN_MIN - panelW))
+	const libW = $derived(compact ? LIB_ICONS : clamp(layout.libWidth, LIB_MIN, libMax))
+	let w0 = 0
+	const libResize = {
+		onstart: () => (w0 = libW),
+		onmove: (dx: number) => {
+			const w = w0 + dx
+			layout.libWidth = w < LIB_SNAP ? LIB_ICONS : clamp(w, LIB_MIN, libMax)
+		},
+		onend: saveWidths,
+		// Excel-style: the narrowest width where every name and its cover fit
+		onfit: async () => {
+			if (compact) {
+				layout.libWidth = LIB_MAX
+				await tick()
+			}
+			const el = libEl
+			if (!el) return
+			// a Range measures the whole text, fractions included (scrollWidth rounds down and cuts the last letter)
+			let text = 0
+			const range = document.createRange()
+			for (const n of el.querySelectorAll<HTMLElement>('.item .name, .item .sub')) {
+				range.selectNodeContents(n)
+				text = Math.max(text, range.getBoundingClientRect().width)
+			}
+			// row: 8 + 8 list padding, 8 + 8 item padding, 48 cover, 12 gap; plus a visible scrollbar
+			layout.libWidth = clamp(Math.ceil(text) + 1 + 92 + (el.offsetWidth - el.clientWidth), LIB_MIN, libMax)
+			saveWidths()
+		}
+	}
+	const panelResize = {
+		onstart: () => (w0 = panelW),
+		onmove: (dx: number) => (layout.panelWidth = clamp(w0 - dx, PANEL_MIN, Math.min(PANEL_MAX, innerWidth - 32 - MAIN_MIN - libW))),
+		onend: saveWidths,
+		onfit: () => {
+			layout.panelWidth = PANEL_MIN
+			saveWidths()
+		}
+	}
 
 	/* Sul computer, da tastiera come Spotify: spazio play/pausa, Cmd/Ctrl +
 	 * frecce brano dopo e prima, Esc chiude menu e schermate. Non mentre si
@@ -90,12 +139,13 @@
 	const dock = $derived(player.current ? 'calc(var(--mini-h) + 6px + var(--tab-h) + var(--safe-bottom) + 6px)' : 'calc(var(--tab-h) + var(--safe-bottom) + 6px)')
 </script>
 
-<svelte:window onkeydown={keys} />
+<svelte:window onkeydown={keys} bind:innerWidth />
 
 <div class="app" class:wide class:desktop style:--bar-h={desktop && player.remote ? '96px' : undefined} style:--dock-h={desktop ? '0px' : wide ? (player.current ? 'calc(var(--mini-h) + 16px + var(--safe-bottom))' : '0px') : dock}>
 	{#if desktop}
 		<DesktopTop />
-		<aside class="lib-side" onscroll={(e) => (libScroll = e.currentTarget.scrollTop)}><Library scrollY={libScroll} side /></aside>
+		<aside class="lib-side" bind:this={libEl} style:width="{libW}px" onscroll={(e) => (libScroll = e.currentTarget.scrollTop)}><Library scrollY={libScroll} side {compact} /></aside>
+		<div class="grip-lib"><Resizer {...libResize} /></div>
 	{:else if wide}<SideNav />{/if}
 	<main>
 		{#each ['home', 'search', 'library'] as const as tab}
@@ -110,7 +160,8 @@
 		{/if}
 	</main>
 	{#if desktop && panel}
-		<aside class="panel">
+		<div class="grip-panel"><Resizer {...panelResize} /></div>
+		<aside class="panel" style:width="{panelW}px">
 			{#if panel === 'now'}<NowPanel tint={lyricsTint} />{:else if panel === 'queue'}<Queue embedded />{:else}<LyricsFull tint={lyricsTint} embedded />{/if}
 		</aside>
 	{/if}
@@ -141,8 +192,12 @@
 	   barra dei comandi sotto a tutta larghezza */
 	.desktop { bottom: var(--bar-h); display: grid; grid-template: 'top top top' 64px 'lib main panel' minmax(0, 1fr) / auto minmax(0, 1fr) auto; column-gap: 8px; padding: 0 8px 8px; background: #000; }
 	.desktop :global(.topbar) { grid-area: top; }
-	.lib-side { grid-area: lib; width: clamp(240px, 22vw, 340px); overflow-y: auto; border-radius: 8px; background: var(--base); }
+	.lib-side { grid-area: lib; overflow-y: auto; border-radius: 8px; background: var(--base); }
 	.desktop main { grid-area: main; border-radius: 8px; overflow: hidden; background: var(--base); }
-	.panel { grid-area: panel; width: clamp(280px, 24vw, 400px); min-width: 0; }
+	.panel { grid-area: panel; min-width: 0; }
+	/* the handles sit in the 8px gaps, over the panels' edges */
+	.grip-lib, .grip-panel { display: flex; }
+	.grip-lib { grid-area: lib; justify-self: end; margin-right: -10px; }
+	.grip-panel { grid-area: panel; justify-self: start; margin-left: -10px; }
 	.player-bar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--bar-h); z-index: 20; }
 </style>

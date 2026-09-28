@@ -213,7 +213,7 @@
 	.dfind .icon { width: 32px; height: 32px; }
 	.dfind input { width: 180px; background: none; border: 0; outline: none; color: var(--text); font: inherit; font-size: 14px; user-select: text; -webkit-user-select: text; }
 	.dfind input::-webkit-search-cancel-button { display: none; }
-	.dsort { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+	.dsort { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); white-space: nowrap; }
 	.dsort:hover, .dfind .icon:hover { color: var(--text); }
 	:global(html.desktop) .chips { padding: 0 24px 20px; }
 	:global(html.desktop) .chip { font-size: 14px; font-weight: 700; padding: 8px 16px; }

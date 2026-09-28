@@ -20,7 +20,7 @@
 	import { api, getPlaylist, similarSongs, type Album, type Artist, type Playlist } from '../lib/subsonic.ts'
 	import { recents } from '../lib/recents.svelte.ts'
 	import { isPinned, pins, togglePin } from '../lib/pins.svelte.ts'
-	import { layout } from '../lib/layout.svelte.ts'
+	import { layout, saveWidths } from '../lib/layout.svelte.ts'
 	import { openContextMenu, type MenuItem } from '../lib/contextmenu.svelte.ts'
 	import { pathOf } from '../lib/router.svelte.ts'
 	import { songsOf } from '../lib/collection.ts'
@@ -31,7 +31,9 @@
 	 * ascoltati, con filtri, ordinamento e lista o griglia. Sul computer sta
 	 * sempre nella colonna a sinistra (`side`), come "La tua libreria" di
 	 * Spotify desktop, e il tasto destro apre il menu accanto al puntatore. */
-	let { scrollY, side = false }: { scrollY: number; side?: boolean } = $props()
+	/* `compact`: the desktop column dragged narrow, only covers like Spotify's
+	 * collapsed library; the library icon opens it again. */
+	let { scrollY, side = false, compact = false }: { scrollY: number; side?: boolean; compact?: boolean } = $props()
 	// la sorgente che sta suonando ha il titolo verde, come in Spotify
 	const playing = (kind: string, id: string) => player.context?.kind === kind && player.context.id === id
 
@@ -171,7 +173,13 @@
 	}
 </script>
 
-<div class="lib" class:side>
+<div class="lib" class:side class:compact>
+{#if compact}
+	<div class="rail">
+		<button class="icon press" onclick={() => { layout.libWidth = 300; saveWidths() }} title={t('Apri La tua libreria')}><Icon name="library" size={24} /></button>
+		<button class="icon press" onclick={() => openSheet(CreateSheet, {})} title={t('Crea')}><Icon name="plus" size={24} /></button>
+	</div>
+{:else}
 <div class="head" class:shadow={scrollY > 4}>
 	<div class="title-row">
 		{#if !side}<button class="me press" onclick={openMenu} aria-label={t('Profilo e impostazioni')}><Avatar name={me.name} size={32} /></button>{/if}
@@ -197,10 +205,11 @@
 	</button>
 </div>
 
-<div class="items" class:grid>
+{/if}
+<div class="items" class:grid={grid && !compact}>
 	{#each items as item (item.key)}
-		<button class="item" onclick={() => go(item.route)} oncontextmenu={(e) => menu(e, item)}>
-			{#if item.kind === 'liked'}<div class="art liked"><Icon name="heart-fill" size={grid ? 48 : 22} /></div>
+		<button class="item" onclick={() => go(item.route)} oncontextmenu={(e) => menu(e, item)} title={compact ? item.title : undefined}>
+			{#if item.kind === 'liked'}<div class="art liked"><Icon name="heart-fill" size={grid && !compact ? 48 : 22} /></div>
 			{:else}<div class="art" class:round={item.kind === 'artist'}><Cover id={item.cover} src={item.src} size={grid ? 300 : 140} round={item.kind === 'artist'} placeholder={item.kind === 'artist' ? 'artist' : item.kind === 'playlist' ? 'playlist' : 'note'} /></div>{/if}
 			<div class="text">
 				<p class="name ellipsis" class:now={playing(item.kind, item.id)}>{item.title}</p>
@@ -211,7 +220,7 @@
 		</button>
 	{/each}
 </div>
-{#if library.loaded && !items.length}
+{#if library.loaded && !items.length && !compact}
 	<div class="empty"><p class="title">{EMPTY[filter][0]}</p><p>{EMPTY[filter][1]}</p></div>
 {/if}
 </div>
@@ -259,4 +268,8 @@
 	.side .sub { font-size: 13px; }
 	.side .grid { padding: 8px 12px; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
 	.side .grid .item { padding: 8px; }
+	.rail { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0 8px; }
+	.compact .items { padding: 4px; }
+	.compact .item { justify-content: center; }
+	.compact .text { display: none; }
 </style>
