@@ -3,7 +3,7 @@
 	import { popOverlay } from '../lib/router.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { reorder } from '../lib/reorder.ts'
-	import { drag } from '../lib/gestures.ts'
+	import { drag, settled, shifting } from '../lib/gestures.ts'
 	import { t } from '../lib/i18n.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
@@ -77,7 +77,7 @@
 			{#if manual.length}
 				<li class="section">
 					<h3>{t('Prossimi in coda')}</h3>
-					<button class="clear" onclick={() => { for (const e of manual) player.remove(e.key) }}>{t('Svuota coda')}</button>
+					<button class="clear" onclick={() => { if (shifting()) for (const e of manual) player.remove(e.key) }}>{t('Svuota coda')}</button>
 				</li>
 			{/if}
 			{#each upcoming as e, i (e.key)}
@@ -87,14 +87,14 @@
 				<li class="swipe" data-row>
 					{#if (dx[e.key] ?? 0) < -4}<span class="hint" style:opacity={Math.min(1, -(dx[e.key] ?? 0) / THRESHOLD)}><Icon name="close" size={20} weight={2.4} /></span>{/if}
 					<div class="row" style:transform={dx[e.key] ? `translateX(${dx[e.key]}px)` : undefined} use:drag={swipe(e.key)}>
-						<button class="jump" onclick={() => player.jump(e.key)}>
+						<button class="jump" onclick={() => settled() && player.jump(e.key)}>
 							<span class="art"><Cover id={e.song.coverArt} size={120} /></span>
 							<span class="text">
 								<p class="title ellipsis">{e.song.title}</p>
 								{@render sub(e.song, e.suggested)}
 							</span>
 						</button>
-						{#if layout.desktop}<button class="rm" onclick={() => player.remove(e.key)} title={t('Rimuovi {0} dalla coda', e.song.title)}><Icon name="close" size={16} weight={2.2} /></button>{/if}
+						{#if layout.desktop}<button class="rm" onclick={() => shifting() && player.remove(e.key)} title={t('Rimuovi {0} dalla coda', e.song.title)}><Icon name="close" size={16} weight={2.2} /></button>{/if}
 						<span class="handle" aria-label={t('Trascina per riordinare')}><Icon name="drag" size={22} /></span>
 					</div>
 				</li>

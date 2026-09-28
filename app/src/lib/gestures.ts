@@ -97,3 +97,21 @@ export function drag(node: HTMLElement, options: DragOptions) {
 		}
 	}
 }
+
+/* IL DOPPIO TOCCO SU UNA LISTA CHE SI ACCORCIA. Togliere una riga (o svuotare
+ * la coda) fa salire quelle sotto, e il secondo tocco di un doppio tocco cadeva
+ * sulla riga arrivata sotto il dito: ne toglieva o ne suonava un'altra. Per un
+ * attimo i tocchi sulle righe si ignorano: un doppio tocco sta sotto i 300 ms,
+ * chi toglie apposta anche la riga dopo aspetta di vederla salire. */
+const SETTLE_MS = 400
+let shiftedAt = -Infinity
+
+/** Un tocco che sposta le righe: false (e non conta) se arriva mentre si assestano. */
+export function shifting(now = performance.now()): boolean {
+	if (now - shiftedAt < SETTLE_MS) return false
+	shiftedAt = now
+	return true
+}
+
+/** Un tocco su una riga che non sposta niente (suonarla): passa solo a righe ferme. */
+export const settled = (now = performance.now()) => now - shiftedAt >= SETTLE_MS

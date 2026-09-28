@@ -4,6 +4,7 @@
 	import { closeSheet } from '../lib/sheet.svelte.ts'
 	import { toast } from '../lib/toast.svelte.ts'
 	import { reorder } from '../lib/reorder.ts'
+	import { shifting } from '../lib/gestures.ts'
 	import { t } from '../lib/i18n.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
@@ -80,7 +81,7 @@
 		<ul use:reorder={{ onmove: (from, to) => { const [m] = songs.splice(from, 1); songs.splice(to, 0, m!) } }}>
 			{#each songs as song, i (song.k)}
 				<li data-row>
-					<button class="remove" onclick={() => songs.splice(i, 1)} aria-label={t('Rimuovi {0}', song.title)}><Icon name="minus" size={14} weight={3} /></button>
+					<button class="remove" onclick={() => shifting() && songs.splice(i, 1)} aria-label={t('Rimuovi {0}', song.title)}><Icon name="minus" size={14} weight={3} /></button>
 					<div class="text">
 						<p class="ellipsis">{song.title}</p>
 						<p class="sub ellipsis">{song.artist}</p>
