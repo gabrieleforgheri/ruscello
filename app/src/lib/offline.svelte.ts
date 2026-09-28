@@ -41,6 +41,9 @@ class Downloads {
 	/** i brani delle raccolte in corso: quelli non ancora sul telefono sono in attesa */
 	pending = $derived(new Set(this.collections.filter((c) => this.progress[c.id]).flatMap((c) => c.songIds)))
 	private queue: Promise<void> = Promise.resolve()
+	/** Cresce a ogni "togli": un download partito prima si ferma anche se la
+	 *  raccolta torna subito (annulla e riscarica), invece di continuare senza avanzamento. */
+	private runs: Record<string, number> = {}
 
 	constructor() {
 		try {
@@ -154,6 +157,8 @@ class Downloads {
 		// quello che iOS ha concesso non lo toglie per far spazio
 		navigator.storage?.persist?.().catch(() => {})
 		const cache = await caches.open(AUDIO)
+		const run = this.runs[c.id] ?? 0
+		const live = () => (this.runs[c.id] ?? 0) === run && this.collections.some((x) => x.id === c.id)
 		const missing = songs.filter((s) => !this.ids.has(s.id))
 		if (!missing.length) return
 		this.progress[c.id] = { done: songs.length - missing.length, total: songs.length }
@@ -162,7 +167,7 @@ class Downloads {
 		if (c.coverArt) for (const size of [120, 300, 600]) covers.add(coverUrl(c.coverArt, size)).catch(() => {})
 		let failed = 0
 		for (const s of missing) {
-			if (!this.collections.some((x) => x.id === c.id)) break // tolta nel frattempo
+			if (!live()) break // tolta nel frattempo
 			this.active = s.id
 			try {
 				const res = await fetch(streamUrl(s.id, qualityParams(settings.download)), { credentials: 'same-origin' })
@@ -179,14 +184,14 @@ class Downloads {
 			const p = this.progress[c.id]
 			if (p) p.done++
 		}
-		const stopped = !this.collections.some((x) => x.id === c.id)
+		if (!live()) return
 		delete this.progress[c.id]
-		if (stopped) return
 		if (failed) toast(t('{0} brani non sono stati scaricati: tocca di nuovo il tasto per riprovare', failed))
 		else toast(t('{0} scaricato', c.title))
 	}
 
 	remove(id: string) {
+		this.runs[id] = (this.runs[id] ?? 0) + 1
 		this.collections = this.collections.filter((c) => c.id !== id)
 		delete this.progress[id]
 		this.persist()
