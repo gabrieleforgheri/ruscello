@@ -5,8 +5,10 @@
  * dell'elemento toccato, prima di noi: i gesti orizzontali stanno su
  * elementi con `touch-action: pan-y` (lo scorrimento verticale resta al
  * browser, l'orizzontale arriva qui); quelli verticali solo su zone senza
- * scorrimento (`touch-action: none`: la testata di un menu, la copertina del
- * player). Un tocco preso dal browser arriva come pointercancel.
+ * scorrimento (`touch-action: none`: la testata di un menu). La copertina del
+ * player fa eccezione: `pan-y`, e un touchmove non passivo toglie al browser
+ * solo il tirare giu' da in cima (NowPlaying.svelte). Un tocco preso dal
+ * browser arriva come pointercancel.
  *
  * LA LEZIONE DI NAVIFY (README, "Gesti con tocchi veri"): il gesto parte
  * solo oltre una soglia e nella sua direzione, e un tocco annullato rimette

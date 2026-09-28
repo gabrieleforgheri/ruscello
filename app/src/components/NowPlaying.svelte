@@ -77,11 +77,32 @@
 	let scrolled = $state(0)
 	let playerHeight = $state(700)
 
+	// dalla copertina (o dal Canvas, che e' mezzo schermo) in su si scorre la
+	// pagina; in giu', da in cima, il browser non deve prendersi il tocco: resta
+	// al trascinamento che chiude il player. Listener non passivo, a mano:
+	// quelli di Svelte su touchmove sono passivi
+	let scroller = $state<HTMLElement>()
+	$effect(() => {
+		const el = scroller
+		if (!el) return
+		let y0 = 0
+		const start = (e: TouchEvent) => (y0 = e.touches[0]!.clientY)
+		const move = (e: TouchEvent) => {
+			if (e.cancelable && el.scrollTop <= 0 && e.touches[0]!.clientY > y0 && (e.target as Element).closest('.art-wrap')) e.preventDefault()
+		}
+		el.addEventListener('touchstart', start, { passive: true })
+		el.addEventListener('touchmove', move, { passive: false })
+		return () => {
+			el.removeEventListener('touchstart', start)
+			el.removeEventListener('touchmove', move)
+		}
+	})
+
 </script>
 
 {#if song}
 	<div class="np" style:--tint={bg} style:--deep={deep} style:transform={dy ? `translateY(${dy}px)` : undefined} class:dragging={dy > 0} class:canvas={canvasOn}>
-		<div class="scroll" onscroll={(e) => (scrolled = e.currentTarget.scrollTop)}>
+		<div class="scroll" bind:this={scroller} onscroll={(e) => (scrolled = e.currentTarget.scrollTop)}>
 			<div
 				class="player"
 				bind:clientHeight={playerHeight}
@@ -215,6 +236,8 @@
 	/* col Canvas sotto il player il fondo e' scuro, come Spotify: il video sfuma li' */
 	.np.canvas { background: #121212; }
 	.grab { touch-action: none; }
+	/* in su scorre (il browser), di lato cambia brano, in giu' chiude (sopra) */
+	.art-wrap { touch-action: pan-y; }
 	.bar { display: flex; align-items: center; gap: 4px; margin: 4px -12px 0; height: 52px; }
 	.icon { width: 40px; height: 40px; display: grid; place-items: center; flex: none; }
 	.from { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
