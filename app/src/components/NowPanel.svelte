@@ -7,7 +7,9 @@
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import SongActions from './SongActions.svelte'
 	import { go } from '../lib/router.svelte.ts'
-	import { artistInfo, getArtist, type Artist } from '../lib/subsonic.ts'
+	import { artistCard, type ArtistCard } from '../lib/artistcard.ts'
+	import CreditsCard from './CreditsCard.svelte'
+	import NextCard from './NextCard.svelte'
 	import { t } from '../lib/i18n.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
@@ -21,22 +23,18 @@
 	let { tint }: { tint: string } = $props()
 	const song = $derived(player.current!)
 	const liked = $derived(library.has(song))
-	const next = $derived(player.upcoming[0]?.song)
 
-	let artist = $state<Artist & { photo?: string; bio?: string }>()
+	let artist = $state<ArtistCard>()
 	$effect(() => {
 		const id = song.artistId
-		if (!id) return void (artist = undefined)
-		getArtist(id).then(async (a) => {
-			const info = await artistInfo(id).catch(() => undefined)
-			// la biografia di Last.fm arriva con un link in fondo: basta il testo
-			const bio = info?.biography?.replace(/<a [^>]*>.*?<\/a>\.?/g, '').replace(/<[^>]+>/g, '').trim()
-			if (player.current?.artistId === id) artist = { ...a, photo: info?.largeImageUrl ?? a.artistImageUrl, bio }
-		}).catch(() => {})
+		artist = undefined
+		if (id) artistCard(id).then((a) => player.current?.artistId === id && (artist = a))
 	})
 	// with a Canvas the video fills the top of the panel, title over it, like
 	// Spotify; shown once its first frame is there, the cover until then
 	let canvasOn = $state(false)
+	// over the Canvas the header is see-through; scrolled, it takes the panel's colour
+	let scrolled = $state(false)
 	$effect(() => {
 		void nowCanvas.url
 		canvasOn = false
@@ -65,14 +63,14 @@
 {/snippet}
 
 <div class="now" class:with-canvas={canvasOn}>
-	<div class="head">
+	<div class="head" class:solid={scrolled}>
 		<!-- come Spotify: chiudi il pannello, la sorgente, altro, allarga a tutta la finestra -->
 		<button class="icon" onclick={() => togglePanel('now')} title={t('Chiudi')}><Icon name="panel-close" size={18} /></button>
 		<button class="ctx ellipsis" onclick={openContext}>{player.context?.title || song.album}</button>
 		<button class="icon" onclick={() => openSheet(SongActions, { song })} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={16} /></button>
 		<button class="icon" onclick={() => (layout.expanded = true)} title={t('Allarga')}><Icon name="expand" size={16} /></button>
 	</div>
-	<div class="scroll">
+	<div class="scroll" onscroll={(e) => (scrolled = e.currentTarget.scrollTop > 8)}>
 		{#if nowCanvas.url}
 			<div class="canvas" class:on={canvasOn}>
 				<video src={nowCanvas.url} use:followPlayer muted loop playsinline onloadeddata={() => (canvasOn = true)}></video>
@@ -94,18 +92,8 @@
 				</div>
 			</button>
 		{/if}
-		{#if next}
-			<div class="card pad">
-				<div class="next-head">
-					<span>{t('Prossimo in coda')}</span>
-					<button onclick={() => togglePanel('queue')}>{t('Apri la coda')}</button>
-				</div>
-				<button class="next" onclick={() => player.next()}>
-					<span class="art"><Cover id={next.coverArt} size={120} /></span>
-					<span class="text"><span class="ellipsis nt">{next.title}</span><span class="ellipsis sub">{next.artist}</span></span>
-				</button>
-			</div>
-		{/if}
+		<CreditsCard {song} />
+		<NextCard />
 	</div>
 </div>
 
@@ -123,6 +111,8 @@
 	.now.with-canvas .head { position: absolute; top: 0; left: 0; right: 0; z-index: 2; text-shadow: 0 1px 6px rgb(0 0 0 / 0.5); }
 	.now { position: relative; }
 	.now.with-canvas .scroll { padding-top: 0; }
+	.now.with-canvas .head.solid { background: var(--base); text-shadow: none; }
+	.head { transition: background 0.2s; }
 	.canvas { position: relative; flex: none; margin: 0 -16px; height: 0; overflow: hidden; }
 	.canvas.on { height: auto; aspect-ratio: 9 / 16; max-height: 70vh; }
 	.canvas video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -143,12 +133,4 @@
 	.name { font-size: 16px; font-weight: 700; }
 	.sub { font-size: 14px; color: var(--text-2); }
 	.bio { font-size: 14px; color: var(--text-2); margin-top: 10px; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-	.next-head { display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 700; margin-bottom: 12px; }
-	.next-head button { font-size: 14px; color: var(--text-2); }
-	.next-head button:hover { color: var(--text); text-decoration: underline; }
-	.next { width: 100%; display: flex; align-items: center; gap: 12px; padding: 6px; margin: -6px; border-radius: 6px; text-align: left; }
-	.next:hover { background: rgb(255 255 255 / 0.07); }
-	.art { width: 48px; flex: none; border-radius: 4px; overflow: hidden; }
-	.text { min-width: 0; display: flex; flex-direction: column; }
-	.nt { font-size: 16px; }
 </style>

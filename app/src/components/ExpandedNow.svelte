@@ -1,20 +1,52 @@
 <script lang="ts">
 	import { player, contextRoute } from '../lib/player.svelte.ts'
 	import { nowLyrics } from '../lib/lyrics.svelte.ts'
+	import { nowCanvas, followPlayer } from '../lib/canvas.svelte.ts'
+	import { artistCard, type ArtistCard } from '../lib/artistcard.ts'
 	import { layout } from '../lib/layout.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
+	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { t } from '../lib/i18n.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
 	import LyricsFull from './LyricsFull.svelte'
+	import SongActions from './SongActions.svelte'
+	import CreditsCard from './CreditsCard.svelte'
+	import NextCard from './NextCard.svelte'
 
 	/* "In riproduzione" allargato a tutta la finestra, sul computer (il tasto
-	 * con le frecce nel pannello a destra, come Spotify): il testo grande se
-	 * c'e', altrimenti la copertina. La barra dei comandi resta sotto. Esc o
-	 * le frecce verso dentro lo richiudono. */
+	 * con le frecce nel pannello a destra, come Spotify). Like Spotify's: view
+	 * buttons top right (cover, Canvas, artist, lyrics; a missing one is off),
+	 * the chosen one centred, Credits and Next in queue below. It starts on the
+	 * Canvas when the track has one, else the cover; a chosen view stays across
+	 * tracks and falls back to the cover when the track lacks it. Esc or the
+	 * inward arrows close it. The player bar stays below. */
+	type View = 'cover' | 'canvas' | 'artist' | 'lyrics'
 	let { tint }: { tint: string } = $props()
 	const song = $derived(player.current)
 	const hasLyrics = $derived(!!nowLyrics.value?.line?.length)
+	let chosen = $state<View>()
+	const view = $derived.by((): View => {
+		if (chosen === 'lyrics' && hasLyrics) return 'lyrics'
+		if (chosen === 'artist' && song?.artistId) return 'artist'
+		if (chosen === 'cover') return 'cover'
+		return nowCanvas.url ? 'canvas' : 'cover'
+	})
+	const VIEWS: [View, string, 'album' | 'video' | 'artist' | 'mic'][] = [
+		['cover', t('Copertina'), 'album'],
+		['canvas', t('Canvas'), 'video'],
+		['artist', t('Artista'), 'artist'],
+		['lyrics', t('Testo'), 'mic']
+	]
+	const available = (v: View) => (v === 'canvas' ? !!nowCanvas.url : v === 'lyrics' ? hasLyrics : v === 'artist' ? !!song?.artistId : true)
+
+	let artist = $state<ArtistCard>()
+	$effect(() => {
+		const id = song?.artistId
+		artist = undefined
+		if (id && view === 'artist') artistCard(id).then((a) => player.current?.artistId === id && (artist = a))
+	})
+
 	let full = $state(!!document.fullscreenElement)
 	const close = () => {
 		if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
@@ -38,17 +70,35 @@
 	<div class="expanded" style:background={tint}>
 		<div class="top">
 			<button class="ctx ellipsis" onclick={openContext}>{player.context?.title || song.album}</button>
+			{#each VIEWS as [v, label, icon]}
+				<button class="icon view" class:on={view === v} disabled={!available(v)} onclick={() => (chosen = v)} title={label} aria-pressed={view === v}>
+					<Icon name={icon} size={18} />{#if view === v}<i class="dot"></i>{/if}
+				</button>
+			{/each}
+			<span class="sep"></span>
+			<button class="icon" onclick={() => openSheet(SongActions, { song })} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={18} /></button>
 			<button class="icon" onclick={toggleFull} title={full ? t('Esci da schermo intero') : t('Schermo intero')}><Icon name={full ? 'collapse' : 'fullscreen'} size={18} /></button>
 			<button class="icon" onclick={close} title={t('Riduci')}><Icon name="collapse" size={18} /></button>
 		</div>
-		{#if hasLyrics}
+		{#if view === 'lyrics'}
 			<div class="lyrics"><LyricsFull {tint} embedded big /></div>
 		{:else}
-			<div class="cover-view">
-				<div class="art"><Cover id={song.coverArt} size={600} radius="8px" /></div>
-				<div class="what">
-					<p class="title">{song.title}</p>
-					<p class="artist">{song.artist}</p>
+			<div class="body">
+				<div class="stage">
+					{#if view === 'canvas' && nowCanvas.url}
+						{#key nowCanvas.url}<video class="canvas" src={nowCanvas.url} use:followPlayer muted loop playsinline></video>{/key}
+					{:else if view === 'artist'}
+						<button class="artist" onclick={() => { close(); go({ name: 'artist', id: song.artistId! }) }} style:background-image={artist?.photo ? `url("${artist.photo}")` : undefined}>
+							<span class="aname">{artist?.name ?? song.artist}</span>
+						</button>
+					{:else}
+						<div class="art"><Cover id={song.coverArt} size={600} radius="8px" /></div>
+					{/if}
+				</div>
+				{#if view === 'artist' && artist?.bio}<p class="bio">{artist.bio}</p>{/if}
+				<div class="cards">
+					<CreditsCard {song} />
+					<NextCard />
 				</div>
 			</div>
 		{/if}
@@ -62,12 +112,22 @@
 	.top { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 16px 24px 0; }
 	.ctx { flex: 1; min-width: 0; text-align: left; font-size: 16px; font-weight: 700; }
 	.ctx:hover { text-decoration: underline; }
-	.icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: rgb(255 255 255 / 0.8); flex: none; }
-	.icon:hover { color: #fff; background: rgb(255 255 255 / 0.12); }
+	.icon { position: relative; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: rgb(255 255 255 / 0.8); flex: none; }
+	.icon:hover:not(:disabled) { color: #fff; background: rgb(255 255 255 / 0.12); }
+	.icon:disabled { opacity: 0.35; cursor: default; }
+	.view.on { color: #fff; background: rgb(255 255 255 / 0.16); }
+	.dot { position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+	.sep { width: 1px; height: 24px; margin: 0 8px; background: rgb(255 255 255 / 0.25); }
 	.lyrics { position: relative; flex: 1; min-height: 0; }
-	.cover-view { position: relative; flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 32px; padding: 32px 48px 48px; }
-	.art { height: min(100%, 520px); aspect-ratio: 1; box-shadow: 0 16px 48px rgb(0 0 0 / 0.5); }
-	.what { min-width: 0; padding-bottom: 8px; }
-	.title { font-size: clamp(32px, 5vw, 72px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
-	.artist { margin-top: 8px; font-size: 20px; color: rgb(255 255 255 / 0.75); }
+	/* the media fills the window above the cards, whose tops peek at the bottom like Spotify's */
+	.body { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 24px 48px 32px; }
+	.stage { height: calc(100vh - var(--bar-h, 72px) - 180px); min-height: 240px; display: flex; justify-content: center; }
+	.art { height: 100%; aspect-ratio: 1; max-width: 100%; box-shadow: 0 16px 48px rgb(0 0 0 / 0.5); }
+	.canvas { height: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 8px; background: #000; box-shadow: 0 16px 48px rgb(0 0 0 / 0.5); }
+	.artist { height: 100%; aspect-ratio: 16 / 9; max-width: 100%; border-radius: 8px; background: #333 center / cover; display: flex; align-items: flex-end; padding: 24px; box-shadow: 0 16px 48px rgb(0 0 0 / 0.5); }
+	.aname { font-size: clamp(32px, 5vw, 64px); font-weight: 800; letter-spacing: -0.03em; text-shadow: 0 2px 12px rgb(0 0 0 / 0.6); }
+	.artist:hover .aname { text-decoration: underline; }
+	.bio { max-width: 900px; margin: 20px auto 0; font-size: 16px; line-height: 1.55; color: rgb(255 255 255 / 0.85); }
+	.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; max-width: 1400px; margin: 24px auto 0; }
+	.cards :global(.credits), .cards :global(.card) { background: rgb(0 0 0 / 0.3); padding: 24px; }
 </style>
