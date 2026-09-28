@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { closeSheet } from '../lib/sheet.svelte.ts'
 	import { t } from '../lib/i18n.ts'
+	import { toast } from '../lib/toast.svelte.ts'
 	/* Un nome da scrivere: nuova playlist, rinomina. */
 	let { title, initial = '', confirm, onsave }: { title: string; initial?: string; confirm: string; onsave: (name: string) => void | Promise<void> } = $props()
 	// svelte-ignore state_referenced_locally
@@ -20,6 +21,9 @@
 		busy = true
 		try {
 			await onsave(name.trim())
+		} catch {
+			// senza rete il tasto non faceva niente, in silenzio
+			toast(t('Non è stato possibile salvare'))
 		} finally {
 			busy = false
 		}
