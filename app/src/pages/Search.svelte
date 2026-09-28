@@ -40,6 +40,7 @@
 	import PlayButton from '../components/PlayButton.svelte'
 	import CollectionActions from '../components/CollectionActions.svelte'
 	import SongActions from '../components/SongActions.svelte'
+	import Failed from '../components/Failed.svelte'
 
 	/* Cerca (SearchView.swift): a riposo i generi da sfogliare; toccando il
 	 * campo si passa alla ricerca, con le ricerche recenti finche' non si
@@ -51,6 +52,9 @@
 	let scope = $state<'all' | 'song' | 'artist' | 'album'>('all')
 	let result = $state<SearchResult>()
 	let loading = $state(false)
+	// ricerca non riuscita (senza rete): prima restava la rotellina per sempre
+	let failed = $state(false)
+	let attempt = $state(0)
 	let genres = $state<Genre[]>([])
 	let input = $state<HTMLInputElement>()
 	let timer: ReturnType<typeof setTimeout>
@@ -59,7 +63,9 @@
 
 	$effect(() => {
 		const text = query.q.trim()
+		void attempt
 		clearTimeout(timer)
+		failed = false
 		if (!text) {
 			result = undefined
 			return
@@ -70,6 +76,7 @@
 			const r = await search(text, 20).catch(() => undefined)
 			if (text === query.q.trim()) {
 				result = r
+				failed = !r
 				loading = false
 			}
 		}, 250)
@@ -180,7 +187,9 @@
 					<Chip selected={scope === value} onclick={() => (scope = value as typeof scope)}>{label}</Chip>
 				{/each}
 			</div>
-			{#if result && !result.song.length && !result.album.length && !result.artist.length && !loading}
+			{#if failed}
+				<Failed onretry={() => attempt++} />
+			{:else if result && !result.song.length && !result.album.length && !result.artist.length && !loading}
 				<div class="empty">
 					<p class="title">{t('Nessun risultato per "{0}"', query.q.trim())}</p>
 					<p>{t('Controlla di averlo scritto bene, o prova con meno parole.')}</p>
