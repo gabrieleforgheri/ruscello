@@ -93,6 +93,9 @@ nel browser, perché su iPhone non si installano app fuori dall'App Store.
   e `dist`; la build la fa il Dockerfile (stage `app`).
 
 ## Trappole
+- Doppio tocco su una lista che si accorcia (togli, svuota la coda): il secondo tocco cade sulla
+  riga salita sotto il dito. `shifting()`/`settled()` in `lib/gestures.ts` ignorano i tocchi sulle
+  righe per 400 ms; un bottone nuovo che toglie righe deve passare da li'.
 - `$state` profondo: `q.list[i]` e `q.source[j]` sono proxy diversi anche per la stessa voce.
   Le voci si confrontano per `key`, mai con `===`/`indexOf` (lo shuffle duplicava il brano in corso).
 - Un solo `<audio>`: il brano dopo parte in "ended" cambiando `src`. Due elementi
