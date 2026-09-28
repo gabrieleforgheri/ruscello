@@ -62,11 +62,12 @@ export function setShuffle(q: Queue, on: boolean, random = Math.random): Queue {
 	if (on === q.shuffle || !q.list.length) return { ...q, shuffle: on }
 	const cur = current(q)!
 	const manual = pendingManual(q)
+	// per chiave: nel $state del player list e source danno proxy diversi della stessa voce
 	if (on) {
-		const rest = q.source.filter((e) => e !== cur)
+		const rest = q.source.filter((e) => e.key !== cur.key)
 		return { ...q, shuffle: true, list: [cur, ...manual, ...shuffled(rest, random)], index: 0 }
 	}
-	const at = q.source.indexOf(cur)
+	const at = q.source.findIndex((e) => e.key === cur.key)
 	if (at < 0) return { ...q, shuffle: false, list: [cur, ...manual, ...q.source], index: 0 }
 	return { ...q, shuffle: false, list: [...q.source.slice(0, at + 1), ...manual, ...q.source.slice(at + 1)], index: at }
 }

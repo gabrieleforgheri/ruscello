@@ -36,6 +36,16 @@ test('spegnendo lo shuffle torna l\'ordine della sorgente, manuali davanti', () 
 	assert.deepEqual(ids(q), ['x', 'b', 'c', 'd'])
 })
 
+test('shuffle acceso e spento non duplica il brano in corso (voci copiate come nel $state)', () => {
+	const copy = (q: Queue): Queue => ({ ...q, list: q.list.map((e) => ({ ...e })), source: q.source.map((e) => ({ ...e })) })
+	let q = start(songs('a', 'b', 'c', 'd'), 0, false)
+	q = setShuffle(copy(q), true)
+	q = setShuffle(copy(q), false)
+	assert.deepEqual(ids(q), ['b', 'c', 'd'])
+	q = setShuffle(copy(q), true)
+	assert.equal(q.list.length, 4)
+})
+
 test('una sorgente nuova svuota la coda manuale', () => {
 	let q = start(songs('a', 'b'), 0, false)
 	q = enqueue(q, songs('x'), 'last')
