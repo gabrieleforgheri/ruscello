@@ -257,7 +257,6 @@ async function home() {
 			</ul>
 			<p class="muted small" style="margin:8px 0 0">Controlli esterni di ${ago(status.checkedAt)}, ripetuti al massimo una volta al minuto.</p>
 		</section>
-		<section><h2>Richieste a Deezer</h2>${trafficTable(status.traffic)}</section>
 		<section><h2>Ascoltatori attuali</h2>${liveCards(live.playing)}</section>
 		<div class="cols">
 			<section><h2>Ascolti</h2>
@@ -279,7 +278,8 @@ async function home() {
 		</div>`
 }
 
-function accounts() {
+async function accounts() {
+	const status = await api('/status')
 	return `<h1 class="page">Account Deezer</h1>
 		<section>
 			<div class="scroll"><table><thead><tr><th>Nome</th><th>Stato</th><th>Paese</th><th>Sessione</th><th>Prova</th><th></th></tr></thead>
@@ -308,7 +308,8 @@ function accounts() {
 			</form>
 			<p class="muted small">L'ARL si trova nei cookie di deezer.com dopo il login (<code>arl</code>). Viene verificato subito e salvato cifrato.
 				Se è una prova gratuita, di' quando l'hai aperta: ti avvisiamo via mail prima che finisca (<a class="accent" href="#/impostazioni/avvisi">avvisi</a>).</p>
-		</section>`
+		</section>
+		<section><h2>Richieste a Deezer</h2>${trafficTable(status.traffic)}</section>`
 }
 
 /* Fine della prova: stesso giorno N mesi dopo, o l'ultimo del mese (come src/avvisi.ts). */
