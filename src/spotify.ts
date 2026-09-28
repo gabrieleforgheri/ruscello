@@ -245,7 +245,8 @@ const canvases = new Map<string, { url: string | null; at: number }>()
 
 /** Il Canvas di un brano (tr-...), o null se non ce l'ha o non si riesce. */
 export async function canvas(trackId: string): Promise<string | null> {
-	if (!process.env.SPOTIFY_SP_DC) return null
+	// only real track ids reach the cache (it has no size limit)
+	if (!process.env.SPOTIFY_SP_DC || catalog.parseId(trackId)?.kind !== 'track') return null
 	const hit = canvases.get(trackId)
 	if (hit && Date.now() - hit.at < 24 * HOUR) return hit.url
 	try {
@@ -268,6 +269,67 @@ export async function canvas(trackId: string): Promise<string | null> {
 		console.warn('canvas:', trackId, (e as Error).message)
 		// un errore si riprova fra un'ora, non a ogni brano
 		canvases.set(trackId, { url: null, at: Date.now() - 23 * HOUR })
+		return null
+	}
+}
+
+/* ---------- Credits ----------
+ * Who performs, wrote and produced a track, as in the web player's "Credits":
+ * ISRC → Spotify id (as for the Canvas), then track-credits-view on spclient,
+ * which answers the anonymous embed token too. No SPOTIFY_SP_DC needed. */
+
+export type Credit = { name: string; roles: string[] }
+export type Credits = { people: Credit[]; sources: string[] }
+
+// a group with no subroles still says what the person did: "Writers" → "writer"
+const GROUP_ROLE: Record<string, string> = { performers: 'performer', writers: 'writer', producers: 'producer' }
+
+/** track-credits-view's answer → one entry per person, in Spotify's order,
+ *  roles lowercase and without repeats ("main artist", "producer"). */
+export function parseCredits(body: any): Credits {
+	const byName = new Map<string, Credit>()
+	for (const group of body?.roleCredits ?? []) {
+		const title = String(group?.roleTitle ?? '').toLowerCase()
+		for (const a of group?.artists ?? []) {
+			const name = String(a?.name ?? '').trim()
+			if (!name) continue
+			const subroles: string[] = (a.subroles ?? []).map((r: unknown) => String(r).toLowerCase()).filter(Boolean)
+			const roles = subroles.length ? subroles : [GROUP_ROLE[title] ?? title].filter(Boolean)
+			const key = name.toLowerCase()
+			const hit = byName.get(key) ?? { name, roles: [] }
+			for (const r of roles) if (!hit.roles.includes(r)) hit.roles.push(r)
+			byName.set(key, hit)
+		}
+	}
+	return { people: [...byName.values()], sources: (body?.sourceNames ?? []).map(String).filter(Boolean) }
+}
+
+const credited = new Map<string, { value: Credits | null; at: number }>()
+
+/** The credits of a track (tr-...), or null when Spotify doesn't know it. */
+export async function credits(trackId: string): Promise<Credits | null> {
+	if (catalog.parseId(trackId)?.kind !== 'track') return null
+	const hit = credited.get(trackId)
+	if (hit && Date.now() - hit.at < 24 * HOUR) return hit.value
+	try {
+		const isrc = await catalog.trackIsrc(trackId)
+		const id = isrc ? (await spotifyTrackIds(isrc))[0] : undefined
+		let value: Credits | null = null
+		if (id) {
+			const res = await fetch(`https://spclient.wg.spotify.com/track-credits-view/v0/experimental/${id}/credits`, {
+				headers: { authorization: `Bearer ${await anonymousToken()}`, 'app-platform': 'WebPlayer', accept: 'application/json' },
+				signal: AbortSignal.timeout(8000)
+			})
+			if (!res.ok) throw new Error(`credits ${res.status}`)
+			value = parseCredits(await res.json())
+			if (!value.people.length) value = null
+		}
+		credited.set(trackId, { value, at: Date.now() })
+		return value
+	} catch (e) {
+		console.warn('credits:', trackId, (e as Error).message)
+		// retried in an hour, not on every track
+		credited.set(trackId, { value: null, at: Date.now() - 23 * HOUR })
 		return null
 	}
 }

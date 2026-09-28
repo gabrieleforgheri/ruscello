@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canvasRequest, canvasUrl, parseArtistPage, parseKworb, persistedHash, searchBundle, titleKey, totp, totpKey } from './spotify.ts'
+import { canvasRequest, canvasUrl, parseArtistPage, parseCredits, parseKworb, persistedHash, searchBundle, titleKey, totp, totpKey } from './spotify.ts'
 
 test('Spotify: ascoltatori e brani dallo stato iniziale della pagina artista', () => {
 	const state = { entities: { items: { 'spotify:artist:A': { stats: { monthlyListeners: 4941393 }, discography: { topTracks: { items: [{ track: { name: 'Brivido', playcount: '167563344' } }] } } } } } }
@@ -51,4 +51,25 @@ test('Canvas: the searchTracks hash from the web player bundles', () => {
 	const chunk = `x("searchDesktop","query","${'1'.repeat(64)}",y),z("searchTracks","query","${'b'.repeat(64)}",w)`
 	assert.equal(persistedHash(chunk, 'searchTracks'), 'b'.repeat(64))
 	assert.equal(persistedHash(chunk, 'searchAlbums'), undefined)
+})
+
+test('credits: one entry per person, subroles or the group as the role', () => {
+	// trimmed from track-credits-view for Blinding Lights (28/09/2026)
+	const body = {
+		roleCredits: [
+			{ roleTitle: 'Performers', artists: [{ name: 'The Weeknd', subroles: ['main artist'] }] },
+			{ roleTitle: 'Writers', artists: [{ name: 'Max Martin', subroles: [] }, { name: 'Abel Tesfaye', subroles: [] }] },
+			{ roleTitle: 'Producers', artists: [{ name: 'Max Martin', subroles: ['producer'] }, { name: 'The Weeknd', subroles: ['producer'] }, { name: ' ', subroles: [] }] }
+		],
+		sourceNames: ['Republic Records']
+	}
+	assert.deepEqual(parseCredits(body), {
+		people: [
+			{ name: 'The Weeknd', roles: ['main artist', 'producer'] },
+			{ name: 'Max Martin', roles: ['writer', 'producer'] },
+			{ name: 'Abel Tesfaye', roles: ['writer'] }
+		],
+		sources: ['Republic Records']
+	})
+	assert.deepEqual(parseCredits(undefined), { people: [], sources: [] })
 })
