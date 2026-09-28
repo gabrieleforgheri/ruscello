@@ -96,7 +96,7 @@ function schedule(l: Live) {
 export function streamed(
 	user: { id: number; username: string },
 	track: CTrack,
-	{ offset = 0, ...info }: Heard & { offset?: number },
+	{ offset = 0, ahead = false, ...info }: Heard & { offset?: number; ahead?: boolean },
 	now = Date.now()
 ) {
 	const mine = heard.get(user.id) ?? new Map<string, Heard>()
@@ -104,6 +104,9 @@ export function streamed(
 	mine.set(track.id, info)
 	if (mine.size > param('heardMax')) mine.delete(mine.keys().next().value!)
 	heard.set(user.id, mine)
+	// saved on the phone before it plays (yG Music songs ahead and downloads):
+	// quality and IP are kept for when it is announced, it is not playing yet
+	if (ahead) return
 
 	const cur = live.get(user.id)
 	if (running(cur, track.id, now)) {

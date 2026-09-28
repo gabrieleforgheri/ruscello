@@ -1,7 +1,9 @@
-import { coverUrl, streamUrl, type Album, type Playlist, type Song } from './subsonic.ts'
+import { aheadUrl, coverUrl, isAudio, type Album, type Playlist, type Song } from './subsonic.ts'
 import { qualityParams, settings } from './settings.svelte.ts'
 import { toast } from './toast.svelte.ts'
 import { t } from './i18n.ts'
+// the name only: prefetch.ts imports this module
+const AHEAD = 'yg-music-prossimi'
 
 /* L'offline, come in Navify (DownloadManager.swift): si scaricano album,
  * playlist e "Brani che ti piacciono", con copertine e dati accanto ai file;
@@ -170,8 +172,8 @@ class Downloads {
 			if (!live()) break // tolta nel frattempo
 			this.active = s.id
 			try {
-				const res = await fetch(streamUrl(s.id, qualityParams(settings.download)), { credentials: 'same-origin' })
-				if (!res.ok) throw new Error(String(res.status))
+				const res = await fetch(aheadUrl(s.id, qualityParams(settings.download)), { credentials: 'same-origin' })
+				if (!isAudio(res)) throw new Error(String(res.status))
 				const blob = await res.blob()
 				await cache.put(audioKey(s.id), new Response(blob, { headers: { 'content-type': res.headers.get('content-type') ?? 'audio/mpeg', 'content-length': String(blob.size) } }))
 				covers.add(coverUrl(s.coverArt, 120)).catch(() => {})
@@ -217,6 +219,7 @@ class Downloads {
 		this.progress = {}
 		await caches.delete(AUDIO)
 		await caches.delete(COVERS)
+		await caches.delete(AHEAD)
 		this.persist()
 	}
 }

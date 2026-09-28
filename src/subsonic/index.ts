@@ -684,7 +684,12 @@ async function streamTrack(req: Request, res: Response) {
 	const id = required(req, 'id')
 	const parsed = catalog.parseId(id)
 	if (parsed?.kind !== 'track') throw notFound('Brano non trovato')
-	const track = await catalog.getTrack(id).catch(() => undefined) // tiene i metadati in cache per la libreria
+	// tiene i metadati in cache per la libreria. Stale ones are enough for the
+	// listens and are refreshed in the background: a cached file must not wait
+	// for a Deezer round trip at every song change
+	const stale = catalog.cached<catalog.CTrack>(id, true)
+	const fresh = catalog.getTrack(id).catch(() => undefined)
+	const track = stale ?? (await fresh)
 
 	// La qualita' la sceglie il client con format/maxBitRate; se non chiede
 	// niente vale la predefinita del server.
@@ -702,6 +707,7 @@ async function streamTrack(req: Request, res: Response) {
 				quality: ext === 'flac' ? 'flac' : delivered === 'flac' ? 'mp3_320' : delivered,
 				from,
 				ip: clientIp(req),
+				ahead: str(req, 'ahead') === '1',
 				offset: size && byte < size ? Math.round((byte / size) * (track.duration || 0)) : 0
 			})
 	}

@@ -42,6 +42,7 @@
 	}
 	const cover = (r: Recent) => (r.kind === 'artist' ? (r.value.artistImageUrl ? undefined : r.value.id) : r.value.coverArt)
 	const sub = (r: Recent) => (r.kind === 'artist' ? t('Artista') : r.kind === 'album' ? t('Album • {0}', r.value.artist ?? '') : t('Brano • {0}', r.value.artist ?? ''))
+	import { signOut } from '../lib/prefetch.ts'
 </script>
 
 <header class="topbar">
@@ -94,7 +95,7 @@
 					<a class="item" role="menuitem" {href} target="_blank" rel="noopener" onclick={closeMenu}>{label}<Icon name="external" size={16} weight={2} /></a>
 				{/each}
 				<hr />
-				<a class="item" role="menuitem" href="/auth/logout">{t('Esci')}</a>
+				<a class="item" role="menuitem" href="/auth/logout" onclick={signOut}>{t('Esci')}</a>
 				<a class="credit" href="https://github.com/fredric27/navify" target="_blank" rel="noopener" onclick={closeMenu}>{t('Powered by Navify')} · GitHub</a>
 			</div>
 		{/if}

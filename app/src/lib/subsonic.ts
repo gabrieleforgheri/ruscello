@@ -93,6 +93,10 @@ export async function api<T = Record<string, unknown>>(method: string, params: P
 
 export const coverUrl = (id: string | undefined, size = 300) => (id ? `/rest/getCoverArt?${query({ id, size })}` : '')
 export const streamUrl = (id: string, quality: { format?: string; maxBitRate?: number } = {}) => `/rest/stream?${query({ id, ...quality })}`
+/** The same file saved before it plays (songs ahead, downloads): the server does not take it as playing. */
+export const aheadUrl = (id: string, quality: { format?: string; maxBitRate?: number } = {}) => `${streamUrl(id, quality)}&ahead=1`
+/** Subsonic errors come as 200 with JSON: only audio is a song. */
+export const isAudio = (res: Response) => res.ok && /^audio\//.test(res.headers.get('content-type') ?? '')
 
 export function login() {
 	location.href = `/auth/login?torna=${encodeURIComponent(location.pathname)}`

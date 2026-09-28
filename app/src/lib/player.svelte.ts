@@ -2,7 +2,8 @@ import { api, coverUrl, streamUrl, type Song } from './subsonic.ts'
 import * as Q from './queue.ts'
 import { t } from './i18n.ts'
 import { toast } from './toast.svelte.ts'
-import { qualityParams, streamQuality } from './settings.svelte.ts'
+import { aheadCount, qualityParams, streamQuality } from './settings.svelte.ts'
+import { prefetch } from './prefetch.ts'
 import type { Route } from './router.svelte.ts'
 
 /* Il motore audio. Un solo <audio> per tutta la vita dell'app: su iPhone e'
@@ -139,6 +140,22 @@ class Player {
 			ms.setActionHandler('seekto', (d) => d.seekTime !== undefined && this.seek(d.seekTime))
 		}
 		this.restore()
+		// the next songs on the phone (prefetch.ts), a few seconds after the
+		// current one starts so they do not take bandwidth from its buffer
+		let wait: ReturnType<typeof setTimeout> | undefined
+		let last = ''
+		$effect.root(() => {
+			$effect(() => {
+				const next = this.nextSongs(aheadCount())
+				const key = [this.current?.id, ...next.map((s) => s.id)].join()
+				clearTimeout(wait)
+				if (!this.playing || this.remote || key === last) return
+				wait = setTimeout(() => {
+					last = key
+					prefetch(this.current?.id, next)
+				}, 5000)
+			})
+		})
 		// in copia di un altro dispositivo il tempo avanza da se'
 		setInterval(() => {
 			const c = this.remoteClock
@@ -232,6 +249,20 @@ class Player {
 			return
 		}
 		this.advance(1, this.repeat)
+	}
+
+	/** The songs that will play after this one on their own, at most `n`. */
+	private nextSongs(n: number): Song[] {
+		const out: Song[] = []
+		if (this.repeat === 'one') return out
+		let q = this.q
+		while (out.length < n) {
+			const i = Q.step(q, 1, this.repeat)
+			if (i === undefined || i === this.q.index) break
+			q = { ...q, index: i }
+			out.push(q.list[i]!.song)
+		}
+		return out
 	}
 
 	/** Il tasto avanti ignora "ripeti brano" e passa comunque al dopo. */

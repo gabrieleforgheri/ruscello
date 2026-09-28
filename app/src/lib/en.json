@@ -534,5 +534,10 @@
 	"Mix per genere": "Genre mixes",
 	"Tolti dai consigli dello Smart Shuffle": "Removed from Smart Shuffle recommendations",
 	"Smart": "Smart",
-	"Aggiunto a {0}. Ti abbiamo consigliato altri {1} brani simili.": "Added to {0}. We’ve recommended {1} more like this."
+	"Aggiunto a {0}. Ti abbiamo consigliato altri {1} brani simili.": "Added to {0}. We’ve recommended {1} more like this.",
+	"Nessuno": "None",
+	"Brani in anticipo": "Songs ahead",
+	"Brani in anticipo con il Wi-Fi": "Songs ahead on Wi-Fi",
+	"Brani in anticipo con i dati mobili": "Songs ahead on mobile data",
+	"I brani successivi della coda si scaricano sul telefono mentre ascolti: si passa dall’uno all’altro senza attese. Ognuno consuma quanto il brano (circa 11 MB in alta qualità).": "The next songs in the queue are saved on the phone while you listen, so one follows the other without waiting. Each one uses as much data as the song (about 11 MB in high quality)."
 }

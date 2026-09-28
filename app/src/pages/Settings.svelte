@@ -5,13 +5,14 @@
 	import { me } from '../lib/me.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { toast } from '../lib/toast.svelte.ts'
-	import { t } from '../lib/i18n.ts'
+	import { t, tn } from '../lib/i18n.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import SortSheet from '../components/SortSheet.svelte'
 	import ConfirmSheet from '../components/ConfirmSheet.svelte'
 	import Icon from '../components/Icon.svelte'
 	import HiddenSongs from '../components/HiddenSongs.svelte'
 	import { closeSheet } from '../lib/sheet.svelte.ts'
+	import { signOut } from '../lib/prefetch.ts'
 	import { connect, thisDevice, setConnectEnabled, renameDevice } from '../lib/connect.svelte.ts'
 
 	/* Impostazioni (SettingsView.swift): qualita' audio, spazio e download,
@@ -29,6 +30,11 @@
 
 	function choose(key: 'wifi' | 'cell' | 'download', title: string) {
 		openSheet(SortSheet, { title, options: OPTIONS, selected: settings[key], onselect: (v: string) => ((settings[key] = v as Quality), saveSettings()) })
+	}
+	const aheadLabel = (n: number) => (n ? tn(n, '1 brano', '{0} brani') : t('Nessuno'))
+	const AHEAD = [0, 1, 2, 3].map((n) => [String(n), aheadLabel(n)] as [string, string])
+	function chooseAhead(key: 'aheadWifi' | 'aheadCell', title: string) {
+		openSheet(SortSheet, { title, options: AHEAD, selected: String(settings[key]), onselect: (v: string) => ((settings[key] = Number(v)), saveSettings()) })
 	}
 	function clear() {
 		openSheet(ConfirmSheet, {
@@ -87,6 +93,11 @@
 	{/if}
 	<p class="note">{t('La qualità si applica al brano successivo.')}</p>
 
+	<h2>{t('Brani in anticipo')}</h2>
+	<button class="row" onclick={() => chooseAhead('aheadWifi', t('Brani in anticipo con il Wi-Fi'))}><span>{t('Con il Wi-Fi')}</span><span class="v">{aheadLabel(settings.aheadWifi)}</span></button>
+	<button class="row" onclick={() => chooseAhead('aheadCell', t('Brani in anticipo con i dati mobili'))}><span>{t('Con i dati mobili')}</span><span class="v">{aheadLabel(settings.aheadCell)}</span></button>
+	<p class="note">{t('I brani successivi della coda si scaricano sul telefono mentre ascolti: si passa dall’uno all’altro senza attese. Ognuno consuma quanto il brano (circa 11 MB in alta qualità).')}{#if onWifi() === undefined}{' '}{t('Questo telefono non dice all’app se è in Wi-Fi: vale l’impostazione dei dati mobili.')}{/if}</p>
+
 	<h2>Canvas</h2>
 	<button class="row" onclick={() => ((settings.canvasWifi = !settings.canvasWifi), saveSettings())} role="switch" aria-checked={settings.canvasWifi}>
 		<span>{t('Con il Wi-Fi')}</span>
@@ -120,7 +131,7 @@
 	<a class="row link" href={APP} target="_blank" rel="noopener">
 		<span>{t('Powered by Navify')}<small>{t('L’app per iPhone di Federico Buffagni da cui è nata questa')}</small></span><Icon name="external" size={18} />
 	</a>
-	<a class="logout" href="/auth/logout">{t('Esci')}</a>
+	<a class="logout" href="/auth/logout" onclick={signOut}>{t('Esci')}</a>
 </div>
 
 <style>

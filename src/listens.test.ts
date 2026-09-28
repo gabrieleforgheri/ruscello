@@ -61,6 +61,15 @@ test('uno stream senza scrobble conta, se il brano e\' andato avanti abbastanza'
 	assert.equal(count('stream'), 1)
 })
 
+test('a song saved ahead (ahead=1) is not playing, even from a client that never announced', () => {
+	clear()
+	streamed(user, A, { ...info, client: 'yG Music' }, 0)
+	streamed(user, B, { ...info, client: 'yG Music', ahead: true }, 5_000)
+	assert.equal(nowPlaying(6_000)[0]?.trackId, 'tr-1')
+	streamed(user, A, { ...info, client: 'yG Music' }, 101_000)
+	assert.equal(count('stream'), 0)
+})
+
 test('un brano saltato non conta, e nemmeno un seek', () => {
 	clear()
 	streamed(user, A, { ...info, client: 'muto' }, 0)

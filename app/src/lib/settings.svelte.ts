@@ -10,13 +10,16 @@ const saved = (() => {
 	}
 })()
 
-export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean }>({
+export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean; aheadWifi: number; aheadCell: number }>({
 	wifi: saved.wifi ?? 'high',
 	cell: saved.cell ?? 'normal',
 	download: saved.download ?? 'high',
 	// il Canvas nel player (NowPlaying.svelte), qualche MB a brano: col Wi-Fi e coi dati mobili
 	canvasWifi: saved.canvasWifi ?? saved.canvas ?? true,
-	canvasCell: saved.canvasCell ?? saved.canvas ?? true
+	canvasCell: saved.canvasCell ?? saved.canvas ?? true,
+	// the next songs of the queue kept on the phone (prefetch.ts), 0-3: no wait between songs
+	aheadWifi: saved.aheadWifi ?? 1,
+	aheadCell: saved.aheadCell ?? 1
 })
 
 export function saveSettings() {
@@ -46,3 +49,7 @@ export const streamQuality = (): Quality => (onWifi() ? settings.wifi : settings
 /** Se caricare il Canvas adesso: come la qualita', senza sapere se e' Wi-Fi
  *  (iPhone) vale l'impostazione dei dati mobili. */
 export const canvasAllowed = () => (onWifi() ? settings.canvasWifi : settings.canvasCell)
+
+/** How many upcoming songs to keep on the phone now: as for quality, without
+ *  knowing whether it is Wi-Fi (iPhone) the mobile data setting applies. */
+export const aheadCount = () => (onWifi() ? settings.aheadWifi : settings.aheadCell)

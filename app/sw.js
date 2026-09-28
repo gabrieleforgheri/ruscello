@@ -7,6 +7,8 @@
  *   serve dal telefono al posto di /rest/stream. L'audio di iOS chiede il
  *   file a pezzi (Range: bytes=0-1, poi il resto) e non suona una risposta
  *   intera: si risponde 206 col pezzo chiesto.
+ * - Lo stesso per i prossimi brani della coda (src/lib/prefetch.ts, cache
+ *   yg-music-prossimi): a fine brano il successivo parte senza la rete.
  * - Le copertine delle cose scaricate (yg-music-copertine) si servono dal
  *   telefono, cosi' senza rete le pagine scaricate hanno le loro immagini. */
 
@@ -15,6 +17,8 @@ const VERSION = __VERSION__
 const SHELL_CACHE = `yg-music-guscio-${VERSION}`
 const AUDIO = 'yg-music-audio'
 const COVERS = 'yg-music-copertine'
+// the next songs of the queue, saved while the current one plays (src/lib/prefetch.ts)
+const AHEAD = 'yg-music-prossimi'
 
 self.addEventListener('install', (e) => {
 	e.waitUntil(caches.open(SHELL_CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
@@ -30,7 +34,9 @@ self.addEventListener('activate', (e) => {
 })
 
 async function fromAudio(request, id) {
-	const cached = await (await caches.open(AUDIO)).match(`/app/scaricati/${encodeURIComponent(id)}`)
+	const cached =
+		(await (await caches.open(AUDIO)).match(`/app/scaricati/${encodeURIComponent(id)}`)) ??
+		(await (await caches.open(AHEAD)).match(`/app/prossimi/${encodeURIComponent(id)}`))
 	if (!cached) return
 	const range = request.headers.get('range')
 	if (!range) return cached
