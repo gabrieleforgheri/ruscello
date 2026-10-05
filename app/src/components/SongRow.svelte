@@ -27,7 +27,8 @@
 		playlist,
 		index,
 		plays,
-		suggest
+		suggest,
+		select
 	}: {
 		song: Song
 		look?: 'plain' | 'art' | 'ranked'
@@ -43,6 +44,9 @@
 		plays?: number
 		/** un consiglio dello Smart Shuffle in una pagina: quadratino verde, "+" e "-" al posto del menu */
 		suggest?: { onadd: () => void; onremove: () => void }
+		/** on the computer: the row of a list with a selection (lib/selection.svelte.ts);
+		 *  a click selects, a double-click or the play in place of the number plays */
+		select?: { on: boolean; click: (e: MouseEvent) => void; menu: (e: MouseEvent) => void; drag: (e: DragEvent) => void }
 	} = $props()
 	const menu = () => openSheet(SongActions, { song, playlist })
 
@@ -66,10 +70,23 @@
 {#if layout.desktop}
 	<!-- sul computer: colonne come Spotify desktop; il numero diventa play al
 	     passaggio del mouse, il tasto destro apre il menu -->
-	<div class="drow" class:current class:withplays={!!plays} role="button" tabindex="0" onclick={onplay} onkeydown={(e) => e.key === 'Enter' && onplay()} oncontextmenu={(e) => (e.preventDefault(), menu())}>
+	<div
+		class="drow"
+		class:current
+		class:selected={select?.on}
+		class:withplays={!!plays}
+		role="button"
+		tabindex="0"
+		draggable={!!select}
+		onclick={(e) => (select ? select.click(e) : onplay())}
+		ondblclick={(e) => select && !(e.target as Element).closest('button') && onplay()}
+		onkeydown={(e) => e.key === 'Enter' && onplay()}
+		oncontextmenu={(e) => (e.preventDefault(), select ? select.menu(e) : menu())}
+		ondragstart={(e) => select?.drag(e)}
+	>
 		<span class="num">
 			{#if current && player.playing}<span class="eq"><Equalizer /></span>{:else}<span class="n">{rank ?? index ?? ''}</span>{/if}
-			<span class="hover"><Icon name={current && player.playing ? 'pause' : 'play'} size={14} /></span>
+			<button class="hover" tabindex="-1" onclick={(e) => (e.stopPropagation(), current ? player.toggle() : onplay())} aria-label={current && player.playing ? t('Metti in pausa') : t('Riproduci')}><Icon name={current && player.playing ? 'pause' : 'play'} size={14} /></button>
 		</span>
 		<div class="dtitle">
 			{#if look !== 'plain'}<div class="dart"><Cover id={song.coverArt} size={120} /></div>{/if}
@@ -96,7 +113,7 @@
 			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={17} weight={1.7} />
 		</button>
 		<span class="dur">{song.duration ? clock(song.duration) : ''}</span>
-		<button class="icon dmore" onclick={(e) => (e.stopPropagation(), menu())} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={16} /></button>
+		<button class="icon dmore" onclick={(e) => (e.stopPropagation(), select ? select.menu(e) : menu())} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={16} /></button>
 		{/if}
 	</div>
 {:else}
@@ -196,8 +213,10 @@
 	.drow:hover { background: rgb(255 255 255 / 0.07); }
 	.num { position: relative; display: grid; place-items: center; color: var(--text-2); font-size: 15px; font-variant-numeric: tabular-nums; }
 	.num .hover { display: none; color: var(--text); }
-	.drow:hover .num .n, .drow:hover .num .eq { display: none; }
-	.drow:hover .num .hover { display: grid; }
+	.drow:hover .num .n, .drow:hover .num .eq, .drow.selected .num .n, .drow.selected .num .eq { display: none; }
+	.drow:hover .num .hover, .drow.selected .num .hover { display: grid; }
+	.drow.selected { background: rgb(255 255 255 / 0.15); }
+	.drow.selected .dmore { opacity: 1; }
 	.drow.current .n { color: var(--accent); }
 	.dtitle { display: flex; align-items: center; gap: 12px; min-width: 0; }
 	.dart { width: 40px; flex: none; }

@@ -96,6 +96,23 @@ class Library {
 			toast(t('Non è stato possibile salvare'))
 		}
 	}
+
+	/** Saves or removes several songs at once (a selection on the computer), in one call. */
+	async setLiked(songs: Song[], on: boolean) {
+		const before = this.songs
+		const change = on ? songs.filter((s) => !this.has(s)) : before.filter((x) => songs.some((s) => sameSong(x, s)))
+		if (!change.length) return
+		this.songs = on ? [...change, ...before] : before.filter((x) => !change.includes(x))
+		try {
+			await api(on ? 'star' : 'unstar', { id: change.map((x) => x.id) })
+			this.remember()
+			if (downloads.collections.some((c) => c.id === 'liked')) downloads.sync('liked', this.songs)
+			toast(on ? t('Aggiunto ai brani che ti piacciono') : t('Rimosso dai brani che ti piacciono'))
+		} catch {
+			this.songs = before
+			toast(t('Non è stato possibile salvare'))
+		}
+	}
 }
 
 const songKey = (s: Song) => `${s.title.toLowerCase()}|${s.artist ?? ''}`

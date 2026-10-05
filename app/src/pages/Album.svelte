@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getAlbum, getArtist, type Album } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
+	import { Selection } from '../lib/selection.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
@@ -46,6 +47,7 @@
 	load()
 
 	const songs = $derived(album?.song ?? [])
+	const sel = new Selection(() => songs)
 	const context = $derived({ kind: 'album' as const, title: album?.name ?? '', id })
 	const playingHere = $derived(player.isFrom(context) && player.playing)
 	const saved = $derived(library.has(id))
@@ -84,7 +86,7 @@
 	</div>
 	<div class="tracks">
 		{#each songs as song, i (song.id + i)}
-			<SongRow {song} look="plain" save index={song.track ?? i + 1} onplay={() => player.playList(songs, i, context)} />
+			<SongRow {song} look="plain" save index={song.track ?? i + 1} onplay={() => player.playList(songs, i, context)} select={sel.row(i)} />
 		{:else}
 			<div class="loading"><span class="spinner"></span></div>
 		{/each}

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { library } from '../lib/library.svelte.ts'
 	import { isMix } from '../lib/mixes.ts'
+	import { addToPlaylist } from '../lib/save.ts'
+	import { SONGS } from '../lib/selection.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
 	import { go, type Route } from '../lib/router.svelte.ts'
@@ -48,6 +50,15 @@
 	let filter = $state<Filter>('all')
 	let sort = $state<Sort>(pref('ordine', 'recent') as Sort)
 	let grid = $state(pref('vista', 'list') === 'grid')
+	// songs dragged from a track list on the computer land in one of the user's playlists
+	let over = $state('')
+	const droppable = (item: Item, e: DragEvent) => item.kind === 'playlist' && !item.id.startsWith('dp-') && !isMix(item.id) && !!e.dataTransfer?.types.includes(SONGS)
+	function drop(item: Item, e: DragEvent) {
+		over = ''
+		if (!droppable(item, e)) return
+		e.preventDefault()
+		addToPlaylist(item.id, item.title, JSON.parse(e.dataTransfer!.getData(SONGS)))
+	}
 	const save = (k: string, v: string) => localStorage.setItem(`yg-music:libreria-${k}`, v)
 
 	const items = $derived.by((): Item[] => {
@@ -208,7 +219,16 @@
 {/if}
 <div class="items" class:grid={grid && !compact}>
 	{#each items as item (item.key)}
-		<button class="item" onclick={() => go(item.route)} oncontextmenu={(e) => menu(e, item)} title={compact ? item.title : undefined}>
+		<button
+			class="item"
+			class:over={over === item.key}
+			onclick={() => go(item.route)}
+			oncontextmenu={(e) => menu(e, item)}
+			ondragover={(e) => droppable(item, e) && (e.preventDefault(), (over = item.key))}
+			ondragleave={() => over === item.key && (over = '')}
+			ondrop={(e) => drop(item, e)}
+			title={compact ? item.title : undefined}
+		>
 			{#if item.kind === 'liked'}<div class="art liked"><Icon name="heart-fill" size={grid && !compact ? 48 : 22} /></div>
 			{:else}<div class="art" class:round={item.kind === 'artist'}><Cover id={item.cover} src={item.src} size={grid ? 300 : 140} round={item.kind === 'artist'} placeholder={item.kind === 'artist' ? 'artist' : item.kind === 'playlist' ? 'playlist' : 'note'} /></div>{/if}
 			<div class="text">
@@ -239,6 +259,7 @@
 	.items { background: #0b0b0b; min-height: 100dvh; padding: 4px 0 0; }
 	.item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px var(--pad); text-align: left; }
 	.item:active { background: rgb(255 255 255 / 0.04); }
+	.item.over { background: rgb(255 255 255 / 0.1); box-shadow: inset 0 0 0 2px var(--accent); }
 	.art { width: 64px; flex: none; border-radius: var(--art-r); overflow: hidden; }
 	.art.round { border-radius: 50%; }
 	.liked { aspect-ratio: 1; display: grid; place-items: center; background: linear-gradient(135deg, #450af5, #8e8ee5 60%, #c4efd9); color: #fff; }

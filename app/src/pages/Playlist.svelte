@@ -25,6 +25,7 @@
 	import { getMix, isMix, mixBand, type MixCard } from '../lib/mixes.ts'
 	import { pagePicks } from '../lib/picks.svelte.ts'
 	import { addSuggestion, hideSuggestion, interleave } from '../lib/smart.ts'
+	import { Selection } from '../lib/selection.svelte.ts'
 
 	/* La pagina di una playlist (PlaylistView.swift). Le proprie si
 	 * modificano; quelle di Deezer ("dp-") e i mix della Home ("mx-", rifatti
@@ -91,18 +92,27 @@
 		['added', t('Aggiunti di recente')]
 	]
 
-	async function removeAt(index: number) {
-		const removed = songs[index]
-		playlist!.entry = songs.filter((_, i) => i !== index)
+	async function removeAt(indexes: number[]) {
+		playlist!.entry = songs.filter((_, i) => !indexes.includes(i))
 		try {
-			await api('updatePlaylist', { playlistId: id, songIndexToRemove: index })
+			await api('updatePlaylist', { playlistId: id, songIndexToRemove: indexes })
 			toast(t('Rimosso da {0}', playlist!.name))
 			library.refreshPlaylists()
 		} catch {
-			if (removed) load()
+			load()
 			toast(t('Non è stato possibile salvare'))
 		}
 	}
+	// on the computer: the selected rows; Smart Shuffle picks are not in the playlist
+	const sel = new Selection(() => rows.map((r) => (r.pick ? r.song : r.row.song)), {
+		remove: (at) => {
+			const indexes = at.flatMap((i) => {
+				const r = rows[i]
+				return r && !r.pick ? [r.row.index] : []
+			})
+			return own && indexes.length ? () => removeAt(indexes) : undefined
+		}
+	})
 
 	function setSort(v: string) {
 		sort = v as SongSort
@@ -166,10 +176,10 @@
 	<div class="tracks">
 		{#each rows as r, i (r.pick ? 'consiglio' + r.song.id : r.row.song.id + r.row.index)}
 			{#if r.pick}
-				<SongRow song={r.song} onplay={() => playPick(r.song)} suggest={{ onadd: () => addPick(r.song), onremove: () => removePick(r.song) }} />
+				<SongRow song={r.song} onplay={() => playPick(r.song)} select={sel.row(i)} suggest={{ onadd: () => addPick(r.song), onremove: () => removePick(r.song) }} />
 			{:else}
 				{@const { song, index } = r.row}
-				<SongRow {song} index={i + 1} onplay={() => play(index)} playlist={own ? { id, index, onremove: () => removeAt(index) } : undefined} />
+				<SongRow {song} index={i + 1} onplay={() => play(index)} select={sel.row(i)} playlist={own ? { id, index, onremove: () => removeAt([index]) } : undefined} />
 			{/if}
 		{:else}
 			{#if playlist}

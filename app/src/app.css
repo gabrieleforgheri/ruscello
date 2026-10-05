@@ -72,6 +72,8 @@ h1, h2, h3, p { margin: 0; }
 .loading { display: grid; place-items: center; padding: 48px 0; }
 .spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgb(255 255 255 / 0.2); border-top-color: var(--text); animation: spin 0.8s linear infinite; display: inline-block; }
 .spinner.dark { width: 24px; height: 24px; border-color: rgb(0 0 0 / 0.15); border-top-color: #000; }
+/* the label under the pointer while dragging songs (lib/selection.svelte.ts): drawn off screen */
+.drag-pill { position: fixed; top: -100px; left: 0; padding: 8px 14px; border-radius: 4px; background: #282828; color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 @keyframes spin { to { transform: rotate(360deg); } }
 a { color: inherit; }
 input[type='search'] { -webkit-appearance: none; appearance: none; }

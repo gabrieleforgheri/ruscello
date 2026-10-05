@@ -1,12 +1,10 @@
 <script lang="ts">
-	import { api, type Song } from '../lib/subsonic.ts'
+	import type { Song } from '../lib/subsonic.ts'
+	import { addToPlaylist, newPlaylist } from '../lib/save.ts'
 	import { library } from '../lib/library.svelte.ts'
-	import { closeSheet, openSheet } from '../lib/sheet.svelte.ts'
-	import { toast } from '../lib/toast.svelte.ts'
 	import { t, tn } from '../lib/i18n.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
-	import NamePrompt from './NamePrompt.svelte'
 
 	/* "Aggiungi a una playlist": le proprie playlist, o una nuova. */
 	let { songs }: { songs: Song[] } = $props()
@@ -14,31 +12,13 @@
 	const mine = $derived(library.playlists.filter((p) => !p.id.startsWith('dp-')))
 
 	async function add(id: string, name: string) {
-		await api('updatePlaylist', { playlistId: id, songIdToAdd: songs.map((s) => s.id) })
-		added = new Set([...added, id])
-		toast(t('Aggiunto a {0}', name))
-		library.refreshPlaylists()
-	}
-
-	function create() {
-		openSheet(NamePrompt, {
-			title: t('Dai un nome alla playlist'),
-			initial: t('La mia playlist n. {0}', mine.length + 1),
-			confirm: t('Crea'),
-			onsave: async (name: string) => {
-				await api('createPlaylist', { name, songId: songs.map((s) => s.id) })
-				toast(t('Aggiunto a {0}', name))
-				await library.refreshPlaylists()
-				closeSheet()
-				setTimeout(closeSheet, 300)
-			}
-		})
+		if (await addToPlaylist(id, name, songs.map((s) => s.id))) added = new Set([...added, id])
 	}
 </script>
 
 <div class="sheet-head"><h3>{t('Aggiungi a una playlist')}</h3></div>
 <div class="list">
-	<button class="new press-soft" onclick={create}>{t('Nuova playlist')}</button>
+	<button class="new press-soft" onclick={() => newPlaylist(songs.map((s) => s.id), 2)}>{t('Nuova playlist')}</button>
 	{#each mine as p (p.id)}
 		<button class="row" onclick={() => !added.has(p.id) && add(p.id, p.name)}>
 			<div class="art"><Cover id={p.coverArt} size={120} placeholder="playlist" /></div>

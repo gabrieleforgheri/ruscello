@@ -8,6 +8,7 @@
 	import type { Song } from '../lib/subsonic.ts'
 	import { pagePicks } from '../lib/picks.svelte.ts'
 	import { addSuggestion, hideSuggestion, interleave } from '../lib/smart.ts'
+	import { Selection } from '../lib/selection.svelte.ts'
 	import { t, tn } from '../lib/i18n.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import SongRow from '../components/SongRow.svelte'
@@ -43,6 +44,7 @@
 		picks.songs = picks.songs.filter((s) => s.id !== song.id)
 		hideSuggestion(song, context)
 	}
+	const sel = new Selection(() => rows.map((r) => (r.pick ? r.song : r.row.song)))
 	const playPick = (song: Song) => player.playSuggestion(song, all.map((x) => x.song), context)
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - 100) / 60)))
 	const SORTS: [SongSort, string][] = [['custom', t('Aggiunti di recente')], ['title', t('Titolo')], ['artist', t('Artista')], ['album', t('Album')]]
@@ -63,9 +65,9 @@
 </div>
 {#each rows as r, i (r.pick ? 'consiglio' + r.song.id : r.row.song.id)}
 	{#if r.pick}
-		<SongRow song={r.song} onplay={() => playPick(r.song)} suggest={{ onadd: () => addPick(r.song), onremove: () => removePick(r.song) }} />
+		<SongRow song={r.song} onplay={() => playPick(r.song)} select={sel.row(i)} suggest={{ onadd: () => addPick(r.song), onremove: () => removePick(r.song) }} />
 	{:else}
-		<SongRow song={r.row.song} index={i + 1} onplay={() => play(r.row.index)} />
+		<SongRow song={r.row.song} index={i + 1} onplay={() => play(r.row.index)} select={sel.row(i)} />
 	{/if}
 {:else}
 	{#if library.loaded}

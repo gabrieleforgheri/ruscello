@@ -2,6 +2,7 @@
 	import { getContext } from 'svelte'
 	import { artistInfo, getArtist, topSongs, type Album, type Artist, type Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
+	import { Selection } from '../lib/selection.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
@@ -25,6 +26,7 @@
 	let artist = $state<Artist>()
 	let photo = $state<string>()
 	let top = $state<Song[]>([])
+	const sel = new Selection(() => top)
 	let similar = $state<Artist[]>([])
 	let showAll = $state(false)
 	let error = $state(false)
@@ -116,7 +118,7 @@
 		<section class="popular">
 			<h2>{t('Popolari')}</h2>
 			{#each showAll ? top : top.slice(0, 5) as song, i (song.id)}
-				<SongRow {song} look="ranked" rank={i + 1} plays={stats.plays[song.id]} onplay={() => player.playList(top, i, context)} />
+				<SongRow {song} look="ranked" rank={i + 1} plays={stats.plays[song.id]} onplay={() => player.playList(top, i, context)} select={sel.row(i)} />
 			{/each}
 			{#if top.length > 5}
 				<button class="more" onclick={() => (showAll = !showAll)}>{showAll ? t('Mostra meno') : t('Vedi altro')}</button>

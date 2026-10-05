@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { albumList, songsByGenre, type Album, type Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
+	import { Selection } from '../lib/selection.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { t } from '../lib/i18n.ts'
@@ -15,6 +16,7 @@
 	let { id, scrollY }: { id: string; scrollY: number } = $props()
 	let albums = $state<Album[]>([])
 	let songs = $state<Song[]>([])
+	const sel = new Selection(() => songs)
 	$effect(() => {
 		albumList('byGenre', 30, { genre: id }).then((a) => (albums = a)).catch(() => {})
 		songsByGenre(id, 30).then((s) => (songs = s)).catch(() => {})
@@ -31,7 +33,7 @@
 {#if songs.length}
 	<h2>{t('Brani popolari')}</h2>
 	{#each songs.slice(0, 10) as song, i (song.id)}
-		<SongRow {song} look="ranked" rank={i + 1} onplay={() => player.playList(songs, i, context)} />
+		<SongRow {song} look="ranked" rank={i + 1} onplay={() => player.playList(songs, i, context)} select={sel.row(i)} />
 	{/each}
 {/if}
 {#if albums.length}
