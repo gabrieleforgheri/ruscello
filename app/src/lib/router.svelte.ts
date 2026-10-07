@@ -96,6 +96,9 @@ export const top = (tab: Tab = nav.tab) => live(tab).at(-1)!
  * chiude prima di cambiare pagina. La voce porta il numero di strati aperti. */
 const overlays: (() => void)[] = []
 let pending: Route | undefined
+/** history.back() calls for overlays not yet answered by popstate: a menu item closes the
+ *  menu and then opens a page, and that page must not go back for the menu a second time. */
+let backing = 0
 
 export function pushOverlay(close: () => void) {
 	overlays.push(close)
@@ -105,14 +108,21 @@ export function pushOverlay(close: () => void) {
 
 /** Chiude lo strato piu' in alto (tocco fuori, trascinamento, X). */
 export function popOverlay() {
-	if (overlays.length) history.back()
+	if (overlays.length > backing) {
+		backing++
+		history.back()
+	}
 }
 
 export function go(route: Route) {
 	// da un menu o dal player: prima si chiude tutto, poi si apre la pagina
-	if (overlays.length) {
+	const open = overlays.length - backing
+	if (open > 0 || backing) {
 		pending = route
-		history.go(-overlays.length)
+		if (open > 0) {
+			backing += open
+			history.go(-open)
+		}
 		return
 	}
 	// doppio tocco su una card: la stessa pagina due volte chiedeva due "indietro"
@@ -154,6 +164,7 @@ addEventListener('popstate', (e) => {
 	const s = e.state as { app?: boolean; tab?: Tab; depth?: number; ov?: number } | null
 	const ov = s?.ov ?? 0
 	if (overlays.length > ov) {
+		backing = Math.max(0, backing - (overlays.length - ov))
 		while (overlays.length > ov) overlays.pop()!()
 		if (!ov && pending) {
 			const r = pending
