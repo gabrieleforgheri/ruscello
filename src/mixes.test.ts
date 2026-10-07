@@ -7,7 +7,7 @@ import { initSecrets } from './secrets.ts'
 import { createUser, getDb, initDb, setSetting } from './db.ts'
 import { rememberAll, type CTrack } from './catalog.ts'
 import { hide, star } from './library.ts'
-import { autoplay, blend, clusters, contextKey, mix, mixList, recommended, uniq, smartMore, smartPicks, vote } from './mixes.ts'
+import { autoplay, blend, clusters, contextKey, knownTracks, mix, mixList, recommended, uniq, smartMore, smartPicks, vote } from './mixes.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-mix-'))
 process.env.RUSCELLO_SECRET ??= 'x'.repeat(64)
@@ -189,12 +189,40 @@ test('Autoplay: songs like the last ones, never the queue nor the seeds', async 
 	const restore = fakeDeezer()
 	try {
 		rememberAll([track(5), track(6)])
-		const got = (await autoplay(['tr-5', 'tr-6'], ['tr-101', 'tr-102'])).map((t) => t.id)
+		const got = (await autoplay(1, ['tr-5', 'tr-6'], ['tr-101', 'tr-102'])).map((t) => t.id)
 		assert.ok(got.length > 0)
 		assert.ok(!got.some((id) => ['tr-5', 'tr-6', 'tr-101', 'tr-102'].includes(id)))
 		// recommended by both seeds first
 		assert.equal(got[0], 'tr-108')
-		assert.deepEqual(await autoplay(['tr-999999'], []), [])
+		assert.deepEqual(await autoplay(1, ['tr-999999'], []), [])
+	} finally {
+		restore()
+	}
+})
+
+test('Snooze keeps a song out of recommendations, only for its days; taste exclusion drops plays', async () => {
+	const restore = fakeDeezer()
+	try {
+		const { hide, snoozed, tasteExcluded, TASTE, TASTE_PLAYLIST, SNOOZE } = await import('./library.ts')
+		const u = createUser('rimanda', 'segreta', false)
+		rememberAll([track(7)])
+		getDb().prepare("INSERT INTO playlists (id, user_id, name, public, created_at, changed_at) VALUES (11, ?, 'r', 0, 0, 0)").run(u.id)
+		getDb().prepare('INSERT INTO playlist_tracks VALUES (11, 0, ?)').run('tr-7')
+		const now = Date.UTC(2026, 9, 7, 12)
+		const before = (await recommended(u, '11', 0, now)).map((t) => t.id)
+		assert.ok(before.includes('tr-101'))
+		hide(u.id, SNOOZE, 'tr-101')
+		assert.ok(!(await recommended(u, '11', 0, Date.now())).some((t) => t.id === 'tr-101'))
+		// the snooze is over after snoozeDays
+		assert.ok(!snoozed(u.id, Date.now() + 31 * 86_400_000).has('tr-101'))
+		// taste: a song, and every song of an excluded playlist
+		getDb().prepare('INSERT INTO listens (user_id, entity_id, at, source) VALUES (?, ?, ?, ?)').run(u.id, 'tr-7', Date.now(), 'stream')
+		getDb().prepare('INSERT INTO listens (user_id, entity_id, at, source) VALUES (?, ?, ?, ?)').run(u.id, 'tr-8', Date.now(), 'stream')
+		assert.ok(knownTracks(u.id).has('tr-7'))
+		hide(u.id, TASTE_PLAYLIST, '11')
+		hide(u.id, TASTE, 'tr-8')
+		assert.deepEqual([...tasteExcluded(u.id)].sort(), ['tr-7', 'tr-8'])
+		assert.ok(!knownTracks(u.id).has('tr-7') && !knownTracks(u.id).has('tr-8'))
 	} finally {
 		restore()
 	}

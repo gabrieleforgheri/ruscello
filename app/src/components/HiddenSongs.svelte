@@ -1,30 +1,31 @@
 <script lang="ts">
-	import { onMount } from 'svelte'
 	import { library } from '../lib/library.svelte.ts'
 	import { hidden } from '../lib/smart.ts'
+	import { hiddenState, loadHidden, toggleHiddenIn, togglePlaylistTaste, toggleSnooze, toggleTaste } from '../lib/hidden.svelte.ts'
 	import { toast } from '../lib/toast.svelte.ts'
 	import { t } from '../lib/i18n.ts'
-	import type { Song } from '../lib/subsonic.ts'
 	import Cover from './Cover.svelte'
-	import Icon from './Icon.svelte'
 
-	/* I brani tolti col "-" dai consigli dello Smart Shuffle, playlist per
-	 * playlist (src/mixes.ts). Toccando "mostra" tornano fra i consigli. */
-	let rows = $state<{ context: string; song: Song }[]>()
-	onMount(() => {
-		fetch('/app/api/nascosti', { credentials: 'same-origin' })
-			.then((r) => (r.ok ? r.json() : Promise.reject()))
-			.then((r) => (rows = r))
-			.catch(() => ((rows = []), toast(t('Non è stato possibile caricare'))))
-	})
-
-	const where = (context: string) =>
-		context === 'liked' ? t('Brani che ti piacciono') : (library.playlists.find((p) => p.id === context)?.name ?? t('Playlist'))
-
-	async function show(row: { context: string; song: Song }) {
+	/* Everything hidden, and how to bring it back: Smart Shuffle's "−" playlist by playlist,
+	 * songs hidden in an album or playlist, snoozed songs, and what is out of the taste profile. */
+	loadHidden()
+	const rows = $derived(hiddenState.rows)
+	const listName = (id: string) => (id === 'liked' ? t('Brani che ti piacciono') : (library.playlists.find((p) => p.id === id)?.name ?? t('Playlist')))
+	function why(r: (typeof rows)[number]) {
+		if (r.context === 'rimanda') return t('Posticipato')
+		if (r.context === 'gusto' || r.context === 'gusto-playlist') return t('Escluso dal profilo dei gusti')
+		if (r.context.startsWith('salta:')) return t('Nascosto in {0}', r.where ?? '')
+		return t('Tolto dai consigli di {0}', listName(r.context))
+	}
+	async function show(r: (typeof rows)[number]) {
+		if (r.playlist) return togglePlaylistTaste(r.playlist)
+		const song = r.song!
+		if (r.context === 'rimanda') return toggleSnooze(song)
+		if (r.context === 'gusto') return toggleTaste(song)
+		if (r.context.startsWith('salta:')) return toggleHiddenIn({ id: r.context.slice(6), title: r.where ?? '' }, song)
 		try {
-			await hidden('DELETE', row.context, row.song.id)
-			rows = rows!.filter((r) => r !== row)
+			await hidden('DELETE', r.context, song.id)
+			hiddenState.rows = hiddenState.rows.filter((x) => x !== r)
 		} catch {
 			toast(t('Non è stato possibile salvare'))
 		}
@@ -33,18 +34,17 @@
 
 <div class="sheet-head"><h3>{t('Brani nascosti')}</h3></div>
 <div class="list">
-	{#if rows && !rows.length}
-		<p class="empty">{t('Qui compaiono i consigli dello Smart Shuffle che togli col −.')}</p>
+	{#if hiddenState.loaded && !rows.length}
+		<p class="empty">{t('Qui compaiono i brani che nascondi, posticipi o escludi dal profilo dei gusti, e i consigli dello Smart Shuffle che togli col −.')}</p>
 	{/if}
-	{#each rows ?? [] as row (row.context + row.song.id)}
+	{#each rows as r (r.context + (r.song?.id ?? r.playlist?.id))}
 		<div class="row">
-			<span class="art"><Cover id={row.song.coverArt} size={120} /></span>
-			<span class="text"><span class="name ellipsis">{row.song.title}</span><span class="sub ellipsis">{row.song.artist} • {where(row.context)}</span></span>
-			<button class="show press-soft" onclick={() => show(row)}>{t('Mostra')}</button>
+			<span class="art"><Cover id={r.song?.coverArt} size={120} placeholder={r.playlist ? 'playlist' : 'note'} /></span>
+			<span class="text"><span class="name ellipsis">{r.song?.title ?? r.playlist?.name}</span><span class="sub ellipsis">{r.song ? `${r.song.artist} • ` : ''}{why(r)}</span></span>
+			<button class="show press-soft" onclick={() => show(r)}>{r.context.startsWith('gusto') ? t('Includi') : t('Mostra')}</button>
 		</div>
 	{/each}
 </div>
-
 <style>
 	.sheet-head { padding: 6px 20px 10px; }
 	h3 { font-size: 15px; font-weight: 700; color: var(--text-2); }

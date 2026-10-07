@@ -10,6 +10,7 @@ import { t, tn } from './i18n.ts'
 import { pick, SONGS } from './selection.ts'
 import { share, songRoute } from './share.ts'
 import { radioRoute } from './mixes.ts'
+import { hiddenState, isHiddenIn, isSnoozed, isTasteExcluded, toggleHiddenIn, toggleSnooze, toggleTaste } from './hidden.svelte.ts'
 import { openSheet } from './sheet.svelte.ts'
 import CreditsCard from '../components/CreditsCard.svelte'
 
@@ -49,12 +50,14 @@ export class Selection {
 	#anchor = -1
 	#songs: () => Song[]
 	#remove?: (at: number[]) => (() => void) | undefined
+	#list?: () => { id: string; title: string } | undefined
 
 	/** `songs`: the rows' songs in display order. `remove`: for the selected rows,
 	 *  how to take them out of this playlist, or nothing when it does not apply. */
-	constructor(songs: () => Song[], opts: { remove?: (at: number[]) => (() => void) | undefined } = {}) {
+	constructor(songs: () => Song[], opts: { remove?: (at: number[]) => (() => void) | undefined; list?: () => { id: string; title: string } | undefined } = {}) {
 		this.#songs = songs
 		this.#remove = opts.remove
+		this.#list = opts.list
 		// another order, a filter or a removal: the row numbers mean other songs
 		$effect(() => {
 			songs()
@@ -148,8 +151,19 @@ export class Selection {
 			...(one?.artistId || one?.albumId ? [null] : []),
 			...(one?.artistId ? [{ icon: 'artist', label: t("Vai all'artista"), run: () => go({ name: 'artist', id: one.artistId! }) } satisfies MenuItem] : []),
 			...(one?.albumId ? [{ icon: 'album', label: t("Vai all'album"), run: () => go({ name: 'album', id: one.albumId! }) } satisfies MenuItem] : []),
+			...(one ? hideItems(one, this.#list?.()) : []),
 			...(one ? [{ icon: 'note', label: t('Mostra i crediti'), run: () => openSheet(CreditsCard, { song: one, full: true }) } satisfies MenuItem] : []),
 			...(one && songRoute(one) ? [null, { icon: 'share', label: t('Copia il link del brano'), run: () => share(songRoute(one)!, one.title) } satisfies MenuItem] : [])
 		]
 	}
+}
+
+/** "Hide song" (in an album or a playlist not one's own), "Snooze", taste profile: like Spotify. */
+function hideItems(song: Song, list?: { id: string; title: string }): (MenuItem | null)[] {
+	return [
+		null,
+		...(list ? [{ icon: 'minus-circle', label: isHiddenIn(list.id, song.id) ? t('Mostra il brano') : t('Nascondi il brano'), run: () => toggleHiddenIn(list, song) } satisfies MenuItem] : []),
+		{ icon: 'clock', label: isSnoozed(song.id) ? t('Annulla il posticipo') : t('Posticipa per {0} giorni', hiddenState.snoozeDays), run: () => toggleSnooze(song) },
+		{ icon: 'minus-circle', label: isTasteExcluded(song.id) ? t('Includi nel profilo dei gusti') : t('Escludi dal profilo dei gusti'), run: () => toggleTaste(song) }
+	]
 }

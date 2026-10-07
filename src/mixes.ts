@@ -112,14 +112,14 @@ export async function smartPicks(user: User, contextId: string, now = Date.now()
 		return all.slice(0, Math.min(SMART_MAX, Math.ceil(tracks.length / 3)))
 	})
 	// fuori dalla cache: i nascosti col "-" e i brani entrati intanto nella playlist col "+"
-	const out = new Set([...library.hiddenIn(user.id, contextId), ...((await contextTracks(user, contextId)) ?? []).flatMap((t) => [t.id, catalog.songKey(t)])])
+	const out = new Set([...library.hiddenIn(user.id, contextId), ...library.snoozed(user.id, now), ...((await contextTracks(user, contextId)) ?? []).flatMap((t) => [t.id, catalog.songKey(t)])])
 	return picks.filter((t) => !out.has(t.id) && !out.has(catalog.songKey(t)))
 }
 
 /** Dopo un "+": altri `n` brani simili a quello, non ancora consigliati ne' nella playlist. */
 export async function smartMore(user: User, contextId: string, trackId: string, n = 3, now = Date.now()): Promise<catalog.CTrack[]> {
 	const [tracks, picks, mix] = await Promise.all([contextTracks(user, contextId), smartPicks(user, contextId, now), catalog.trackMix(trackId)])
-	const hidden = library.hiddenIn(user.id, contextId)
+	const hidden = new Set([...library.hiddenIn(user.id, contextId), ...library.snoozed(user.id, now)])
 	return vote([mix], [...(tracks ?? []), ...picks])
 		.filter((t) => !hidden.has(t.id))
 		.slice(0, n)
@@ -144,7 +144,7 @@ export async function recommended(user: User, contextId: string, page = 0, now =
 	// made private (or deleted) since this morning: nothing from the cached ranking
 	const now_ = await contextTracks(user, contextId)
 	if (!now_) return []
-	const inside = new Set(now_.flatMap((t) => [t.id, catalog.songKey(t)]))
+	const inside = new Set([...now_.flatMap((t) => [t.id, catalog.songKey(t)]), ...library.snoozed(user.id, now)])
 	const left = ranked.filter((t) => !inside.has(t.id) && !inside.has(catalog.songKey(t)))
 	const n = param('recommendedCount')
 	if (left.length <= n) return left
@@ -158,7 +158,7 @@ export async function recommended(user: User, contextId: string, page = 0, now =
  *  for songs like the last ones it played (`seeds`, newest last): their Track Mix, voted, never
  *  one of `exclude` (the queue) nor the seeds; `autoplayCount` of them. With no Track Mix, the
  *  top songs of artists similar to the last one. Not cached: Track Mix answers are memoised. */
-export async function autoplay(seeds: string[], exclude: string[]): Promise<catalog.CTrack[]> {
+export async function autoplay(userId: number, seeds: string[], exclude: string[], now = Date.now()): Promise<catalog.CTrack[]> {
 	const tracks = library.load<catalog.CTrack>(seeds.slice(-param('autoplaySeeds')))
 	if (!tracks.length) return []
 	let mixes = await Promise.all(tracks.map((t) => safe(catalog.trackMix(t.id), [])))
@@ -166,7 +166,7 @@ export async function autoplay(seeds: string[], exclude: string[]): Promise<cata
 		const related = await safe(catalog.getSimilarArtists(tracks.at(-1)!.artistId, 6), [])
 		mixes = await Promise.all(related.map((a) => safe(catalog.getArtistTop(a.id, 5), [])))
 	}
-	const out = new Set(exclude)
+	const out = new Set([...exclude, ...library.snoozed(userId, now)])
 	return vote(mixes, tracks)
 		.filter((t) => !out.has(t.id))
 		.slice(0, param('autoplayCount'))
@@ -244,6 +244,8 @@ export function knownTracks(userId: number, now = Date.now()): Map<string, numbe
 		.all(userId, now - KNOWN_DAYS * 86_400_000) as { id: string; n: number }[]
 	const weight = new Map(rows.map((r) => [r.id, r.n]))
 	for (const id of library.starredIds(userId).keys()) if (id.startsWith('tr-')) weight.set(id, (weight.get(id) ?? 0) + 2)
+	// excluded from the taste profile: their plays do not make mixes
+	for (const id of library.tasteExcluded(userId)) weight.delete(id)
 	return weight
 }
 
@@ -361,7 +363,13 @@ export function blend<T>(known: T[], fresh: T[]): T[] {
 
 /** Un mix coi suoi brani, o undefined se oggi non c'e'. */
 export async function mix(userId: number, id: string, now = Date.now()) {
-	if (id.startsWith(RADIO)) return radio(id, now)
+	if (id.startsWith(RADIO)) {
+		const r = await radio(id, now)
+		if (!r) return r
+		// the radio is the same for everyone; the snoozed songs are each user's
+		const out = library.snoozed(userId, now)
+		return { ...r, songs: r.songs.filter((t, i) => i === 0 || !out.has(t.id)) }
+	}
 	const found = (await mixesOf(userId, now)).find((m) => m.id === id)
 	if (!found) return undefined
 	const songs = await daily(`mix:${userId}:${id}`, now, async () => {
@@ -379,5 +387,6 @@ export async function mix(userId: number, id: string, now = Date.now()) {
 		const fresh = vote(mixes, all)
 		return blend(tracks, fresh.slice(0, Math.ceil(tracks.length / 3)))
 	})
-	return { ...card(found), songs }
+	const out = library.snoozed(userId, now)
+	return { ...card(found), songs: songs.filter((t) => !out.has(t.id)) }
 }

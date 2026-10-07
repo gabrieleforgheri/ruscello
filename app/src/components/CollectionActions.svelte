@@ -15,6 +15,7 @@
 	import ConfirmSheet from './ConfirmSheet.svelte'
 	import { isMix, radioRoute } from '../lib/mixes.ts'
 	import { share, sheetShare, playlistRoute } from '../lib/share.ts'
+	import { isPlaylistTasteExcluded, togglePlaylistTaste } from '../lib/hidden.svelte.ts'
 
 	/* Il menu di un album, di una playlist o di un artista
 	 * (CollectionActionSheet.swift). Dalla pagina stessa o con una pressione
@@ -122,6 +123,7 @@
 		<ActionRow icon="radio" label={t("Vai alla radio dell'artista")} onclick={() => go(radioRoute(v.id))} />
 	{/if}
 	{#if own}
+		<ActionRow icon="minus-circle" label={isPlaylistTasteExcluded(v.id) ? t('Includi nel profilo dei gusti') : t('Escludi dal profilo dei gusti')} onclick={() => (togglePlaylistTaste({ id: v.id, name: v.name }), closeSheet())} />
 		<ActionRow icon="pencil" label={t('Modifica nome')} onclick={rename} />
 		<ActionRow icon="trash" label={t('Elimina playlist')} danger onclick={remove} />
 	{/if}

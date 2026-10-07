@@ -48,7 +48,7 @@
 	load()
 
 	const songs = $derived(album?.song ?? [])
-	const sel = new Selection(() => songs)
+	const sel = new Selection(() => songs, { list: () => ({ id, title: album?.name ?? '' }) })
 	const context = $derived({ kind: 'album' as const, title: album?.name ?? '', id })
 	const playingHere = $derived(player.isFrom(context) && player.playing)
 	const saved = $derived(library.has(id))
@@ -104,7 +104,7 @@
 	</div>
 	<div class="tracks" bind:this={tracksEl}>
 		{#each songs as song, i (song.id + i)}
-			<SongRow {song} look="plain" save index={song.track ?? i + 1} onplay={() => player.playList(songs, i, context)} select={sel.row(i)} />
+			<SongRow {song} look="plain" save index={song.track ?? i + 1} onplay={() => player.playList(songs, i, context)} select={sel.row(i)} list={{ id, title: album?.name ?? '' }} />
 		{:else}
 			<div class="loading"><span class="spinner"></span></div>
 		{/each}

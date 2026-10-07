@@ -10,11 +10,12 @@
 	import SheetHeader from './SheetHeader.svelte'
 	import AddToPlaylist from './AddToPlaylist.svelte'
 	import CreditsCard from './CreditsCard.svelte'
+	import { hiddenState, isHiddenIn, isSnoozed, isTasteExcluded, toggleHiddenIn, toggleSnooze, toggleTaste } from '../lib/hidden.svelte.ts'
 	import { share, sheetShare, songRoute } from '../lib/share.ts'
 	import { radioRoute } from '../lib/mixes.ts'
 
 	/* Il menu di un brano (SongActionSheet.swift). */
-	let { song, playlist }: { song: Song; playlist?: { id: string; index: number; onremove: () => void } } = $props()
+	let { song, playlist, list }: { song: Song; playlist?: { id: string; index: number; onremove: () => void }; list?: { id: string; title: string } } = $props()
 	const liked = $derived(library.has(song))
 
 	function queue(where: 'next' | 'last') {
@@ -36,6 +37,12 @@
 	<ActionRow icon="radio" label={t('Vai alla radio del brano')} onclick={() => go(radioRoute(song.id))} />
 	{#if song.artistId}<ActionRow icon="artist" label={t("Vai all'artista")} onclick={() => go({ name: 'artist', id: song.artistId! })} />{/if}
 	{#if song.albumId}<ActionRow icon="album" label={t("Vai all'album")} onclick={() => go({ name: 'album', id: song.albumId! })} />{/if}
+	{#if list}
+		{@const off = isHiddenIn(list.id, song.id)}
+		<ActionRow icon={off ? 'plus' : 'minus-circle'} label={off ? t('Mostra il brano') : t('Nascondi il brano')} onclick={() => (toggleHiddenIn(list, song), closeSheet())} />
+	{/if}
+	<ActionRow icon="clock" label={isSnoozed(song.id) ? t('Annulla il posticipo') : t('Posticipa per {0} giorni', hiddenState.snoozeDays)} onclick={() => (toggleSnooze(song), closeSheet())} />
+	<ActionRow icon="minus-circle" label={isTasteExcluded(song.id) ? t('Includi nel profilo dei gusti') : t('Escludi dal profilo dei gusti')} onclick={() => (toggleTaste(song), closeSheet())} />
 	<ActionRow icon="note" label={t('Mostra i crediti')} onclick={() => openSheet(CreditsCard, { song, full: true })} />
 	{#if songRoute(song)}<ActionRow icon="share" label={sheetShare() ? t('Condividi') : t('Copia il link')} onclick={() => (share(songRoute(song)!, song.title), closeSheet())} />{/if}
 </div>

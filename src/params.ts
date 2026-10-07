@@ -237,6 +237,10 @@ export const PARAMS: Param[] = [
 		default: 10, min: 1, max: 50, help: 'Il blocco "Consigliati" in fondo alle proprie playlist di yG Music, come Spotify.'
 	}),
 	n({
+		key: 'snoozeDays', section: 'consigli', group: 'Brani nascosti', label: '"Posticipa": fuori dai consigli per (giorni)',
+		default: 30, min: 1, max: 365, help: 'Come Spotify: il brano non esce nei consigli, nei mix, nelle radio e nella riproduzione automatica.'
+	}),
+	n({
 		key: 'savedMixesMax', section: 'consigli', group: 'Mix e radio', label: 'Mix e radio salvabili in libreria (per utente)',
 		default: 200, min: 10, max: 1000, help: 'Oltre, il più vecchio esce dalla libreria.'
 	}),

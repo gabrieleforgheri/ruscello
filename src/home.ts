@@ -28,8 +28,9 @@ const unique = <T>(items: T[]) => [...new Set(items)]
 
 /** Gli artisti da cui partire, in ordine: prima quelli mandati dall'app. */
 export function seedArtists(userId: number, fromApp: string[]): string[] {
-	const byArtist = [...library.playStatsBy(userId, 'artistId')].sort((a, b) => b[1].last - a[1].last).map(([id]) => id)
-	const starred = [...library.starredIds(userId)].sort((a, b) => b[1] - a[1]).map(([id]) => id)
+	const byArtist = [...library.playStatsBy(userId, 'artistId', true)].sort((a, b) => b[1].last - a[1].last).map(([id]) => id)
+	const excluded = library.tasteExcluded(userId)
+	const starred = [...library.starredIds(userId)].filter(([id]) => !excluded.has(id)).sort((a, b) => b[1] - a[1]).map(([id]) => id)
 	const starredArtists = starred.flatMap((id) => {
 		if (id.startsWith('ar-')) return [id]
 		const e = catalog.cached<catalog.CTrack | catalog.CAlbum>(id, true)

@@ -2,6 +2,7 @@ import { api, coverUrl, streamUrl, type Song } from './subsonic.ts'
 import * as Q from './queue.ts'
 import { blocked } from './explicit.svelte.ts'
 import { isPrivate } from './private.svelte.ts'
+import { isHiddenIn } from './hidden.svelte.ts'
 import { t } from './i18n.ts'
 import { toast } from './toast.svelte.ts'
 import { aheadCount, qualityParams, settings, streamQuality } from './settings.svelte.ts'
@@ -219,8 +220,10 @@ class Player {
 		const song = this.current
 		if (!song) return
 		// explicit songs off for the account: on to the next one that may play, like Spotify
-		if (autoplay && blocked(song)) {
-			const i = this.q.list.findIndex((e, j) => j > this.q.index && !blocked(e.song))
+		// and the songs hidden in this album or playlist ("Hide song")
+		const skip = (s: Song) => blocked(s) || isHiddenIn(this.context?.id, s.id)
+		if (autoplay && skip(song)) {
+			const i = this.q.list.findIndex((e, j) => j > this.q.index && !skip(e.song))
 			if (i < 0) {
 				this.audio.pause()
 				this.playing = false

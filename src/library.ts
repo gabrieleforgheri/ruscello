@@ -1,4 +1,4 @@
-import { getDb, getUserPref } from './db.ts'
+import { getDb, getUserPref, param } from './db.ts'
 import { cached, type CAlbum, type CArtist, type CTrack } from './catalog.ts'
 
 /** "Libreria" qui non sono file su disco: e' quello che l'utente ha toccato.
@@ -124,15 +124,16 @@ export function recordPlay(userId: number, entityId: string) {
 /** Gli ascolti sommati per album o per artista: `plays` li tiene per brano, e
  *  "recenti" e "piu' ascoltati" per album leggevano chiavi che non c'erano (tutti
  *  a zero, ordine a caso). */
-export function playStatsBy(userId: number, field: 'albumId' | 'artistId'): Map<string, { count: number; last: number }> {
+/** `taste`: without the songs excluded from the taste profile (recommendations, not history). */
+export function playStatsBy(userId: number, field: 'albumId' | 'artistId', taste = false): Map<string, { count: number; last: number }> {
 	const rows = getDb()
 		.prepare(
 			// "gid", non "id": in WHERE e GROUP BY vincerebbe la colonna e.id (il brano)
 			`SELECT json_extract(e.json, '$.${field}') AS gid, SUM(p.play_count) AS count, MAX(p.last_played) AS last
 			 FROM plays p JOIN entities e ON e.id = p.entity_id AND e.kind = 'track'
-			 WHERE p.user_id = ? AND gid IS NOT NULL AND gid != '' GROUP BY gid`
+			 WHERE p.user_id = ? AND gid IS NOT NULL AND gid != ''${taste ? ` AND p.entity_id NOT IN (${EXCLUDED_SQL})` : ''} GROUP BY gid`
 		)
-		.all(userId) as { gid: string; count: number; last: number }[]
+		.all(...(taste ? [userId, userId, userId] : [userId])) as { gid: string; count: number; last: number }[]
 	return new Map(rows.map((r) => [r.gid, { count: r.count, last: r.last }]))
 }
 
@@ -146,3 +147,30 @@ export function playStats(userId: number): Map<string, { count: number; last: nu
 /** Explicit songs allowed for this account (default yes): off, the server does not stream them
  *  to any client and yG Music greys them out and skips them, like Spotify (owner, 07/10/2026). */
 export const explicitAllowed = (userId: number) => getUserPref(userId, 'esplicito') !== 'off'
+
+/* Hiding songs like Spotify (owner, 07/10/2026), in the same `hidden` table by context:
+ *   salta:<list>     "Hide song" in an album or playlist: greyed and skipped there (the app);
+ *   rimanda          "Snooze": out of every recommendation for `snoozeDays`;
+ *   gusto            a song excluded from the taste profile;
+ *   gusto-playlist   an own playlist excluded: its songs' plays do not shape recommendations. */
+export const SNOOZE = 'rimanda'
+export const TASTE = 'gusto'
+export const TASTE_PLAYLIST = 'gusto-playlist'
+
+/** Songs snoozed in the last `snoozeDays` days. */
+export function snoozed(userId: number, now = Date.now()): Set<string> {
+	const rows = getDb()
+		.prepare('SELECT entity_id FROM hidden WHERE user_id = ? AND context_id = ? AND created_at >= ?')
+		.all(userId, SNOOZE, now - param('snoozeDays') * 86_400_000) as { entity_id: string }[]
+	return new Set(rows.map((r) => r.entity_id))
+}
+
+/** SQL for the songs excluded from the taste profile (two `?` = the user id twice). */
+const EXCLUDED_SQL = `SELECT entity_id FROM hidden WHERE user_id = ? AND context_id = '${TASTE}'
+	UNION SELECT pt.entity_id FROM hidden h JOIN playlist_tracks pt ON pt.playlist_id = CAST(h.entity_id AS INTEGER)
+	WHERE h.user_id = ? AND h.context_id = '${TASTE_PLAYLIST}'`
+
+export function tasteExcluded(userId: number): Set<string> {
+	const rows = getDb().prepare(EXCLUDED_SQL).all(userId, userId) as { entity_id: string }[]
+	return new Set(rows.map((r) => r.entity_id))
+}

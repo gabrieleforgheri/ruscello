@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pageSession, sessionUser } from './sso.ts'
 import { isImage, MAX_COVER, saveCover } from './covers.ts'
+import * as playlists from './playlists.ts'
 import { writable } from './playlists.ts'
 import * as stats from './stats.ts'
 import { home } from './home.ts'
@@ -135,7 +136,7 @@ function apiRouter() {
 	// Autoplay when the queue runs out (mixes.autoplay): ?brani= the last songs played, ?escludi= the queue
 	api.get('/autoplay', async (req, res) => {
 		const ids = (name: string, max: number) => String(req.query[name] ?? '').split(',').filter((id) => /^tr-\d{1,16}$/.test(id)).slice(-max)
-		const found = await mixes.autoplay(ids('brani', 10), ids('escludi', 500)).catch(() => undefined)
+		const found = await mixes.autoplay(req.user!.id, ids('brani', 10), ids('escludi', 500)).catch(() => undefined)
 		if (!found) return void res.status(503).json({ error: 'consigli' })
 		res.json({ song: await songs(req.user!.id, found) })
 	})
@@ -155,16 +156,42 @@ function apiRouter() {
 		res.status(204).end()
 	})
 
-	// I brani tolti dai consigli di una playlist col "-" (Impostazioni li elenca)
+	/* Hidden songs (Settings lists them, each can come back): Smart Shuffle's "−" per playlist,
+	 * and Spotify's hiding (library.ts): "salta:<list>", snoozed ("rimanda", until it expires),
+	 * excluded from the taste profile ("gusto" songs, "gusto-playlist" own playlists). */
 	api.get('/nascosti', async (req, res) => {
-		const rows = library.hiddenAll(req.user!.id)
+		const now = Date.now()
+		const rows = library.hiddenAll(req.user!.id).filter((r) => r.context !== library.SNOOZE || r.at >= now - param('snoozeDays') * 86_400_000)
 		const tracks = new Map(library.load<catalog.CTrack>(rows.map((r) => r.id)).map((t) => [t.id, t]))
 		const ctx = E.makeCtx(req.user!.id)
-		res.json(rows.filter((r) => tracks.has(r.id)).map((r) => ({ context: r.context, song: E.song(tracks.get(r.id)!, ctx) })))
+		// a local playlist's name only if the user may see it (playlists.get applies the read rules)
+		const name = (id: string) => (/^\d+$/.test(id) ? playlists.get(id, req.user!)?.playlist : catalog.cached<catalog.CAlbum>(id, true))?.name
+		res.json({
+			snoozeDays: param('snoozeDays'),
+			rows: rows.flatMap((r): object[] => {
+				if (r.context === library.TASTE_PLAYLIST) return [{ context: r.context, playlist: { id: r.id, name: name(r.id) ?? '' } }]
+				const t = tracks.get(r.id)
+				if (!t) return []
+				const list = r.context.startsWith('salta:') ? r.context.slice(6) : r.context
+				return [{ context: r.context, song: E.song(t, ctx), where: name(list) }]
+			})
+		})
 	})
 	const hiddenBody = (req: express.Request) => {
 		const { contesto, id } = (req.body ?? {}) as { contesto?: unknown; id?: unknown }
-		return typeof contesto === 'string' && typeof id === 'string' && id.startsWith('tr-') ? { contesto, id } : undefined
+		if (typeof contesto !== 'string' || typeof id !== 'string') return undefined
+		const track = /^tr-[1-9]\d{0,15}$/.test(id)
+		if (contesto === library.TASTE_PLAYLIST) {
+			try {
+				return /^[1-9]\d{0,15}$/.test(id) && writable(id, req.user!) ? { contesto, id } : undefined
+			} catch {
+				return undefined
+			}
+		}
+		const known =
+			contesto === library.SNOOZE || contesto === library.TASTE || !!mixes.contextKey(contesto) ||
+			(contesto.startsWith('salta:') && (!!mixes.contextKey(contesto.slice(6)) || /^al-[1-9]\d{0,15}$/.test(contesto.slice(6))))
+		return known && track ? { contesto, id } : undefined
 	}
 	api.post('/nascosti', (req, res) => {
 		const b = hiddenBody(req)

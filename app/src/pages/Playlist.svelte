@@ -159,7 +159,8 @@
 				return r && !r.pick ? [r.row.index] : []
 			})
 			return own && indexes.length ? () => removeAt(indexes) : undefined
-		}
+		},
+		list: () => (own || mix ? undefined : { id, title: playlist?.name ?? '' })
 	})
 
 	/* Dragging rows of an own playlist reorders it on the computer, like Spotify: only in
@@ -265,7 +266,7 @@
 				<SongRow song={r.song} onplay={() => playPick(r.song)} select={sel.row(i)} suggest={{ onadd: () => addPick(r.song), onremove: () => removePick(r.song) }} />
 			{:else}
 				{@const { song, index } = r.row}
-				<SongRow {song} index={i + 1} onplay={() => play(index)} select={sel.row(i)} playlist={own ? { id, index, onremove: () => removeAt([index]) } : undefined} />
+				<SongRow {song} index={i + 1} onplay={() => play(index)} select={sel.row(i)} playlist={own ? { id, index, onremove: () => removeAt([index]) } : undefined} list={own || mix ? undefined : { id, title: playlist?.name ?? '' }} />
 			{/if}
 		{:else}
 			{#if playlist}
