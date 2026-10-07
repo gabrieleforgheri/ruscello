@@ -209,3 +209,18 @@ test('Recently played: own listens, newest first, without the rebuilt ones', () 
 	assert.deepEqual(history(u.id, 10).map((r) => [r.id, r.at]), [['tr-2', 3000], ['tr-1', 1000]])
 	assert.deepEqual(history(u.id, 1).map((r) => r.id), ['tr-2'])
 })
+
+test('a private session shows in "listening now" but never becomes a listen', () => {
+	clear()
+	streamed(user, A, { ...info, client: 'yG', private: true }, 0)
+	assert.ok(nowPlaying(50_000).some((p) => p.trackId === A.id))
+	streamed(user, B, { ...info, client: 'yG', private: true }, 150_000)
+	assert.equal(count('stream'), 0)
+	reported(user, B, 0, 'starting', 'yG2', undefined, 200_000, true)
+	reported(user, B, 190_000, 'stopped', 'yG2', undefined, 390_000, true)
+	assert.equal(count('stream'), 0)
+	// the same without it counts
+	reported(user, A, 0, 'starting', 'yG3', undefined, 400_000)
+	reported(user, A, 150_000, 'stopped', 'yG3', undefined, 550_000)
+	assert.equal(count('stream'), 1)
+})

@@ -28,6 +28,8 @@ export type Live = {
 	quality: string
 	from: 'cache' | 'deezer'
 	ip?: string
+	/** yG Music's private session: shown in "listening now", never a listen */
+	private?: boolean
 	/** Punto del brano (ms) all'istante `mark`: da li' avanza, se non in pausa. */
 	pos: number
 	mark: number
@@ -43,7 +45,7 @@ export type Live = {
 const live = new Map<number, Live>()
 /** Client che dicono cosa suona: per loro lo stream non cambia brano. */
 const announcers = new Set<string>()
-type Heard = Pick<Live, 'client' | 'device' | 'quality' | 'from' | 'ip'>
+type Heard = Pick<Live, 'client' | 'device' | 'quality' | 'from' | 'ip' | 'private'>
 /** Gli ultimi stream di ogni utente, per brano: da li' qualita' e IP. */
 const heard = new Map<number, Map<string, Heard>>()
 /** Una pausa piu' lunga chiude il brano: conta quello che ha suonato fin li'. */
@@ -78,7 +80,7 @@ function settle(l: Live, now: number) {
 	if (l.settled) return
 	l.settled = true
 	clearTimeout(l.timer)
-	if (!enough(l, now)) return
+	if (!enough(l, now) || l.private) return
 	recordListen(l.userId, l.trackId, now - played(l, now), 'stream', l.client, l.quality || undefined)
 	recordPlay(l.userId, l.trackId)
 }
@@ -128,12 +130,13 @@ export function announced(
 	track: CTrack,
 	client: string | undefined,
 	device: string | undefined,
-	now = Date.now()
+	now = Date.now(),
+	priv = false
 ) {
 	announcers.add(key(user.id, client))
 	// lo stesso annuncio ripetuto a brano in corso non lo fa ripartire
 	if (running(live.get(user.id), track.id, now)) return
-	begin(user, track, known(user.id, track.id, client, device), now)
+	begin(user, track, { ...known(user.id, track.id, client, device), private: priv }, now)
 }
 
 /** Ogni `reportPlayback`: a che punto e' il brano, e se suona. */
@@ -144,16 +147,18 @@ export function reported(
 	state: string,
 	client: string | undefined,
 	device: string | undefined,
-	now = Date.now()
+	now = Date.now(),
+	priv = false
 ) {
 	announcers.add(key(user.id, client))
 	const playing = state === 'playing' || state === 'starting'
 	const cur = live.get(user.id)
 	if (!running(cur, track.id, now)) {
-		if (playing) begin(user, track, known(user.id, track.id, client, device), now, positionMs / 1000)
+		if (playing) begin(user, track, { ...known(user.id, track.id, client, device), private: priv }, now, positionMs / 1000)
 		return
 	}
 	const l = cur!
+	if (priv) l.private = true
 	l.played = played(l, now)
 	l.pos = Math.max(0, positionMs)
 	l.mark = now

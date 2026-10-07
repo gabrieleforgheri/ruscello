@@ -466,18 +466,18 @@ export function subsonicRouter(): Router {
 	// conta lo decide il server, uguale per ogni client (vedi listens.ts).
 	// "Sto riproducendo" invece dice quale brano suona.
 	on('scrobble', async (req, res) => {
-		if (str(req, 'submission') === 'false' && !privateSession(req))
+		if (str(req, 'submission') === 'false')
 			for (const id of many(req, 'id')) {
 				const track = await catalog.getTrack(id).catch(() => undefined)
-				if (track) listens.announced(req.user!, track, str(req, 'c'), req.device)
+				if (track) listens.announced(req.user!, track, str(req, 'c'), req.device, Date.now(), privateSession(req))
 			}
 		send(req, res)
 	})
 	// OpenSubsonic: posizione e stato (starting, playing, paused, stopped)
 	on('reportPlayback', async (req, res) => {
-		const track = privateSession(req) ? undefined : await catalog.getTrack(required(req, 'mediaId')).catch(() => undefined)
+		const track = await catalog.getTrack(required(req, 'mediaId')).catch(() => undefined)
 		if (track)
-			listens.reported(req.user!, track, num(req, 'positionMs', 0)!, str(req, 'state') ?? '', str(req, 'c'), req.device)
+			listens.reported(req.user!, track, num(req, 'positionMs', 0)!, str(req, 'state') ?? '', str(req, 'c'), req.device, Date.now(), privateSession(req))
 		send(req, res)
 	})
 
@@ -685,7 +685,8 @@ const clientIp = (req: Request) =>
 	req.socket.remoteAddress
 
 /** yG Music's private session (privata=1 on stream, scrobble, reportPlayback), like Spotify's:
- *  what plays is not a listen, so history, stats, Home and mixes do not see it. */
+ *  what plays is not a listen, so history, stats, Home and mixes do not see it; the admin's
+ *  "listening now" still does (security review 07/10/2026). */
 const privateSession = (req: Request) => str(req, 'privata') === '1'
 
 async function streamTrack(req: Request, res: Response) {
@@ -709,7 +710,7 @@ async function streamTrack(req: Request, res: Response) {
 	// punto del brano: Subsonic non ha un campo per l'avanzamento
 	const heard = (ext: string, from: 'cache' | 'deezer', size?: number, delivered = quality) => {
 		const byte = size ? (parseRange(req.headers.range, size)?.start ?? 0) : 0
-		if (track && !privateSession(req))
+		if (track)
 			listens.streamed(req.user!, track, {
 				client: str(req, 'c'),
 				device: req.device,
@@ -717,6 +718,7 @@ async function streamTrack(req: Request, res: Response) {
 				from,
 				ip: clientIp(req),
 				ahead: str(req, 'ahead') === '1',
+				private: privateSession(req),
 				offset: size && byte < size ? Math.round((byte / size) * (track.duration || 0)) : 0
 			})
 	}
