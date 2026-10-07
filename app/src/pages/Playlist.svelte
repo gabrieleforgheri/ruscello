@@ -95,10 +95,22 @@
 	]
 
 	async function removeAt(indexes: number[]) {
+		const before = songs
 		playlist!.entry = songs.filter((_, i) => !indexes.includes(i))
 		try {
 			await api('updatePlaylist', { playlistId: id, songIndexToRemove: indexes })
-			toast(t('Rimosso da {0}', playlist!.name))
+			// undo writes the old list back, so the songs return to their places
+			toast(t('Rimosso da {0}', playlist!.name), { label: t('Annulla|undo'), run: () => restore(before) })
+			library.refreshPlaylists()
+		} catch {
+			load()
+			toast(t('Non è stato possibile salvare'))
+		}
+	}
+	async function restore(list: Song[]) {
+		if (playlist) playlist.entry = list
+		try {
+			await api('createPlaylist', { playlistId: id, songId: list.map((s) => s.id) })
 			library.refreshPlaylists()
 		} catch {
 			load()

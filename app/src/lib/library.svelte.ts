@@ -89,7 +89,8 @@ class Library {
 			else await Promise.all(gone.map((x) => api('unstar', { [param]: x.id })))
 			this.remember()
 			if (item.kind === 'song' && downloads.collections.some((c) => c.id === 'liked')) downloads.sync('liked', this.songs)
-			if (item.kind === 'song') toast(on ? t('Aggiunto ai brani che ti piacciono') : t('Rimosso dai brani che ti piacciono'))
+			if (item.kind === 'song')
+				on ? toast(t('Aggiunto ai brani che ti piacciono')) : toast(t('Rimosso dai brani che ti piacciono'), { label: t('Annulla|undo'), run: () => this.setLiked(gone as Song[], true) })
 			else if (item.kind === 'album') toast(on ? t('Aggiunto alla tua libreria') : t('Rimosso dalla tua libreria'))
 			else toast(on ? t('Ora segui {0}', item.value.name) : t('Non segui più {0}', item.value.name))
 		} catch {
@@ -108,7 +109,7 @@ class Library {
 			await api(on ? 'star' : 'unstar', { id: change.map((x) => x.id) })
 			this.remember()
 			if (downloads.collections.some((c) => c.id === 'liked')) downloads.sync('liked', this.songs)
-			toast(on ? t('Aggiunto ai brani che ti piacciono') : t('Rimosso dai brani che ti piacciono'))
+			on ? toast(t('Aggiunto ai brani che ti piacciono')) : toast(t('Rimosso dai brani che ti piacciono'), { label: t('Annulla|undo'), run: () => this.setLiked(change, true) })
 		} catch {
 			this.songs = before
 			toast(t('Non è stato possibile salvare'))

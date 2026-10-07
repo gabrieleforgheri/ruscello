@@ -5,6 +5,7 @@
 	import { reorder } from '../lib/reorder.ts'
 	import { drag, settled, shifting } from '../lib/gestures.ts'
 	import { t } from '../lib/i18n.ts'
+	import { toast } from '../lib/toast.svelte.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
 	import Equalizer from './Equalizer.svelte'
@@ -26,6 +27,12 @@
 	const current = $derived(player.current)
 	const upcoming = $derived(player.upcoming)
 	const manual = $derived(upcoming.filter((e) => e.manual))
+	// like Spotify: the cleared songs can come back, in their order, right after the current one
+	function clearQueue() {
+		const gone = manual.map((e) => e.song)
+		for (const e of manual) player.remove(e.key)
+		toast(t('Coda svuotata'), { label: t('Annulla|undo'), run: () => player.enqueue(gone, 'next') })
+	}
 	const rest = $derived(upcoming.filter((e) => !e.manual))
 	const device = $derived(player.remote ?? thisDevice)
 
@@ -77,7 +84,7 @@
 			{#if manual.length}
 				<li class="section">
 					<h3>{t('Prossimi in coda')}</h3>
-					<button class="clear" onclick={() => { if (shifting()) for (const e of manual) player.remove(e.key) }}>{t('Svuota coda')}</button>
+					<button class="clear" onclick={() => { if (shifting()) clearQueue() }}>{t('Svuota coda')}</button>
 				</li>
 			{/if}
 			{#each upcoming as e, i (e.key)}

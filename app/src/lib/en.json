@@ -548,5 +548,7 @@
 	"Aggiungi solo i nuovi": "Add new ones",
 	"Non aggiungere": "Don't add",
 	"Condividi": "Share",
-	"Copia il link del brano": "Copy song link"
+	"Copia il link del brano": "Copy song link",
+	"Coda svuotata": "Queue cleared",
+	"Annulla|undo": "Undo"
 }

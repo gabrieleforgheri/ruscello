@@ -29,7 +29,7 @@ export async function hideSuggestion(song: Song, context: Context) {
 	try {
 		await hidden('POST', context.id, song.id)
 		toast(t('Non verrà più consigliato in {0}', context.title), {
-			label: t('Annulla'),
+			label: t('Annulla|undo'),
 			run: () => hidden('DELETE', context.id!, song.id).catch(() => toast(t('Non è stato possibile salvare')))
 		})
 	} catch {
