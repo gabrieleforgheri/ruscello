@@ -196,7 +196,7 @@ function apiRouter() {
 	api.post('/nascosti', (req, res) => {
 		const b = hiddenBody(req)
 		if (!b) return void res.status(400).json({ error: 'contesto e id' })
-		library.hide(req.user!.id, b.contesto, b.id)
+		if (!library.hide(req.user!.id, b.contesto, b.id)) return void res.status(409).json({ error: 'troppi' })
 		res.status(204).end()
 	})
 	api.delete('/nascosti', (req, res) => {

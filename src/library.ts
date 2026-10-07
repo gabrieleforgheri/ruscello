@@ -67,10 +67,17 @@ export function unstar(userId: number, entityId: string) {
 
 /* ---------- nascosti dai consigli ---------- */
 
-export function hide(userId: number, contextId: string, entityId: string) {
-	getDb()
-		.prepare('INSERT INTO hidden (user_id, context_id, entity_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
-		.run(userId, contextId, entityId, Date.now())
+/** False when the user already has `hiddenMax` rows (security review 07/10/2026). Snoozing again
+ *  starts the days over; expired snoozes go first. */
+export function hide(userId: number, contextId: string, entityId: string, now = Date.now()): boolean {
+	const db = getDb()
+	db.prepare("DELETE FROM hidden WHERE user_id = ? AND context_id = 'rimanda' AND created_at < ?").run(userId, now - param('snoozeDays') * 86_400_000)
+	const { n } = db.prepare('SELECT COUNT(*) AS n FROM hidden WHERE user_id = ?').get(userId) as { n: number }
+	if (n >= param('hiddenMax')) return false
+	db.prepare(
+		`INSERT INTO hidden (user_id, context_id, entity_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO ${contextId === 'rimanda' ? 'UPDATE SET created_at = excluded.created_at' : 'NOTHING'}`
+	).run(userId, contextId, entityId, now)
+	return true
 }
 
 export function unhide(userId: number, contextId: string, entityId: string) {

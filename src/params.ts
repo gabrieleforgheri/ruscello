@@ -241,6 +241,10 @@ export const PARAMS: Param[] = [
 		default: 30, min: 1, max: 365, help: 'Come Spotify: il brano non esce nei consigli, nei mix, nelle radio e nella riproduzione automatica.'
 	}),
 	n({
+		key: 'hiddenMax', section: 'consigli', group: 'Brani nascosti', label: 'Brani nascosti al massimo (per utente)',
+		default: 5000, min: 100, max: 100000, help: 'Nascosti, posticipati, esclusi dal profilo dei gusti e tolti dallo Smart Shuffle, tutti insieme.'
+	}),
+	n({
 		key: 'savedMixesMax', section: 'consigli', group: 'Mix e radio', label: 'Mix e radio salvabili in libreria (per utente)',
 		default: 200, min: 10, max: 1000, help: 'Oltre, il più vecchio esce dalla libreria.'
 	}),

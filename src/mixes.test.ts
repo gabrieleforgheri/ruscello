@@ -227,3 +227,17 @@ test('Snooze keeps a song out of recommendations, only for its days; taste exclu
 		restore()
 	}
 })
+
+test('a new snooze after the old one ran out starts again; the hidden rows have a cap', async () => {
+	const { hide, snoozed, SNOOZE } = await import('./library.ts')
+	const u = createUser('cap', 'segreta', false)
+	const old = Date.now() - 40 * 86_400_000
+	hide(u.id, SNOOZE, 'tr-5', old)
+	assert.ok(!snoozed(u.id).has('tr-5'))
+	hide(u.id, SNOOZE, 'tr-5')
+	assert.ok(snoozed(u.id).has('tr-5'))
+	setSetting('hiddenMax', '100')
+	for (let i = 1; i < 100; i++) hide(u.id, 'gusto', `tr-${1000 + i}`)
+	assert.equal(hide(u.id, 'gusto', 'tr-9999'), false)
+	setSetting('hiddenMax', '5000')
+})
