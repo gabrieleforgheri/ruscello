@@ -7,7 +7,7 @@ import { initSecrets } from './secrets.ts'
 import { createUser, getDb, initDb, setSetting } from './db.ts'
 import { rememberAll, type CTrack } from './catalog.ts'
 import { hide, star } from './library.ts'
-import { blend, clusters, mix, mixList, recommended, smartMore, smartPicks, vote } from './mixes.ts'
+import { blend, clusters, contextKey, mix, mixList, recommended, smartMore, smartPicks, vote } from './mixes.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-mix-'))
 process.env.RUSCELLO_SECRET ??= 'x'.repeat(64)
@@ -149,4 +149,9 @@ test('Recommended: from one song, 10 at a time, Refresh moves on and wraps, adde
 	} finally {
 		restore()
 	}
+})
+
+test('only one spelling of a source reaches the daily cache', () => {
+	for (const ok of ['liked', '7', '120', 'dp-908622995']) assert.equal(contextKey(ok), ok)
+	for (const bad of ['07', '0x7', '7.0', ' 7', '0', 'dp-07', 'dp-x', 'mx-daily-1', '', 'liked2']) assert.equal(contextKey(bad), undefined)
 })

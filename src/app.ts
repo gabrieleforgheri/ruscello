@@ -99,6 +99,11 @@ function apiRouter() {
 		const ctx = E.makeCtx(userId)
 		return (await catalog.withArtists(tracks)).map((t) => E.song(t, ctx))
 	}
+	// only canonical sources (mixes.contextKey): odd spellings would bypass the daily cache
+	api.use(['/smart/:contesto', '/consigliati/:contesto'], (req, res, next) => {
+		if (!mixes.contextKey(String(req.params.contesto))) return void res.status(404).json({ error: 'contesto' })
+		next()
+	})
 	api.get('/smart/:contesto', async (req, res) => {
 		const picks = await mixes.smartPicks(req.user!, req.params.contesto).catch(() => undefined)
 		if (!picks) return void res.status(503).json({ error: 'consigli' })

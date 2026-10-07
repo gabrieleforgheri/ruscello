@@ -81,6 +81,12 @@ export function vote(mixes: catalog.CTrack[][], exclude: catalog.CTrack[]): cata
 
 /* ---------- Smart Shuffle ---------- */
 
+/** The one spelling of a Smart Shuffle / Recommended source, or undefined: `05`, `0x5` or junk
+ *  would each be a new cache entry and new Deezer calls (security review 07/10/2026). */
+export function contextKey(id: string): string | undefined {
+	return id === 'liked' || /^dp-[1-9]\d{0,15}$/.test(id) || /^[1-9]\d{0,15}$/.test(id) ? id : undefined
+}
+
 /** I brani di una sorgente dello Smart Shuffle, o undefined se non la vedi. */
 export async function contextTracks(user: User, contextId: string): Promise<catalog.CTrack[] | undefined> {
 	if (contextId === 'liked') return library.load<catalog.CTrack>([...library.starredIds(user.id).keys()].filter((id) => id.startsWith('tr-')))
@@ -91,7 +97,9 @@ export async function contextTracks(user: User, contextId: string): Promise<cata
 export async function smartPicks(user: User, contextId: string, now = Date.now()): Promise<catalog.CTrack[]> {
 	const picks = await daily(`smart:${user.id}:${contextId}`, now, async () => {
 		const tracks = await contextTracks(user, contextId)
-		if (!tracks || tracks.length < SMART_MIN) return []
+		// not visible: not cached either, or junk ids would fill the cache until midnight
+		if (!tracks) throw new Error('Sorgente non visibile')
+		if (tracks.length < SMART_MIN) return []
 		const seeds = shuffle(tracks, seeded(`${day(now)}:${contextId}`)).slice(0, SEEDS)
 		let mixes = await Promise.all(seeds.map((t) => safe(catalog.trackMix(t.id), [])))
 		// senza Track Mix: i brani migliori degli artisti simili, come getSimilarSongs2
@@ -126,13 +134,17 @@ export async function smartMore(user: User, contextId: string, trackId: string, 
 export async function recommended(user: User, contextId: string, page = 0, now = Date.now()): Promise<catalog.CTrack[]> {
 	const ranked = await daily(`rec:${user.id}:${contextId}`, now, async () => {
 		const tracks = await contextTracks(user, contextId)
-		if (!tracks?.length) return []
+		if (!tracks) throw new Error('Sorgente non visibile')
+		if (!tracks.length) return []
 		const seeds = shuffle(tracks, seeded(`${day(now)}:rec:${contextId}`)).slice(0, param('recommendedSeeds'))
 		const all = vote(await Promise.all(seeds.map((t) => safe(catalog.trackMix(t.id), []))), tracks)
 		if (!all.length) throw new Error('Nessun consiglio da Deezer')
 		return all
 	})
-	const inside = new Set(((await contextTracks(user, contextId)) ?? []).flatMap((t) => [t.id, catalog.songKey(t)]))
+	// made private (or deleted) since this morning: nothing from the cached ranking
+	const now_ = await contextTracks(user, contextId)
+	if (!now_) return []
+	const inside = new Set(now_.flatMap((t) => [t.id, catalog.songKey(t)]))
 	const left = ranked.filter((t) => !inside.has(t.id) && !inside.has(catalog.songKey(t)))
 	const n = param('recommendedCount')
 	if (left.length <= n) return left
