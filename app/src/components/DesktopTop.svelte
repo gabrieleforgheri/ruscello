@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { nav, selectTab, top } from '../lib/router.svelte.ts'
+	import { nav, selectTab, top, hist } from '../lib/router.svelte.ts'
 	import { menu, openMenu, closeMenu } from '../lib/menu.svelte.ts'
 	import { go, type Route } from '../lib/router.svelte.ts'
 	import { me } from '../lib/me.svelte.ts'
@@ -47,6 +47,8 @@
 
 <header class="topbar">
 	<button class="logo" onclick={() => selectTab('home')} title="yG Music"><img src="/brand/logo.png" alt="yG Music" width="32" height="32" /></button>
+	<button class="arrow" disabled={!hist.back} onclick={() => history.back()} title={t('Indietro')}><Icon name="back" size={18} weight={2.2} /></button>
+	<button class="arrow" disabled={!hist.forward} onclick={() => history.forward()} title={t('Avanti')}><Icon name="right" size={18} weight={2.2} /></button>
 	<div class="mid">
 		<button class="home" class:on={atHome} onclick={() => selectTab('home')} title={t('Home')}><Icon name={atHome ? 'home-fill' : 'home'} size={22} /></button>
 		<label class="field">
@@ -107,6 +109,8 @@
 	.topbar { position: relative; z-index: 30; display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 8px; }
 	.logo { width: 48px; height: 48px; display: grid; place-items: center; flex: none; }
 	.logo img { width: 32px; height: 32px; }
+	.arrow { width: 32px; height: 32px; border-radius: 50%; background: rgb(0 0 0 / 0.7); color: var(--text); display: grid; place-items: center; flex: none; }
+	.arrow:disabled { opacity: 0.4; cursor: not-allowed; }
 	.mid { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
 	.home { width: 48px; height: 48px; border-radius: 50%; background: #1f1f1f; color: var(--text-2); display: grid; place-items: center; flex: none; transition: transform 0.1s; }
 	.home:hover { color: var(--text); transform: scale(1.04); background: #2a2a2a; }

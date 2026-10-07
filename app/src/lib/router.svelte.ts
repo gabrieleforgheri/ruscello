@@ -183,3 +183,21 @@ export function selectTab(tab: Tab) {
 	nav.tab = tab
 	history.pushState(mark(tab, live(tab).length - 1), '', pathOf(top(tab).route))
 }
+
+/* Indietro / Avanti della barra in alto sul computer, come Spotify: spenti
+ * quando non c'e' una pagina dell'app prima o dopo. Navigation API dove c'e'
+ * (Chrome, Edge, Safari 26.2+); altrimenti restano sempre accesi. */
+type Nav = EventTarget & { canGoForward: boolean; currentEntry: { index: number } | null; entries(): { url: string | null; getState(): unknown }[] }
+const navApi = (globalThis as { navigation?: Nav }).navigation
+export const hist = $state({ back: true, forward: true })
+function sync() {
+	if (!navApi) return
+	const i = navApi.currentEntry?.index ?? 0
+	const prev = i > 0 ? navApi.entries()[i - 1]?.url : null
+	hist.back = !!prev && new URL(prev).pathname.startsWith('/app')
+	// avanti verso un menu gia' chiuso non mostrerebbe niente
+	const next = navApi.entries()[i + 1]?.getState() as { ov?: number } | undefined
+	hist.forward = navApi.canGoForward && !next?.ov
+}
+navApi?.addEventListener('currententrychange', sync)
+sync()
