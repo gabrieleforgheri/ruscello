@@ -109,6 +109,13 @@ function apiRouter() {
 		if (!more) return void res.status(503).json({ error: 'consigli' })
 		res.json({ song: await songs(req.user!.id, more) })
 	})
+	// "Recommended" under an own playlist (mixes.recommended); ?pagina= counts the Refreshes
+	api.get('/consigliati/:contesto', async (req, res) => {
+		const page = Math.max(0, Math.min(1000, Number(req.query.pagina) || 0))
+		const songs_ = await mixes.recommended(req.user!, req.params.contesto, page).catch(() => undefined)
+		if (!songs_) return void res.status(503).json({ error: 'consigli' })
+		res.json({ song: await songs(req.user!.id, songs_) })
+	})
 	api.get('/mix', async (req, res) => {
 		res.json(await mixes.mixList(req.user!.id))
 	})

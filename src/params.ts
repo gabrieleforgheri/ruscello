@@ -32,7 +32,8 @@ export const SECTIONS: [string, string][] = [
 	['testi', 'Testi'],
 	['avvisi', 'Avvisi'],
 	['rete', 'Rete'],
-	['spotify', 'Spotify']
+	['spotify', 'Spotify'],
+	['consigli', 'Consigli']
 ]
 
 const n = (p: Omit<Param, 'default'> & { default: number }): Param => ({ ...p, default: String(p.default) })
@@ -227,7 +228,17 @@ export const PARAMS: Param[] = [
 		options: [['si', 'Sì'], ['no', 'No']]
 	},
 	n({ key: 'spotifyLookupsPerHour', section: 'spotify', group: 'Foto', label: 'Artisti cercati in sottofondo al massimo all\'ora', default: 600, min: 0, max: 3600, help: '0 = nessuna ricerca in sottofondo.' }),
-	n({ key: 'spotifyRecheckDays', section: 'spotify', group: 'Foto', label: 'Artista senza foto Spotify: riprova dopo (giorni)', default: 1, min: 1, max: 30 })
+	n({ key: 'spotifyRecheckDays', section: 'spotify', group: 'Foto', label: 'Artista senza foto Spotify: riprova dopo (giorni)', default: 1, min: 1, max: 30 }),
+
+	/* ---------- consigli ---------- */
+	n({
+		key: 'recommendedCount', section: 'consigli', group: 'Consigliati sotto le playlist', label: 'Brani mostrati (e a ogni "Aggiorna")',
+		default: 10, min: 1, max: 50, help: 'Il blocco "Consigliati" in fondo alle proprie playlist di yG Music, come Spotify.'
+	}),
+	n({
+		key: 'recommendedSeeds', section: 'consigli', group: 'Consigliati sotto le playlist', label: 'Brani della playlist usati come semi',
+		default: 6, min: 1, max: 20, help: 'Per ognuno si chiede a Deezer il Track Mix: più semi, consigli più vari ma più richieste. Si rifanno una volta al giorno.'
+	})
 ]
 
 export const DEFAULT_SETTINGS: Record<string, string> = Object.fromEntries(PARAMS.map((p) => [p.key, p.default]))

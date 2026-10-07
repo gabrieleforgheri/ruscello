@@ -36,6 +36,9 @@ const get = <T>(path: string) =>
 
 export const getMixes = () => get<Mixes>('/mix')
 
+/** "Recommended" under an own playlist; `page` = how many times Refresh was pressed. */
+export const getRecommended = (id: string, page: number) => get<{ song: Song[] }>(`/consigliati/${encodeURIComponent(id)}?pagina=${page}`).then((r) => r.song)
+
 /** Un mix come una playlist, per la pagina playlist. */
 export async function getMix(id: string): Promise<Playlist & { mix: MixCard; saved: boolean }> {
 	const m = await get<MixCard & { songs: Song[]; saved: boolean }>(`/mix/${encodeURIComponent(id)}`)

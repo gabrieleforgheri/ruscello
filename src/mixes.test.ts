@@ -4,10 +4,10 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initSecrets } from './secrets.ts'
-import { createUser, getDb, initDb } from './db.ts'
+import { createUser, getDb, initDb, setSetting } from './db.ts'
 import { rememberAll, type CTrack } from './catalog.ts'
 import { hide, star } from './library.ts'
-import { blend, clusters, mix, mixList, smartMore, smartPicks, vote } from './mixes.ts'
+import { blend, clusters, mix, mixList, recommended, smartMore, smartPicks, vote } from './mixes.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-mix-'))
 process.env.RUSCELLO_SECRET ??= 'x'.repeat(64)
@@ -112,6 +112,40 @@ test('mix: le file compaiono solo con abbastanza brani noti, 3/4 noti e 1/4 nuov
 		// il mix del genere prende le novita' dalla classifica del genere
 		const g = (await mix(u.id, 'mx-g-116', now))!
 		assert.equal(g.songs.filter((t) => t.artist === 'Artista 8').length, 6)
+	} finally {
+		restore()
+	}
+})
+
+test('Recommended: from one song, 10 at a time, Refresh moves on and wraps, added songs drop out', async () => {
+	const restore = fakeDeezer()
+	try {
+		const owner = createUser('consigli', 'segreta', false)
+		const seed = track(3)
+		rememberAll([seed])
+		getDb().prepare("INSERT INTO playlists (id, user_id, name, public, created_at, changed_at) VALUES (8, ?, 'una', 0, 0, 0)").run(owner.id)
+		getDb().prepare('INSERT INTO playlist_tracks VALUES (8, 0, ?)').run(seed.id)
+		const now = Date.UTC(2026, 9, 7, 10)
+		// one seed: its Track Mix minus itself = 101..108 (8 songs), fewer than 10: all of them
+		const first = await recommended(owner, '8', 0, now)
+		assert.equal(first.length, 8)
+		assert.ok(!first.some((t) => t.id === seed.id))
+		// 3 at a time: Refresh shows the next 3, and after the last ones starts again
+		setSetting('recommendedCount', '3')
+		const pages = [0, 1, 2].map((p) => recommended(owner, '8', p, now))
+		const [a, b, c] = (await Promise.all(pages)).map((l) => l.map((t) => t.id))
+		assert.deepEqual(a, first.slice(0, 3).map((t) => t.id))
+		assert.deepEqual(b, first.slice(3, 6).map((t) => t.id))
+		assert.deepEqual(c, [...first.slice(6), first[0]!].map((t) => t.id))
+		setSetting('recommendedCount', '10')
+		// a song added from the block is no longer recommended
+		getDb().prepare('INSERT INTO playlist_tracks VALUES (8, 1, ?)').run(first[0]!.id)
+		const after = await recommended(owner, '8', 0, now)
+		assert.equal(after.length, 7)
+		assert.ok(!after.some((t) => t.id === first[0]!.id))
+		// an empty playlist has nothing to go on
+		getDb().prepare("INSERT INTO playlists (id, user_id, name, public, created_at, changed_at) VALUES (9, ?, 'vuota', 0, 0, 0)").run(owner.id)
+		assert.deepEqual(await recommended(owner, '9', 0, now), [])
 	} finally {
 		restore()
 	}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte'
 	import { api, getPlaylist, type Playlist, type Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { library, isOwn } from '../lib/library.svelte.ts'
@@ -22,7 +23,7 @@
 	import Failed from '../components/Failed.svelte'
 	import DownloadButton from '../components/DownloadButton.svelte'
 	import { layout } from '../lib/layout.svelte.ts'
-	import { getMix, isMix, mixBand, type MixCard } from '../lib/mixes.ts'
+	import { getMix, getRecommended, isMix, mixBand, type MixCard } from '../lib/mixes.ts'
 	import { pagePicks } from '../lib/picks.svelte.ts'
 	import { addSuggestion, hideSuggestion, interleave } from '../lib/smart.ts'
 	import { Selection, dragged } from '../lib/selection.svelte.ts'
@@ -85,6 +86,38 @@
 		picks.songs = picks.songs.filter((s) => s.id !== song.id)
 		hideSuggestion(song, context)
 	}
+	/* "Recommended" at the bottom of an own playlist, like Spotify: songs that go with it
+	 * (server: mixes.recommended), "+" adds one, Refresh shows others. Not the Smart
+	 * Shuffle picks already shown between the rows. */
+	let recs = $state<Song[]>([])
+	let recPage = 0
+	let recBusy = $state(false)
+	const recShown = $derived(recs.filter((s) => !picks.songs.some((p) => p.id === s.id)))
+	async function loadRecs(page = recPage) {
+		recBusy = true
+		try {
+			recs = await getRecommended(id, page)
+			recPage = page
+		} catch {
+			recs = []
+		}
+		recBusy = false
+	}
+	$effect(() => {
+		if (own && playlist && songs.length) untrack(() => !recs.length && !recBusy && loadRecs(0))
+	})
+	async function addRec(song: Song) {
+		recs = recs.filter((s) => s.id !== song.id)
+		try {
+			await api('updatePlaylist', { playlistId: id, songIdToAdd: song.id })
+			toast(t('Aggiunto a {0}', playlist!.name))
+			load()
+			library.refreshPlaylists()
+		} catch {
+			toast(t('Non è stato possibile salvare'))
+		}
+	}
+	const recContext = $derived({ kind: 'playlist' as const, title: t('Consigliati per {0}', playlist?.name ?? '') })
 	const playPick = (song: Song) => player.playSuggestion(song, all.map((x) => x.song), context)
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - 160) / 60)))
 	const SORTS: [SongSort, string][] = [
@@ -242,9 +275,24 @@
 			{/if}
 		{/each}
 	</div>
+	{#if own && !filter && recShown.length}
+		<section class="recs">
+			<h2>{t('Consigliati')}</h2>
+			<p class="recsub">{t('In base a quello che c’è in questa playlist')}</p>
+			{#each recShown as song, i (song.id)}
+				<SongRow {song} onplay={() => player.playList(recShown, i, recContext)} suggest={{ onadd: () => addRec(song) }} />
+			{/each}
+			<button class="refresh press-soft" disabled={recBusy} onclick={() => loadRecs(recPage + 1)}>{t('Aggiorna')}</button>
+		</section>
+	{/if}
 {/if}
 
 <style>
+	.recs { margin-top: 40px; }
+	.recs h2 { padding: 0 var(--pad); font-size: 22px; font-weight: 700; }
+	.recsub { padding: 4px var(--pad) 12px; font-size: 14px; color: var(--text-2); }
+	.refresh { display: block; margin: 12px 0 0 auto; margin-right: var(--pad); font-size: 14px; font-weight: 700; color: var(--text-2); padding: 8px 4px; }
+	.refresh:hover { color: var(--text); }
 	.dropline { position: absolute; left: 16px; right: 16px; height: 2px; background: var(--accent); z-index: 2; pointer-events: none; }
 	.info { position: relative; padding: 0 var(--pad) 12px; }
 	h1 { font-size: 24px; font-weight: 700; line-height: 1.15; }

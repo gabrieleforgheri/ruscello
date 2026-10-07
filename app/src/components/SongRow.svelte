@@ -43,7 +43,8 @@
 		/** gli ascolti su Spotify, nei popolari di un artista: al posto dell'album, come Spotify */
 		plays?: number
 		/** un consiglio dello Smart Shuffle in una pagina: quadratino verde, "+" e "-" al posto del menu */
-		suggest?: { onadd: () => void; onremove: () => void }
+		/** a recommendation: "+" adds it; with `onremove` it is a Smart Shuffle pick (sparkle, "−") */
+		suggest?: { onadd: () => void; onremove?: () => void }
 		/** on the computer: the row of a list with a selection (lib/selection.svelte.ts);
 		 *  a click selects, a double-click or the play in place of the number plays */
 		select?: { on: boolean; click: (e: MouseEvent) => void; menu: (e: MouseEvent) => void; drag: (e: DragEvent) => void }
@@ -94,7 +95,7 @@
 				<p class="title ellipsis" class:current>{song.title}</p>
 				<p class="sub ellipsis">
 					{@render dlBadge()}
-					{#if suggest}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
+					{#if suggest?.onremove}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
 					{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
 					{#if song.artistId}<button class="link" onclick={(e) => (e.stopPropagation(), go({ name: 'artist', id: song.artistId! }))}>{song.artist}</button>{:else}{song.artist}{/if}
 				</p>
@@ -105,9 +106,9 @@
 			<button class="dalbum link ellipsis" onclick={(e) => (e.stopPropagation(), song.albumId && go({ name: 'album', id: song.albumId }))}>{song.album}</button>
 		{:else}<span class="dalbum"></span>{/if}
 		{#if suggest}
-			<button class="icon dsave sug" onclick={(e) => (e.stopPropagation(), suggest.onadd())} title={t('Aggiungi')}><Icon name="add-circle" size={17} weight={1.7} /></button>
+			<button class="icon dsave sug" class:always={!suggest.onremove} onclick={(e) => (e.stopPropagation(), suggest.onadd())} title={t('Aggiungi')}><Icon name="add-circle" size={17} weight={1.7} /></button>
 			<span class="dur">{song.duration ? clock(song.duration) : ''}</span>
-			<button class="icon dmore sug" onclick={(e) => (e.stopPropagation(), suggest.onremove())} title={t('Togli dai consigli')}><Icon name="minus-circle" size={17} weight={1.7} /></button>
+			<button class="icon dmore sug" disabled={!suggest.onremove} style:visibility={suggest.onremove ? undefined : 'hidden'} onclick={(e) => (e.stopPropagation(), suggest.onremove?.())} title={t('Togli dai consigli')}><Icon name="minus-circle" size={17} weight={1.7} /></button>
 		{:else}
 		<button class="icon dsave" class:on={liked} onclick={(e) => (e.stopPropagation(), saveSong(song))} title={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
 			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={17} weight={1.7} />
@@ -160,7 +161,7 @@
 			</p>
 			<p class="sub ellipsis">
 				{@render dlBadge()}
-				{#if suggest}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
+				{#if suggest?.onremove}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
 				{#if liked && !save && !suggest}<span class="badge"><Icon name="heart-fill" size={11} /></span>{/if}
 				{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
 				{secondary}
@@ -173,7 +174,7 @@
 		{/if}
 		{#if suggest}
 			<button class="icon sug" onclick={(e) => (e.stopPropagation(), suggest.onadd())} aria-label={t('Aggiungi')}><Icon name="add-circle" size={24} weight={1.5} /></button>
-			<button class="icon sug" onclick={(e) => (e.stopPropagation(), suggest.onremove())} aria-label={t('Togli dai consigli')}><Icon name="minus-circle" size={24} weight={1.5} /></button>
+			{#if suggest.onremove}<button class="icon sug" onclick={(e) => (e.stopPropagation(), suggest.onremove?.())} aria-label={t('Togli dai consigli')}><Icon name="minus-circle" size={24} weight={1.5} /></button>{/if}
 		{:else}
 		<button class="icon more" onclick={(e) => (e.stopPropagation(), menu())} aria-label={t('Altre opzioni per {0}', song.title)}>
 			<Icon name="more" size={18} />
@@ -223,7 +224,7 @@
 	.dalbum { font-size: 14px; color: var(--text-2); text-align: left; }
 	.link:hover { color: var(--text); text-decoration: underline; }
 	.dsave, .dmore { opacity: 0; }
-	.dsave.on { opacity: 1; }
+	.dsave.on, .dsave.always { opacity: 1; }
 	.drow:hover .dsave, .drow:hover .dmore { opacity: 1; }
 	/* gli ascolti in una colonna stretta a destra: il titolo si prende il resto */
 	.drow.withplays { grid-template-columns: 32px minmax(0, 1fr) 128px 32px 52px 32px; }

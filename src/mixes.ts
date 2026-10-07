@@ -1,5 +1,5 @@
 import * as catalog from './catalog.ts'
-import { getDb, getUserPref, setUserPref, type User } from './db.ts'
+import { getDb, getUserPref, param, setUserPref, type User } from './db.ts'
 import * as library from './library.ts'
 import * as playlists from './playlists.ts'
 
@@ -115,6 +115,29 @@ export async function smartMore(user: User, contextId: string, trackId: string, 
 	return vote([mix], [...(tracks ?? []), ...picks])
 		.filter((t) => !hidden.has(t.id))
 		.slice(0, n)
+}
+
+/* ---------- Recommended ---------- */
+
+/** "Recommended" under an own playlist, like Spotify: songs that go with it (Track Mix of
+ *  `recommendedSeeds` of its songs, voted), `recommendedCount` at a time; `page` is how many
+ *  times "Refresh" was pressed, and wraps around. Ranked once a day like Smart Shuffle; songs
+ *  added since are dropped at every answer. Unlike Smart Shuffle it works from one song. */
+export async function recommended(user: User, contextId: string, page = 0, now = Date.now()): Promise<catalog.CTrack[]> {
+	const ranked = await daily(`rec:${user.id}:${contextId}`, now, async () => {
+		const tracks = await contextTracks(user, contextId)
+		if (!tracks?.length) return []
+		const seeds = shuffle(tracks, seeded(`${day(now)}:rec:${contextId}`)).slice(0, param('recommendedSeeds'))
+		const all = vote(await Promise.all(seeds.map((t) => safe(catalog.trackMix(t.id), []))), tracks)
+		if (!all.length) throw new Error('Nessun consiglio da Deezer')
+		return all
+	})
+	const inside = new Set(((await contextTracks(user, contextId)) ?? []).flatMap((t) => [t.id, catalog.songKey(t)]))
+	const left = ranked.filter((t) => !inside.has(t.id) && !inside.has(catalog.songKey(t)))
+	const n = param('recommendedCount')
+	if (left.length <= n) return left
+	const start = (page * n) % left.length
+	return [...left.slice(start), ...left.slice(0, start)].slice(0, n)
 }
 
 /* ---------- mix ---------- */

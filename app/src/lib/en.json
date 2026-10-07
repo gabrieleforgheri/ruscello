@@ -578,5 +578,9 @@
 	"Seleziona tutti i brani": "Select all",
 	"Apri il menu contestuale": "Open context menu",
 	"Scorciatoie da tastiera": "Keyboard shortcuts",
-	"Spazio|tasto": "Space"
+	"Spazio|tasto": "Space",
+	"Consigliati per {0}": "Recommended for {0}",
+	"In base a quello che c’è in questa playlist": "Based on what’s in this playlist",
+	"Consigliati": "Recommended",
+	"Aggiorna": "Refresh"
 }
