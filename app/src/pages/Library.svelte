@@ -22,6 +22,7 @@
 	import ConfirmSheet from '../components/ConfirmSheet.svelte'
 	import { api, getPlaylist, similarSongs, type Album, type Artist, type Playlist } from '../lib/subsonic.ts'
 	import { recents } from '../lib/recents.svelte.ts'
+	import { norm } from '../lib/sorting.ts'
 	import { isPinned, pins, togglePin } from '../lib/pins.svelte.ts'
 	import { layout, saveWidths } from '../lib/layout.svelte.ts'
 	import { openContextMenu, type MenuItem } from '../lib/contextmenu.svelte.ts'
@@ -40,7 +41,7 @@
 	const playing = (kind: string, id: string) => player.context?.kind === kind && player.context.id === id
 
 	type Filter = 'all' | 'playlist' | 'album' | 'artist' | 'downloaded'
-	type Sort = 'recent' | 'alpha' | 'creator'
+	type Sort = 'played' | 'recent' | 'alpha' | 'creator'
 	type Item =
 		| { kind: 'liked'; key: string; id: string; title: string; subtitle: string; cover?: string; src?: string; route: Route }
 		| { kind: 'playlist'; key: string; id: string; title: string; subtitle: string; cover?: string; src?: string; route: Route; value: Playlist }
@@ -48,7 +49,11 @@
 		| { kind: 'artist'; key: string; id: string; title: string; subtitle: string; cover?: string; src?: string; route: Route; value: Artist; followed: boolean }
 	const pref = (k: string, d: string) => localStorage.getItem(`yg-music:libreria-${k}`) ?? d
 	let filter = $state<Filter>('all')
-	let sort = $state<Sort>(pref('ordine', 'recent') as Sort)
+	// "Recents" first, like Spotify: what was just played on this device (recents), then the rest as added
+	let sort = $state<Sort>(pref('ordine', 'played') as Sort)
+	// "Search in Your Library": the lens in the tools row opens the field, title and subtitle match
+	let query = $state('')
+	let searching = $state(false)
 	let grid = $state(pref('vista', 'list') === 'grid')
 	// songs dragged from a track list on the computer land in one of the user's playlists
 	let over = $state('')
@@ -81,6 +86,12 @@
 					: { kind: 'playlist', key: `playlist:${c.id}`, id: c.id, title: c.title, subtitle: t('Playlist • {0}', c.subtitle), cover: c.coverArt, route: { name: 'playlist', id: c.id }, value: { id: c.id, name: c.title, owner: c.subtitle, coverArt: c.coverArt } }
 			)
 		let list = filter === 'all' ? all : filter === 'downloaded' ? [...all, ...unsaved].filter((x) => downloads.state(x.id) !== 'none') : all.filter((x) => x.kind === filter || (filter === 'playlist' && x.kind === 'liked'))
+		const q = norm(query.trim())
+		if (q) list = list.filter((x) => norm(x.title).includes(q) || norm(x.subtitle).includes(q))
+		if (sort === 'played') {
+			const rank = new Map(recents.items.map((r, i) => [r.kind === 'liked' ? 'liked' : `${r.kind}:${r.id}`, i]))
+			list = list.toSorted((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity))
+		}
 		if (sort === 'alpha') list = list.toSorted((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
 		if (sort === 'creator') list = list.toSorted((a, b) => a.subtitle.localeCompare(b.subtitle) || a.title.localeCompare(b.title))
 		// i fissati in cima, nell'ordine in cui sono stati fissati
@@ -174,7 +185,7 @@
 			}
 		})
 	}
-	const SORTS: [Sort, string][] = [['recent', t('Aggiunti di recente')], ['alpha', t('Ordine alfabetico')], ['creator', t('Autore')]]
+	const SORTS: [Sort, string][] = [['played', t('Recenti')], ['recent', t('Aggiunti di recente')], ['alpha', t('Ordine alfabetico')], ['creator', t('Autore')]]
 	const FILTERS: [Filter, string][] = [['playlist', t('Playlist')], ['album', t('Album')], ['artist', t('Artisti')], ['downloaded', t('Scaricati')]]
 	const EMPTY: Record<Filter, [string, string]> = {
 		all: [t('La libreria è vuota'), t('Aggiungi qualcosa per iniziare.')],
@@ -209,6 +220,13 @@
 </div>
 
 <div class="tools">
+	<label class="find" class:open={searching || query}>
+		<button class="icon press" onclick={() => (searching = !searching)} aria-label={t('Cerca nella tua libreria')}><Icon name="search" size={16} weight={2.2} /></button>
+		{#if searching || query}
+			<input bind:value={query} type="search" placeholder={t('Cerca nella tua libreria')} {@attach (el) => { if (!query) el.focus() }} onblur={() => !query && (searching = false)} onkeydown={(e) => e.key === 'Escape' && ((query = ''), (searching = false))} />
+		{/if}
+	</label>
+	<span class="grow"></span>
 	<button class="sort" onclick={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: (v: string) => ((sort = v as Sort), save('ordine', v)) })}>
 		<Icon name="sort" size={14} weight={2.2} />{SORTS.find(([s]) => s === sort)?.[1]}
 	</button>
@@ -242,7 +260,11 @@
 	{/each}
 </div>
 {#if library.loaded && !items.length && !compact}
-	<div class="empty"><p class="title">{EMPTY[filter][0]}</p><p>{EMPTY[filter][1]}</p></div>
+	{#if query.trim()}
+		<div class="empty"><p class="title">{t('Nessun risultato per "{0}"', query.trim())}</p></div>
+	{:else}
+		<div class="empty"><p class="title">{EMPTY[filter][0]}</p><p>{EMPTY[filter][1]}</p></div>
+	{/if}
 {/if}
 </div>
 
@@ -255,7 +277,12 @@
 	.chips { display: flex; gap: 8px; padding: 4px var(--pad) 12px; overflow-x: auto; scrollbar-width: none; }
 	.x { width: 32px; height: 32px; border-radius: 50%; background: var(--surface-highlight); display: grid; place-items: center; flex: none; }
 	.tools { display: flex; align-items: center; justify-content: space-between; padding: 8px var(--pad) 4px; background: #0b0b0b; }
-	.sort { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+	.sort { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin-right: 12px; }
+	.grow { flex: 1; }
+	.find { display: flex; align-items: center; gap: 6px; height: 32px; border-radius: 4px; padding: 0 4px; min-width: 0; }
+	.find.open { background: #2a2a2a; flex: 0 1 220px; }
+	.find input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); font: inherit; font-size: 13px; user-select: text; -webkit-user-select: text; }
+	.find input::-webkit-search-cancel-button { display: none; }
 	.tools .icon { color: var(--text-2); }
 	.items { background: #0b0b0b; min-height: 100dvh; padding: 4px 0 0; }
 	.item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px var(--pad); text-align: left; }

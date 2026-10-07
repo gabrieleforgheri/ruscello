@@ -4,7 +4,7 @@ import type { Song } from './subsonic.ts'
  * l'ordine della playlist; la ricerca guarda titolo, artista e album. */
 export type SongSort = 'custom' | 'title' | 'artist' | 'album' | 'added'
 
-const norm = (s = '') => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+export const norm = (s = '') => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export function arrange(songs: Song[], sort: SongSort, filter: string): { song: Song; index: number }[] {
 	const q = norm(filter.trim())
