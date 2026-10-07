@@ -92,7 +92,8 @@ function write(req: Request, res: Response, payload: Json) {
 	if (format === 'json' || format === 'jsonp') {
 		const json = JSON.stringify({ 'subsonic-response': payload })
 		const callback = req.query.callback
-		if (format === 'jsonp' && typeof callback === 'string') {
+		// only a JavaScript name: anything else would be script of ours written by the caller
+		if (format === 'jsonp' && typeof callback === 'string' && /^[A-Za-z_$][\w$.]{0,99}$/.test(callback)) {
 			res.type('application/javascript').send(`${callback}(${json});`)
 			return
 		}

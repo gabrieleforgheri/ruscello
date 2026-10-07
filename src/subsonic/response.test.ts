@@ -21,6 +21,9 @@ test('_text diventa contenuto testuale (serve a getLyrics)', () => {
 test('json e jsonp restano avvolti in subsonic-response', () => {
 	assert.equal(JSON.parse(capture({ f: 'json' }, {}))['subsonic-response'].status, 'ok')
 	assert.match(capture({ f: 'jsonp', callback: 'cb' }, {}), /^cb\(\{.*\}\);$/)
+	// a callback that is not a name is not echoed: plain JSON
+	assert.match(capture({ f: 'jsonp', callback: 'alert(1)//' }, {}), /^\{"subsonic-response"/)
+	assert.match(capture({ f: 'jsonp', callback: 'jQuery_1.cb' }, {}), /^jQuery_1\.cb\(/)
 })
 
 test('gli errori riportano il codice Subsonic', () => {
