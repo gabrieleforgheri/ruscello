@@ -2,7 +2,7 @@
 	import { closeSheet } from '../lib/sheet.svelte.ts'
 	import { t } from '../lib/i18n.ts'
 	/* Una domanda con due risposte, per le azioni che non si annullano. */
-	let { title, text, confirm, onconfirm }: { title: string; text?: string; confirm: string; onconfirm: () => void | Promise<void> } = $props()
+	let { title, text, confirm, onconfirm, cancel, oncancel }: { title: string; text?: string; confirm: string; onconfirm: () => void | Promise<void>; cancel?: string; oncancel?: () => void } = $props()
 	let busy = $state(false)
 </script>
 
@@ -10,7 +10,7 @@
 	<h3>{title}</h3>
 	{#if text}<p>{text}</p>{/if}
 	<div class="buttons">
-		<button class="ghost" onclick={closeSheet}>{t('Annulla')}</button>
+		<button class="ghost" onclick={oncancel ?? closeSheet}>{cancel ?? t('Annulla')}</button>
 		<button class="ok press-soft" disabled={busy} onclick={async () => ((busy = true), await onconfirm(), (busy = false))}>{confirm}</button>
 	</div>
 </div>
