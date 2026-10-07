@@ -28,6 +28,7 @@
 	import Library from './pages/Library.svelte'
 	import { install, promptInstall, standalone } from './lib/install.svelte.ts'
 	import './lib/recents.svelte.ts'
+	import './lib/autoplay.svelte.ts'
 	import ContextMenu from './components/ContextMenu.svelte'
 	import { shortcut } from './lib/shortcuts.ts'
 

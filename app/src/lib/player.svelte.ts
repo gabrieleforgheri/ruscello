@@ -281,7 +281,7 @@ class Player {
 	private advance(delta: 1 | -1, repeat: Q.Repeat) {
 		const i = Q.step(this.q, delta, repeat)
 		if (i === undefined) {
-			// fine della coda: ci si ferma sull'ultimo brano, come Spotify
+			// end of the queue with nothing more (Autoplay off, offline or no answer): stop on the last song
 			this.audio.pause()
 			this.seek(0)
 			return
@@ -350,6 +350,12 @@ class Player {
 			toast(t('Consigli non disponibili'))
 			this.q = { ...this.q, smart: false }
 		} else this.q = Q.sprinkle(this.q, songs)
+		this.changed()
+	}
+
+	/** Autoplay: similar songs after the end of the queue (lib/autoplay.svelte.ts). */
+	addAutoplay(songs: Song[]) {
+		this.q = Q.autoplay(this.q, songs)
 		this.changed()
 	}
 

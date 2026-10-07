@@ -152,6 +152,26 @@ export async function recommended(user: User, contextId: string, page = 0, now =
 	return [...left.slice(start), ...left.slice(0, start)].slice(0, n)
 }
 
+/* ---------- Autoplay ---------- */
+
+/** Autoplay, like Spotify (owner's choice, 07/10/2026): when the queue runs out yG Music asks
+ *  for songs like the last ones it played (`seeds`, newest last): their Track Mix, voted, never
+ *  one of `exclude` (the queue) nor the seeds; `autoplayCount` of them. With no Track Mix, the
+ *  top songs of artists similar to the last one. Not cached: Track Mix answers are memoised. */
+export async function autoplay(seeds: string[], exclude: string[]): Promise<catalog.CTrack[]> {
+	const tracks = library.load<catalog.CTrack>(seeds.slice(-param('autoplaySeeds')))
+	if (!tracks.length) return []
+	let mixes = await Promise.all(tracks.map((t) => safe(catalog.trackMix(t.id), [])))
+	if (!mixes.some((m) => m.length)) {
+		const related = await safe(catalog.getSimilarArtists(tracks.at(-1)!.artistId, 6), [])
+		mixes = await Promise.all(related.map((a) => safe(catalog.getArtistTop(a.id, 5), [])))
+	}
+	const out = new Set(exclude)
+	return vote(mixes, tracks)
+		.filter((t) => !out.has(t.id))
+		.slice(0, param('autoplayCount'))
+}
+
 /* ---------- Radio ---------- */
 
 /* "Go to song radio" / "Go to artist radio", like Spotify: a read-only playlist page

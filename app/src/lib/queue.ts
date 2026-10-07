@@ -10,7 +10,8 @@ import type { Song } from './subsonic.ts'
  * Smart Shuffle: i brani consigliati (suggested) stanno fra quelli della
  * sorgente, uno ogni tre, ma non in `source`: spegnendo lo shuffle spariscono. */
 
-export type Entry = { key: number; song: Song; manual?: boolean; suggested?: boolean }
+/** `auto`: added by Autoplay when the queue ran out (lib/autoplay.svelte.ts), not part of the source. */
+export type Entry = { key: number; song: Song; manual?: boolean; suggested?: boolean; auto?: boolean }
 export type Queue = {
 	list: Entry[]
 	index: number
@@ -122,6 +123,14 @@ export function move(q: Queue, from: number, to: number): Queue {
 	const manualLeft = next.filter((e) => e.manual).length
 	next.splice(to, 0, { ...moved, manual: to < manualLeft || (to === manualLeft && !!moved.manual) || undefined })
 	return { ...q, list: [...q.list.slice(0, q.index + 1), ...next] }
+}
+
+/** Autoplay, like Spotify: similar songs after everything else, outside the source (a new
+ *  source or the shuffle drop them); the same song twice is skipped. */
+export function autoplay(q: Queue, songs: Song[]): Queue {
+	const have = new Set(q.list.map((e) => e.song.id))
+	const added = songs.filter((s) => !have.has(s.id) && (have.add(s.id), true)).map((s): Entry => ({ ...entry(s), auto: true }))
+	return added.length ? { ...q, list: [...q.list, ...added] } : q
 }
 
 export function clearUpcoming(q: Queue): Queue {

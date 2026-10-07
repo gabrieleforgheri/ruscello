@@ -7,7 +7,7 @@ import { initSecrets } from './secrets.ts'
 import { createUser, getDb, initDb, setSetting } from './db.ts'
 import { rememberAll, type CTrack } from './catalog.ts'
 import { hide, star } from './library.ts'
-import { blend, clusters, contextKey, mix, mixList, recommended, uniq, smartMore, smartPicks, vote } from './mixes.ts'
+import { autoplay, blend, clusters, contextKey, mix, mixList, recommended, uniq, smartMore, smartPicks, vote } from './mixes.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-mix-'))
 process.env.RUSCELLO_SECRET ??= 'x'.repeat(64)
@@ -180,4 +180,19 @@ test('Radio: the song first, then its Track Mix in order, each once; saved radio
 
 test('uniq keeps the order and drops repeats and excluded songs', () => {
 	assert.deepEqual(uniq([track(1), track(2), track(1), track(3)], [track(3)]).map((t) => t.id), ['tr-1', 'tr-2'])
+})
+
+test('Autoplay: songs like the last ones, never the queue nor the seeds', async () => {
+	const restore = fakeDeezer()
+	try {
+		rememberAll([track(5), track(6)])
+		const got = (await autoplay(['tr-5', 'tr-6'], ['tr-101', 'tr-102'])).map((t) => t.id)
+		assert.ok(got.length > 0)
+		assert.ok(!got.some((id) => ['tr-5', 'tr-6', 'tr-101', 'tr-102'].includes(id)))
+		// recommended by both seeds first
+		assert.equal(got[0], 'tr-108')
+		assert.deepEqual(await autoplay(['tr-999999'], []), [])
+	} finally {
+		restore()
+	}
 })

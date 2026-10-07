@@ -236,6 +236,14 @@ export const PARAMS: Param[] = [
 		default: 10, min: 1, max: 50, help: 'Il blocco "Consigliati" in fondo alle proprie playlist di yG Music, come Spotify.'
 	}),
 	n({
+		key: 'autoplayCount', section: 'consigli', group: 'Riproduzione automatica', label: 'Brani aggiunti ogni volta',
+		default: 20, min: 1, max: 100, help: 'Quando la coda di yG Music finisce, come Spotify, continua con brani simili: quanti ne aggiunge alla volta.'
+	}),
+	n({
+		key: 'autoplaySeeds', section: 'consigli', group: 'Riproduzione automatica', label: 'Ultimi brani ascoltati usati come semi',
+		default: 5, min: 1, max: 10, help: 'Per ognuno si chiede a Deezer il Track Mix.'
+	}),
+	n({
 		key: 'radioSize', section: 'consigli', group: 'Radio', label: 'Brani di una radio',
 		default: 50, min: 10, max: 200, help: '"Vai alla radio del brano / dell\'artista" in yG Music: il brano o l\'artista, poi brani simili da Deezer. Uguale per tutti per tutto il giorno.'
 	}),

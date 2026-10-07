@@ -121,6 +121,13 @@ function apiRouter() {
 		if (!songs_) return void res.status(503).json({ error: 'consigli' })
 		res.json({ song: await songs(req.user!.id, songs_) })
 	})
+	// Autoplay when the queue runs out (mixes.autoplay): ?brani= the last songs played, ?escludi= the queue
+	api.get('/autoplay', async (req, res) => {
+		const ids = (name: string, max: number) => String(req.query[name] ?? '').split(',').filter((id) => /^tr-\d{1,16}$/.test(id)).slice(-max)
+		const found = await mixes.autoplay(ids('brani', 10), ids('escludi', 500)).catch(() => undefined)
+		if (!found) return void res.status(503).json({ error: 'consigli' })
+		res.json({ song: await songs(req.user!.id, found) })
+	})
 	api.get('/mix', async (req, res) => {
 		res.json(await mixes.mixList(req.user!.id))
 	})

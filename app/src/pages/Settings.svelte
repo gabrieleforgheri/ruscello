@@ -84,6 +84,12 @@
 		<input class="name" value={thisDevice.name} maxlength="60" onchange={(e) => (renameDevice(e.currentTarget.value), toast(t('Nome salvato')))} />
 	</label>
 
+	<h2>{t('Riproduzione')}</h2>
+	<button class="row" onclick={() => ((settings.autoplay = !settings.autoplay), saveSettings())} role="switch" aria-checked={settings.autoplay}>
+		<span>{t('Riproduzione automatica')}<small>{t('Quando la coda finisce, continua con brani simili. Su questo dispositivo.')}</small></span>
+		<span class="switch" class:on={settings.autoplay}></span>
+	</button>
+
 	<h2>{t('Qualità audio')}</h2>
 	<button class="row" onclick={() => choose('wifi', t('Streaming con il Wi-Fi'))}><span>{t('Streaming con il Wi-Fi')}</span><span class="v">{LABELS[settings.wifi]}</span></button>
 	<button class="row" onclick={() => choose('cell', t('Streaming con i dati mobili'))}><span>{t('Streaming con i dati mobili')}</span><span class="v">{LABELS[settings.cell]}</span></button>

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { clearUpcoming, current, enqueue, entry, keep, move, remove, renew, setShuffle, sprinkle, start, startShuffled, step, upcoming, type Queue } from './queue.ts'
+import { autoplay, clearUpcoming, current, enqueue, entry, keep, move, remove, renew, setShuffle, sprinkle, start, startShuffled, step, upcoming, type Queue } from './queue.ts'
 
 // Gli stessi casi di QueueOrderingTests.swift in Navify, piu' i nostri.
 const songs = (...ids: string[]) => ids.map((id) => ({ id, title: id }))
@@ -122,4 +122,19 @@ test('renew cambia la chiave e tiene manuale e consiglio', () => {
 test('Smart Shuffle: il brano in corso non torna fra i consigli', () => {
 	const q = sprinkle(start(songs('a', 'b', 'c', 'd'), 0, false), songs('a', 's1'))
 	assert.deepEqual(ids(q), ['b', 'c', 'd', 's1'])
+})
+
+test('Autoplay goes after everything, outside the source, without repeats', () => {
+	let q = start(songs('a', 'b'), 1, false)
+	q = autoplay(q, songs('x', 'b', 'y', 'x'))
+	assert.deepEqual(q.list.map((e) => e.song.id), ['a', 'b', 'x', 'y'])
+	assert.ok(upcoming(q).every((e) => e.auto))
+	assert.deepEqual(q.source.map((e) => e.song.id), ['a', 'b'])
+	// "Add to queue" still comes right after the current song, before Autoplay
+	q = enqueue(q, songs('m'), 'last')
+	assert.deepEqual(upcoming(q).map((e) => e.song.id), ['m', 'x', 'y'])
+	// nothing new: the same queue
+	assert.equal(autoplay(q, songs('x')), q)
+	// a new source drops Autoplay
+	assert.ok(!start(songs('c'), 0, false).list.some((e) => e.auto))
 })

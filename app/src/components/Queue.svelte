@@ -33,7 +33,8 @@
 		for (const e of manual) player.remove(e.key)
 		toast(t('Coda svuotata'), { label: t('Annulla|undo'), run: () => player.enqueue(gone, 'next') })
 	}
-	const rest = $derived(upcoming.filter((e) => !e.manual))
+	const rest = $derived(upcoming.filter((e) => !e.manual && !e.auto))
+	const firstAuto = $derived(upcoming.findIndex((e) => e.auto))
 	const device = $derived(player.remote ?? thisDevice)
 
 	const THRESHOLD = 72
@@ -91,6 +92,9 @@
 				{#if manual.length && i === manual.length && rest.length}
 					<li class="section"><h3>{t('Prossimi da: {0}', player.context?.title || t('la coda'))}</h3></li>
 				{/if}
+				{#if i === firstAuto}
+					<li class="section"><h3>{t('Riproduzione automatica')}<small>{t('Brani simili a quelli che hai ascoltato')}</small></h3></li>
+				{/if}
 				<li class="swipe" data-row>
 					{#if (dx[e.key] ?? 0) < -4}<span class="hint" style:opacity={Math.min(1, -(dx[e.key] ?? 0) / THRESHOLD)}><Icon name="close" size={20} weight={2.4} /></span>{/if}
 					<div class="row" style:transform={dx[e.key] ? `translateX(${dx[e.key]}px)` : undefined} use:drag={swipe(e.key)}>
@@ -133,6 +137,7 @@
 	.dev { color: var(--accent); display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; }
 	.scroll { flex: 1; overflow-y: auto; padding-bottom: 24px; }
 	h3 { font-size: 16px; font-weight: 700; padding: 16px var(--pad) 8px; }
+	h3 small { display: block; font-size: 13px; font-weight: 400; color: var(--text-2); margin-top: 2px; }
 	ul { list-style: none; margin: 0; padding: 0; }
 	.section { display: flex; align-items: center; justify-content: space-between; padding-right: var(--pad); }
 	.clear { font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.5); }

@@ -10,7 +10,7 @@ const saved = (() => {
 	}
 })()
 
-export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean; aheadWifi: number; aheadCell: number }>({
+export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean; aheadWifi: number; aheadCell: number; autoplay: boolean }>({
 	wifi: saved.wifi ?? 'high',
 	cell: saved.cell ?? 'normal',
 	download: saved.download ?? 'high',
@@ -19,7 +19,9 @@ export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality
 	canvasCell: saved.canvasCell ?? saved.canvas ?? true,
 	// the next songs of the queue kept on the phone (prefetch.ts), 0-3: no wait between songs
 	aheadWifi: saved.aheadWifi ?? 1,
-	aheadCell: saved.aheadCell ?? 1
+	aheadCell: saved.aheadCell ?? 1,
+	// when the queue runs out, similar songs (lib/autoplay.svelte.ts), on like Spotify
+	autoplay: saved.autoplay ?? true
 })
 
 export function saveSettings() {
