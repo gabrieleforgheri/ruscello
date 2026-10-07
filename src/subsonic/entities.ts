@@ -116,6 +116,9 @@ export function album(a: CAlbum, ctx: Ctx, songs?: CTrack[]) {
 		created: iso(undefined),
 		year: a.year,
 		genre: a.genre,
+		// OpenSubsonic
+		...(a.releaseDate ? { releaseDate: (([y, m, d]) => ({ year: y, month: m, day: d }))(a.releaseDate.split('-').map(Number)) } : {}),
+		...(a.label ? { recordLabels: [{ name: a.label }] } : {}),
 		starred: starredAt(ctx, a.id),
 		userRating: ctx.rated.get(a.id),
 		playCount: stats?.count,

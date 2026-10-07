@@ -10,6 +10,8 @@ import { t, tn } from './i18n.ts'
 import { pick, SONGS } from './selection.ts'
 import { share, songRoute } from './share.ts'
 import { radioRoute } from './mixes.ts'
+import { openSheet } from './sheet.svelte.ts'
+import CreditsCard from '../components/CreditsCard.svelte'
 
 /* The selected rows of a track list on the computer (SongRow `select`), like
  * Spotify desktop: a click selects, a double-click plays; right-click, ⋯ and
@@ -146,6 +148,7 @@ export class Selection {
 			...(one?.artistId || one?.albumId ? [null] : []),
 			...(one?.artistId ? [{ icon: 'artist', label: t("Vai all'artista"), run: () => go({ name: 'artist', id: one.artistId! }) } satisfies MenuItem] : []),
 			...(one?.albumId ? [{ icon: 'album', label: t("Vai all'album"), run: () => go({ name: 'album', id: one.albumId! }) } satisfies MenuItem] : []),
+			...(one ? [{ icon: 'note', label: t('Mostra i crediti'), run: () => openSheet(CreditsCard, { song: one, full: true }) } satisfies MenuItem] : []),
 			...(one && songRoute(one) ? [null, { icon: 'share', label: t('Copia il link del brano'), run: () => share(songRoute(one)!, one.title) } satisfies MenuItem] : [])
 		]
 	}

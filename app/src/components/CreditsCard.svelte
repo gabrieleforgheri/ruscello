@@ -75,9 +75,12 @@
 			<p class="sources"><b>{t('Fonti')}</b><br />{credits.sources.join(', ')}</p>
 		{/if}
 	</div>
+{:else if full && credits}
+	<div class="sheet-head none"><p>{t('Spotify non ha crediti per questo brano.')}</p></div>
 {/if}
 
 <style>
+	.none { padding: 24px; text-align: center; color: var(--text-2); font-size: 14px; }
 	.credits { border-radius: 8px; background: var(--surface-highlight); padding: 16px; }
 	.credits.full { background: none; border-radius: 0; padding: 12px 20px 20px; overflow-y: auto; }
 	.head { display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 700; margin-bottom: 12px; }

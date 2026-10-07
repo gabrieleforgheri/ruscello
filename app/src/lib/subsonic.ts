@@ -32,6 +32,9 @@ export type Album = {
 	genre?: string
 	starred?: string
 	song?: Song[]
+	/** OpenSubsonic: the album page's footer, like Spotify */
+	releaseDate?: { year?: number; month?: number; day?: number }
+	recordLabels?: { name: string }[]
 }
 
 export type Artist = {

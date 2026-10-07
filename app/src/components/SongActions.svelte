@@ -9,6 +9,7 @@
 	import ActionRow from './ActionRow.svelte'
 	import SheetHeader from './SheetHeader.svelte'
 	import AddToPlaylist from './AddToPlaylist.svelte'
+	import CreditsCard from './CreditsCard.svelte'
 	import { share, sheetShare, songRoute } from '../lib/share.ts'
 	import { radioRoute } from '../lib/mixes.ts'
 
@@ -35,6 +36,7 @@
 	<ActionRow icon="radio" label={t('Vai alla radio del brano')} onclick={() => go(radioRoute(song.id))} />
 	{#if song.artistId}<ActionRow icon="artist" label={t("Vai all'artista")} onclick={() => go({ name: 'artist', id: song.artistId! })} />{/if}
 	{#if song.albumId}<ActionRow icon="album" label={t("Vai all'album")} onclick={() => go({ name: 'album', id: song.albumId! })} />{/if}
+	<ActionRow icon="note" label={t('Mostra i crediti')} onclick={() => openSheet(CreditsCard, { song, full: true })} />
 	{#if songRoute(song)}<ActionRow icon="share" label={sheetShare() ? t('Condividi') : t('Copia il link')} onclick={() => (share(songRoute(song)!, song.title), closeSheet())} />{/if}
 </div>
 

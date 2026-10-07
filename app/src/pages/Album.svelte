@@ -7,7 +7,7 @@
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
 	import { css, tintOf } from '../lib/color.ts'
-	import { t } from '../lib/i18n.ts'
+	import { t, lang } from '../lib/i18n.ts'
 	import { totalDuration } from '../lib/format.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import Hero from '../components/Hero.svelte'
@@ -64,6 +64,12 @@
 		row.animate([{ background: 'rgb(255 255 255 / 0.18)' }, { background: 'transparent' }], { duration: 2400, easing: 'ease-out' })
 	})
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - 110) / 60)))
+	// like Spotify's footer: the full release date, then the label
+	const released = $derived.by(() => {
+		const d = album?.releaseDate
+		if (!d?.year || !d.month || !d.day) return ''
+		return new Date(Date.UTC(d.year, d.month - 1, d.day)).toLocaleDateString(lang === 'it' ? 'it-IT' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+	})
 </script>
 
 <TopBar title={album?.name ?? ''} {progress} {tint} />
@@ -104,7 +110,9 @@
 		{/each}
 	</div>
 	{#if album?.song}
-		<p class="foot">{t('{0} brani, {1}', songs.length, totalDuration(album.duration ?? 0))}</p>
+		{#if released}<p class="foot date">{released}</p>{/if}
+		<p class="foot" class:tight={!!released}>{t('{0} brani, {1}', songs.length, totalDuration(album.duration ?? 0))}</p>
+		{#if album.recordLabels?.length}<p class="foot label">{album.recordLabels.map((l) => l.name).join(', ')}</p>{/if}
 	{/if}
 	{#if more.length && album?.artist}
 		<section>
@@ -130,5 +138,8 @@
 	.grow { flex: 1; }
 	.tracks { position: relative; }
 	.foot { padding: 20px var(--pad) 0; font-size: 13px; color: var(--text-2); }
+	.foot.date { color: var(--text); font-size: 14px; }
+	.foot.tight, .foot.label { padding-top: 4px; }
+	.foot.label { font-size: 11px; }
 	section { margin-top: 28px; }
 </style>
