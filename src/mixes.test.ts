@@ -7,7 +7,7 @@ import { initSecrets } from './secrets.ts'
 import { createUser, getDb, initDb, setSetting } from './db.ts'
 import { rememberAll, type CTrack } from './catalog.ts'
 import { hide, star } from './library.ts'
-import { blend, clusters, contextKey, mix, mixList, recommended, smartMore, smartPicks, vote } from './mixes.ts'
+import { blend, clusters, contextKey, mix, mixList, recommended, uniq, smartMore, smartPicks, vote } from './mixes.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-mix-'))
 process.env.RUSCELLO_SECRET ??= 'x'.repeat(64)
@@ -154,4 +154,30 @@ test('Recommended: from one song, 10 at a time, Refresh moves on and wraps, adde
 test('only one spelling of a source reaches the daily cache', () => {
 	for (const ok of ['liked', '7', '120', 'dp-908622995']) assert.equal(contextKey(ok), ok)
 	for (const bad of ['07', '0x7', '7.0', ' 7', '0', 'dp-07', 'dp-x', 'mx-daily-1', '', 'liked2']) assert.equal(contextKey(bad), undefined)
+})
+
+test('Radio: the song first, then its Track Mix in order, each once; saved radios are listed', async () => {
+	const restore = fakeDeezer()
+	try {
+		const owner = createUser('radio', 'segreta', false)
+		const seed = track(4)
+		rememberAll([seed])
+		const r = await mix(owner.id, 'mx-radio-tr-4', Date.UTC(2026, 9, 7, 10))
+		assert.equal(r?.kind, 'radio')
+		assert.equal(r?.name, 'Brano 4')
+		assert.equal(r?.songs[0]?.id, 'tr-4')
+		// Track Mix of 4 = 4, 104, 101..108: 104 once, 4 not again
+		assert.deepEqual(r?.songs.slice(1, 4).map((t) => t.id), ['tr-104', 'tr-101', 'tr-102'])
+		assert.equal(new Set(r?.songs.map((t) => t.id)).size, r?.songs.length)
+		assert.equal(await mix(owner.id, 'mx-radio-xx-4'), undefined)
+		const { saveMix } = await import('./mixes.ts')
+		saveMix(owner.id, 'mx-radio-tr-4', true)
+		assert.deepEqual((await mixList(owner.id)).saved.map((m) => m.id), ['mx-radio-tr-4'])
+	} finally {
+		restore()
+	}
+})
+
+test('uniq keeps the order and drops repeats and excluded songs', () => {
+	assert.deepEqual(uniq([track(1), track(2), track(1), track(3)], [track(3)]).map((t) => t.id), ['tr-1', 'tr-2'])
 })

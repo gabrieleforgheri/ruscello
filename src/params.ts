@@ -236,6 +236,10 @@ export const PARAMS: Param[] = [
 		default: 10, min: 1, max: 50, help: 'Il blocco "Consigliati" in fondo alle proprie playlist di yG Music, come Spotify.'
 	}),
 	n({
+		key: 'radioSize', section: 'consigli', group: 'Radio', label: 'Brani di una radio',
+		default: 50, min: 10, max: 200, help: '"Vai alla radio del brano / dell\'artista" in yG Music: il brano o l\'artista, poi brani simili da Deezer. Uguale per tutti per tutto il giorno.'
+	}),
+	n({
 		key: 'recommendedSeeds', section: 'consigli', group: 'Consigliati sotto le playlist', label: 'Brani della playlist usati come semi',
 		default: 6, min: 1, max: 20, help: 'Per ognuno si chiede a Deezer il Track Mix: più semi, consigli più vari ma più richieste. Si rifanno una volta al giorno.'
 	})

@@ -9,6 +9,7 @@ import { toast } from './toast.svelte.ts'
 import { t, tn } from './i18n.ts'
 import { pick, SONGS } from './selection.ts'
 import { share, songRoute } from './share.ts'
+import { radioRoute } from './mixes.ts'
 
 /* The selected rows of a track list on the computer (SongRow `select`), like
  * Spotify desktop: a click selects, a double-click plays; right-click, ⋯ and
@@ -141,6 +142,7 @@ export class Selection {
 				label: t('Aggiungi a una playlist'),
 				sub: [{ icon: 'plus', label: t('Nuova playlist'), run: () => newPlaylist(ids) }, ...(mine.length ? [null] : []), ...mine.map((p): MenuItem => ({ icon: 'playlist', label: p.name, run: () => addToPlaylist(p.id, p.name, ids) }))]
 			},
+			...(one ? [null, { icon: 'radio', label: t('Vai alla radio del brano'), run: () => go(radioRoute(one.id)) } satisfies MenuItem] : []),
 			...(one?.artistId || one?.albumId ? [null] : []),
 			...(one?.artistId ? [{ icon: 'artist', label: t("Vai all'artista"), run: () => go({ name: 'artist', id: one.artistId! }) } satisfies MenuItem] : []),
 			...(one?.albumId ? [{ icon: 'album', label: t("Vai all'album"), run: () => go({ name: 'album', id: one.albumId! }) } satisfies MenuItem] : []),

@@ -13,7 +13,7 @@
 	import AddToPlaylist from './AddToPlaylist.svelte'
 	import NamePrompt from './NamePrompt.svelte'
 	import ConfirmSheet from './ConfirmSheet.svelte'
-	import { isMix } from '../lib/mixes.ts'
+	import { isMix, radioRoute } from '../lib/mixes.ts'
 	import { share, sheetShare, playlistRoute } from '../lib/share.ts'
 
 	/* Il menu di un album, di una playlist o di un artista
@@ -118,6 +118,9 @@
 	{/if}
 	<ActionRow icon="queue" label={t('Riproduci dopo')} onclick={() => queue('next')} />
 	<ActionRow icon="list" label={t('Aggiungi alla coda')} onclick={() => queue('last')} />
+	{#if target.kind === 'artist'}
+		<ActionRow icon="radio" label={t("Vai alla radio dell'artista")} onclick={() => go(radioRoute(v.id))} />
+	{/if}
 	{#if own}
 		<ActionRow icon="pencil" label={t('Modifica nome')} onclick={rename} />
 		<ActionRow icon="trash" label={t('Elimina playlist')} danger onclick={remove} />

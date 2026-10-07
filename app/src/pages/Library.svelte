@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { library, isOwn } from '../lib/library.svelte.ts'
 	import { share, playlistRoute } from '../lib/share.ts'
-	import { isMix } from '../lib/mixes.ts'
+	import { isMix, radioRoute } from '../lib/mixes.ts'
 	import { addToPlaylist } from '../lib/save.ts'
 	import { SONGS } from '../lib/selection.ts'
 	import { player } from '../lib/player.svelte.ts'
@@ -20,7 +20,7 @@
 	import CollectionActions from '../components/CollectionActions.svelte'
 	import PlaylistEdit from '../components/PlaylistEdit.svelte'
 	import ConfirmSheet from '../components/ConfirmSheet.svelte'
-	import { api, getPlaylist, similarSongs, type Album, type Artist, type Playlist } from '../lib/subsonic.ts'
+	import { api, getPlaylist, type Album, type Artist, type Playlist } from '../lib/subsonic.ts'
 	import { recents } from '../lib/recents.svelte.ts'
 	import { norm } from '../lib/sorting.ts'
 	import { libFilter, type LibFilter } from '../lib/library-filter.svelte.ts'
@@ -131,7 +131,7 @@
 			return openContextMenu(e, [
 				{ icon: item.followed ? 'close' : 'plus', label: item.followed ? t('Smetti di seguire') : t('Segui'), accent: item.followed, run: () => library.toggle({ kind: 'artist', value: a }) },
 				pin,
-				{ icon: 'radio', label: t("Radio dell'artista"), run: async () => player.playAll(await similarSongs(a.id, 50), { kind: 'artist', title: t('Radio di {0}', a.name) }) },
+				{ icon: 'radio', label: t("Vai alla radio dell'artista"), run: () => go(radioRoute(a.id)) },
 				null,
 				shareItem
 			])

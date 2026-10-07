@@ -152,9 +152,61 @@ export async function recommended(user: User, contextId: string, page = 0, now =
 	return [...left.slice(start), ...left.slice(0, start)].slice(0, n)
 }
 
+/* ---------- Radio ---------- */
+
+/* "Go to song radio" / "Go to artist radio", like Spotify: a read-only playlist page
+ * `mx-radio-<tr-|ar-id>` (owner's choice, 07/10/2026). Song: the song first, then its
+ * Track Mix (and the top songs of similar artists if that is thin). Artist: the artist's
+ * top songs mixed with those of similar artists, the artist's best one first. `radioSize`
+ * songs, the same for everyone all day; saved to the library like a mix. */
+const RADIO = 'mx-radio-'
+
+/** In order, each song once (by id and by title+artist), none of `exclude`. */
+export function uniq(tracks: catalog.CTrack[], exclude: catalog.CTrack[] = []): catalog.CTrack[] {
+	const seen = new Set(exclude.flatMap((t) => [t.id, catalog.songKey(t)]))
+	return tracks.filter((t) => !seen.has(t.id) && !seen.has(catalog.songKey(t)) && (seen.add(t.id), seen.add(catalog.songKey(t)), true))
+}
+
+async function radioCard(id: string): Promise<MixCard | undefined> {
+	const seed = catalog.parseId(id.slice(RADIO.length))
+	if (seed?.kind === 'track') {
+		const t = await catalog.getTrack(id.slice(RADIO.length))
+		return t && { id, kind: 'radio', name: t.title, artists: [t.artist], coverArt: t.albumId }
+	}
+	if (seed?.kind === 'artist') {
+		const a = (await catalog.getArtist(id.slice(RADIO.length)))?.artist
+		return a && { id, kind: 'radio', name: a.name, artists: [a.name], coverArt: a.id }
+	}
+	return undefined
+}
+
+async function radio(id: string, now: number) {
+	const found = await radioCard(id)
+	if (!found) return undefined
+	const seedId = id.slice(RADIO.length)
+	const size = param('radioSize')
+	const songs = await daily(`radio:${id}`, now, async () => {
+		const random = seeded(`${day(now)}:${id}`)
+		const similar = async (artistId: string, n: number) =>
+			(await Promise.all((await safe(catalog.getSimilarArtists(artistId, 8), [])).map((a) => safe(catalog.getArtistTop(a.id, n), [])))).flat()
+		if (seedId.startsWith('tr-')) {
+			const seed = await catalog.getTrack(seedId)
+			if (!seed) return []
+			let rest = uniq(await safe(catalog.trackMix(seedId), []), [seed])
+			if (rest.length < size - 1) rest = [...rest, ...uniq(shuffle(await similar(seed.artistId, 5), random), [seed, ...rest])]
+			return [seed, ...rest.slice(0, size - 1)]
+		}
+		const own = await safe(catalog.getArtistTop(seedId, 20), [])
+		const others = shuffle(await similar(seedId, 6), random)
+		const mixed = shuffle([...own.slice(1, Math.ceil(size / 3)), ...others], random)
+		return uniq([...own.slice(0, 1), ...mixed]).slice(0, size)
+	})
+	return { ...found, songs }
+}
+
 /* ---------- mix ---------- */
 
-export type MixKind = 'daily' | 'artist' | 'genre'
+export type MixKind = 'daily' | 'artist' | 'genre' | 'radio'
 /** Un mix come lo vede la Home: `name` e' il numero, l'artista o il genere,
  *  il titolo lo compone l'app nella sua lingua. `artists` i nomi principali,
  *  `coverArt` l'artista principale (la sua foto, da getCoverArt). */
@@ -267,7 +319,8 @@ export async function mixList(userId: number, now = Date.now()) {
 	const all = await mixesOf(userId, now)
 	const of = (kind: MixKind) => all.filter((m) => m.kind === kind).map(card)
 	const saved = savedMixes(userId)
-	return { daily: of('daily'), artist: of('artist'), genre: of('genre'), saved: all.filter((m) => saved.includes(m.id)).map(card) }
+	const radios = (await Promise.all(saved.filter((id) => id.startsWith(RADIO)).map((id) => radioCard(id).catch(() => undefined)))).filter((c) => !!c)
+	return { daily: of('daily'), artist: of('artist'), genre: of('genre'), saved: [...all.filter((m) => saved.includes(m.id)).map(card), ...radios] }
 }
 
 /** Tre brani che conosci e uno nuovo, alternati. */
@@ -282,6 +335,7 @@ export function blend<T>(known: T[], fresh: T[]): T[] {
 
 /** Un mix coi suoi brani, o undefined se oggi non c'e'. */
 export async function mix(userId: number, id: string, now = Date.now()) {
+	if (id.startsWith(RADIO)) return radio(id, now)
 	const found = (await mixesOf(userId, now)).find((m) => m.id === id)
 	if (!found) return undefined
 	const songs = await daily(`mix:${userId}:${id}`, now, async () => {
