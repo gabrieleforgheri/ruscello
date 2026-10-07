@@ -3,7 +3,9 @@
 	import { menu, openMenu, closeMenu } from '../lib/menu.svelte.ts'
 	import { go, type Route } from '../lib/router.svelte.ts'
 	import { me } from '../lib/me.svelte.ts'
-	import { install, promptInstall } from '../lib/install.svelte.ts'
+	import { install, promptInstall, macSafari } from '../lib/install.svelte.ts'
+	import { openSheet } from '../lib/sheet.svelte.ts'
+	import InstallSheet from './InstallSheet.svelte'
 	import { t } from '../lib/i18n.ts'
 	import { query, searchRecents, openRecent, type Recent } from '../pages/Search.svelte'
 	import Cover from './Cover.svelte'
@@ -81,8 +83,8 @@
 			{/if}
 		</label>
 	</div>
-	{#if install.prompt}
-		<button class="install" onclick={promptInstall}><Icon name="download" size={18} weight={2} />{t("Installa l'app")}</button>
+	{#if install.prompt || macSafari}
+		<button class="install" onclick={() => (install.prompt ? promptInstall() : openSheet(InstallSheet, {}))}><Icon name="download" size={18} weight={2} />{t("Installa l'app")}</button>
 	{/if}
 	<div class="account">
 		<button class="me" class:open={menu.open} onclick={() => (menu.open ? closeMenu() : openMenu())} title={me.name} aria-expanded={menu.open} aria-haspopup="menu"><Avatar name={me.name} size={32} /></button>

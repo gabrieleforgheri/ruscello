@@ -582,5 +582,9 @@
 	"Consigliati per {0}": "Recommended for {0}",
 	"In base a quello che c’è in questa playlist": "Based on what’s in this playlist",
 	"Consigliati": "Recommended",
-	"Aggiorna": "Refresh"
+	"Aggiorna": "Refresh",
+	"Nella barra dei menu in alto apri “File”": "In the menu bar at the top, open “File”",
+	"Scegli “Aggiungi al Dock…”, poi “Aggiungi”": "Choose “Add to Dock…”, then “Add”",
+	"Apri yG Music dal Dock o dal Launchpad, come le altre app": "Open yG Music from the Dock or Launchpad, like any other app",
+	"Aprila dal Dock: una finestra sua, senza la barra del browser, come un’app del Mac.": "Open it from the Dock: its own window, no browser bar, like a Mac app."
 }

@@ -18,3 +18,13 @@ export async function promptInstall() {
 	install.prompt = undefined
 	await p?.prompt()
 }
+
+/** Already opened as an installed app (Home screen, Dock, Chrome/Edge app window). */
+export const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
+
+/* Safari on a Mac (17+, macOS Sonoma) has no install event but "File → Add to Dock", which
+ * makes a real app in the Dock: "Install app" explains the steps there (owner's choice,
+ * 07/10/2026; a signed native Mac app needs an Apple Developer account, not now). */
+const ua = navigator.userAgent
+export const macSafari =
+	!standalone && navigator.platform === 'MacIntel' && navigator.maxTouchPoints <= 1 && /Safari\//.test(ua) && !/Chrome|Chromium|Edg\/|Firefox|OPR\//.test(ua) && Number(/Version\/(\d+)/.exec(ua)?.[1] ?? 0) >= 17

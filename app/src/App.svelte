@@ -26,7 +26,7 @@
 	import DesktopTop from './components/DesktopTop.svelte'
 	import NowPanel from './components/NowPanel.svelte'
 	import Library from './pages/Library.svelte'
-	import { install, promptInstall } from './lib/install.svelte.ts'
+	import { install, promptInstall, standalone } from './lib/install.svelte.ts'
 	import './lib/recents.svelte.ts'
 	import ContextMenu from './components/ContextMenu.svelte'
 	import { shortcut } from './lib/shortcuts.ts'
@@ -117,7 +117,6 @@
 
 	/* L'invito a installare: su Android l'evento del browser, su iPhone il
 	 * foglio coi passi, una volta sola e solo se non e' gia' installata. */
-	const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
 	if (!standalone && !localStorage.getItem('yg-music:invito')) {
 		setTimeout(() => {
 			localStorage.setItem('yg-music:invito', '1')
