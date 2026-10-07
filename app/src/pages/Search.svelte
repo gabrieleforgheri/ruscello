@@ -35,6 +35,9 @@
 	import { t } from '../lib/i18n.ts'
 	import { layout } from '../lib/layout.svelte.ts'
 	import { me } from '../lib/me.svelte.ts'
+	import { library } from '../lib/library.svelte.ts'
+	import { norm } from '../lib/sorting.ts'
+	import type { Playlist } from '../lib/subsonic.ts'
 	import SongRow from '../components/SongRow.svelte'
 	import Cover from '../components/Cover.svelte'
 	import Chip from '../components/Chip.svelte'
@@ -51,7 +54,7 @@
 
 	const recents = $derived(searchRecents.items)
 	let searching = $state(false)
-	let scope = $state<'all' | 'song' | 'artist' | 'album'>('all')
+	let scope = $state<'all' | 'song' | 'artist' | 'album' | 'playlist'>('all')
 	let result = $state<SearchResult>()
 	const sel = new Selection(() => result?.song ?? [])
 	let loading = $state(false)
@@ -114,6 +117,16 @@
 		if (album) return { kind: 'album', value: album }
 		if (result.song[0]) return { kind: 'song', value: result.song[0] }
 		if (result.artist[0]) return { kind: 'artist', value: result.artist[0] }
+	})
+	/* Like Spotify, playlists apart from albums: Deezer's from `playlist` (and any "dp-"
+	 * among the albums, where other Subsonic clients see them), the user's own first. */
+	const albums = $derived(result?.album.filter((a) => !a.id.startsWith('dp-')) ?? [])
+	const playlists = $derived.by((): (Album | Playlist)[] => {
+		if (!result) return []
+		const q = norm(query.q.trim())
+		const mine = q ? library.playlists.filter((p) => !p.id.startsWith('dp-') && norm(p.name).includes(q)) : []
+		const dz = [...result.playlist, ...result.album.filter((a) => a.id.startsWith('dp-'))]
+		return [...mine, ...dz.filter((a, i) => dz.findIndex((x) => x.id === a.id) === i)]
 	})
 	const context = $derived({ kind: 'search' as const, title: t('"{0}" nella ricerca', query.q.trim()) })
 	const TINTS = ['#dc148c', '#006450', '#8400e7', '#1e3264', '#e8115b', '#148a08', '#bc5900', '#e1118c', '#608108', '#477d95', '#ba5d07', '#7358ff']
@@ -189,13 +202,13 @@
 			{#if layout.desktop}{@render browse()}{/if}
 		{:else}
 			<div class="chips">
-				{#each [['all', t('Tutti')], ['song', t('Brani')], ['artist', t('Artisti')], ['album', t('Album')]] as [value, label]}
+				{#each [['all', t('Tutti')], ['song', t('Brani')], ['artist', t('Artisti')], ['album', t('Album')], ['playlist', t('Playlist')]] as [value, label]}
 					<Chip selected={scope === value} onclick={() => (scope = value as typeof scope)}>{label}</Chip>
 				{/each}
 			</div>
 			{#if failed}
 				<Failed onretry={() => attempt++} />
-			{:else if result && !result.song.length && !result.album.length && !result.artist.length && !loading}
+			{:else if result && !result.song.length && !result.album.length && !result.artist.length && !playlists.length && !loading}
 				<div class="empty">
 					<p class="title">{t('Nessun risultato per "{0}"', query.q.trim())}</p>
 					<p>{t('Controlla di averlo scritto bene, o prova con meno parole.')}</p>
@@ -228,10 +241,24 @@
 						{@render line({ kind: 'artist', value: a }, false)}
 					{/each}
 				{/if}
-				{#if (scope === 'all' || scope === 'album') && result.album.length}
+				{#if (scope === 'all' || scope === 'album') && albums.length}
 					{#if scope === 'all'}<h2 class="section">{t('Album')}</h2>{/if}
-					{#each scope === 'all' ? result.album.slice(0, 4) : result.album as a (a.id)}
+					{#each scope === 'all' ? albums.slice(0, 4) : albums as a (a.id)}
 						{@render line({ kind: 'album', value: a }, false)}
+					{/each}
+				{/if}
+				{#if (scope === 'all' || scope === 'playlist') && playlists.length}
+					{#if scope === 'all'}<h2 class="section">{t('Playlist')}</h2>{/if}
+					{#each scope === 'all' ? playlists.slice(0, 4) : playlists as p (p.id)}
+						<div class="line">
+							<button class="open" onclick={() => (unfocus(), go({ name: 'playlist', id: p.id }))} oncontextmenu={(e) => (e.preventDefault(), unfocus(), openSheet(CollectionActions, { target: { kind: 'playlist', value: { id: p.id, name: p.name, coverArt: p.coverArt } } }))}>
+								<div class="art"><Cover id={p.coverArt} size={120} placeholder="playlist" /></div>
+								<div class="text">
+									<p class="ellipsis">{p.name}</p>
+									<p class="sub ellipsis">{t('Playlist • {0}', p.id.startsWith('dp-') ? 'Deezer' : ('owner' in p && p.owner) || me.name)}</p>
+								</div>
+							</button>
+						</div>
 					{/each}
 				{/if}
 			{:else}

@@ -131,12 +131,13 @@ export type Starred = { artist: Artist[]; album: Album[]; song: Song[] }
 export const getStarred = () =>
 	api<{ starred2: Partial<Starred> }>('getStarred2').then((r) => ({ artist: r.starred2.artist ?? [], album: r.starred2.album ?? [], song: r.starred2.song ?? [] }))
 
-export type SearchResult = { artist: Artist[]; album: Album[]; song: Song[] }
+export type SearchResult = { artist: Artist[]; album: Album[]; song: Song[]; playlist: Album[] }
 export const search = (query: string, size = 20) =>
 	api<{ searchResult3: Partial<SearchResult> }>('search3', { query, artistCount: size, albumCount: size, songCount: size * 2 }).then((r) => ({
 		artist: r.searchResult3.artist ?? [],
 		album: r.searchResult3.album ?? [],
-		song: r.searchResult3.song ?? []
+		song: r.searchResult3.song ?? [],
+		playlist: r.searchResult3.playlist ?? []
 	}))
 
 /** Testi sincronizzati (OpenSubsonic); se non ci sono, quelli semplici. */

@@ -348,7 +348,9 @@ export function subsonicRouter(): Router {
 					key === 'searchResult2' ? { id: a.id, name: a.name } : E.artist(a, ctx)
 				),
 				album: slice(albums, albumPage).map((a) => (key === 'searchResult2' ? E.albumAsChild(a, ctx) : E.album(a, ctx))),
-				song: await songs(slice(result.tracks, songPage), ctx)
+				song: await songs(slice(result.tracks, songPage), ctx),
+				// not Subsonic: Deezer's playlists apart, for yG Music's "Playlist" chip (clients ignore it)
+				...(key === 'searchResult3' && songPage.offset === 0 ? { playlist: result.playlists.map((a) => E.album(a, ctx)) } : {})
 			}
 		})
 	}
