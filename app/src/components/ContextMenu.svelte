@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { contextMenu, type MenuItem } from '../lib/contextmenu.svelte.ts'
-	import { popOverlay } from '../lib/router.svelte.ts'
+	import { popOverlay, whenClosed } from '../lib/router.svelte.ts'
 	import Icon from './Icon.svelte'
 	import { t } from '../lib/i18n.ts'
 
@@ -21,7 +21,7 @@
 	const pick = (item: MenuItem, e: MouseEvent) => {
 		if (item.sub) return open(item, e)
 		popOverlay()
-		item.run?.()
+		whenClosed(() => item.run?.())
 	}
 	const open = (item: MenuItem, e: MouseEvent) => (sub = item.sub && { items: item.sub, y: (e.currentTarget as HTMLElement).getBoundingClientRect().top - 4 })
 	$effect(() => {

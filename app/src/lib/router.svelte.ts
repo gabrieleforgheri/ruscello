@@ -107,6 +107,14 @@ export function pushOverlay(close: () => void) {
 }
 
 /** Chiude lo strato piu' in alto (tocco fuori, trascinamento, X). */
+/** Runs `fn` once the overlays being closed are really closed (their popstate arrived):
+ *  a menu item that opens a sheet would otherwise see the menu's "back" close the sheet. */
+const afterClose: (() => void)[] = []
+export function whenClosed(fn: () => void) {
+	if (backing) afterClose.push(fn)
+	else fn()
+}
+
 export function popOverlay() {
 	if (overlays.length > backing) {
 		backing++
@@ -166,6 +174,7 @@ addEventListener('popstate', (e) => {
 	if (overlays.length > ov) {
 		backing = Math.max(0, backing - (overlays.length - ov))
 		while (overlays.length > ov) overlays.pop()!()
+		if (!backing) for (const fn of afterClose.splice(0)) fn()
 		if (!ov && pending) {
 			const r = pending
 			pending = undefined
