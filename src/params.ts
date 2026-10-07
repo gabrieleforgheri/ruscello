@@ -162,6 +162,7 @@ export const PARAMS: Param[] = [
 	n({ key: 'statsNumberOneWeeks', section: 'statistiche', group: 'Classifiche', label: 'Settimane di n.1 mostrate', default: 26, min: 0, max: 520 }),
 	n({ key: 'statsNumberOneMonths', section: 'statistiche', group: 'Classifiche', label: 'Mesi di n.1 mostrati', default: 24, min: 0, max: 240 }),
 	n({ key: 'statsRecent', section: 'statistiche', group: 'Elenchi', label: 'Ultimi ascolti mostrati', default: 50, min: 1, max: 1000 }),
+	n({ key: 'historyMax', section: 'statistiche', group: 'Elenchi', label: 'Brani in «Ascoltati di recente» di yG Music', default: 200, min: 10, max: 2000 }),
 	n({ key: 'statsMilestones', section: 'statistiche', group: 'Elenchi', label: 'Traguardi mostrati', default: 30, min: 0, max: 500 }),
 	n({
 		key: 'statsAffinityArtists', section: 'statistiche', group: 'Elenchi', label: 'Artisti confrontati per l\'affinità', default: 50, min: 1, max: 1000,

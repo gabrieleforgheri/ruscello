@@ -220,3 +220,11 @@ export function _reset() {
 	announcers.clear()
 	heard.clear()
 }
+
+/** "Recently played" in yG Music, like Spotify's: the user's own listens, newest first, with
+ *  real dates only (the ones rebuilt from old play counts all carry the same fake date). */
+export function history(userId: number, limit = param('historyMax')): { id: string; at: number }[] {
+	return getDb()
+		.prepare(`SELECT entity_id AS id, at FROM listens WHERE user_id = ? AND source != 'plays' AND entity_id LIKE 'tr-%' ORDER BY at DESC LIMIT ?`)
+		.all(userId, limit) as { id: string; at: number }[]
+}

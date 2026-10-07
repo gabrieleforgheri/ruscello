@@ -1,4 +1,5 @@
 import express, { type Router } from 'express'
+import { history } from './listens.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pageSession, sessionUser } from './sso.ts'
@@ -99,6 +100,15 @@ function apiRouter() {
 		const ctx = E.makeCtx(userId)
 		return (await catalog.withArtists(tracks)).map((t) => E.song(t, ctx))
 	}
+	// "Recently played": the user's own listens as songs, each with when (listens.history)
+	api.get('/ascoltati', async (req, res) => {
+		const rows = history(req.user!.id)
+		const tracks = new Map(library.load<catalog.CTrack>([...new Set(rows.map((r) => r.id))]).map((t) => [t.id, t]))
+		const known = rows.filter((r) => tracks.has(r.id))
+		const list = await songs(req.user!.id, known.map((r) => tracks.get(r.id)!))
+		res.json(known.map((r, i) => ({ at: r.at, song: list[i] })))
+	})
+
 	// only canonical sources (mixes.contextKey): odd spellings would bypass the daily cache
 	api.use(['/smart/:contesto', '/consigliati/:contesto'], (req, res, next) => {
 		if (!mixes.contextKey(String(req.params.contesto))) return void res.status(404).json({ error: 'contesto' })

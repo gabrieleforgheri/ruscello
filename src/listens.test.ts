@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { initSecrets } from './secrets.ts'
 import { createUser, getDb, initDb, setSetting } from './db.ts'
 import { remember, type CTrack } from './catalog.ts'
-import { _reset, announced, nowPlaying, recordListen, reported, streamed } from './listens.ts'
+import { _reset, announced, history, nowPlaying, recordListen, reported, streamed } from './listens.ts'
 import * as stats from './stats.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-listens-'))
@@ -196,4 +196,16 @@ test('settimane da lunedi\', giorni nel fuso di Roma', () => {
 
 test('il CSV mette tra virgolette quello che serve', () => {
 	assert.equal(stats.toCsv([{ a: 'x, y', b: 'di "lui"' }]), 'a,b\n"x, y","di ""lui"""\n')
+})
+
+test('Recently played: own listens, newest first, without the rebuilt ones', () => {
+	const u = createUser('storia', 'segreta', false)
+	const other = createUser('altra-storia', 'segreta', false)
+	const add = (userId: number, id: string, at: number, source = 'stream') => getDb().prepare('INSERT INTO listens (user_id, entity_id, at, source) VALUES (?, ?, ?, ?)').run(userId, id, at, source)
+	add(u.id, 'tr-1', 1000)
+	add(u.id, 'tr-2', 3000)
+	add(u.id, 'tr-3', 2000, 'plays')
+	add(other.id, 'tr-9', 5000)
+	assert.deepEqual(history(u.id, 10).map((r) => [r.id, r.at]), [['tr-2', 3000], ['tr-1', 1000]])
+	assert.deepEqual(history(u.id, 1).map((r) => r.id), ['tr-2'])
 })

@@ -189,7 +189,7 @@
 		{/if}
 		{#if shownRecent.length}
 			<section>
-				<SectionHeader title={t('Ascoltati di recente')} />
+				<SectionHeader title={t('Ascoltati di recente')} onall={() => go({ name: 'history' })} />
 				<Shelf items={shownRecent}>
 					{#snippet card(c)}
 						<Card cover={c.cover} title={c.title} subtitle={c.subtitle} round={c.kind === 'artist'} onclick={() => go(c.kind === 'artist' ? { name: 'artist', id: c.id } : c.kind === 'playlist' ? { name: 'playlist', id: c.id } : { name: 'album', id: c.id })} />

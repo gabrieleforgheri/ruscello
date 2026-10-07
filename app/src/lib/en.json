@@ -594,5 +594,9 @@
 	"Spotify non ha crediti per questo brano.": "Spotify has no credits for this song.",
 	"Compilation": "Compilations",
 	"Appare in": "Appears on",
-	"Compilation|tipo": "Compilation"
+	"Compilation|tipo": "Compilation",
+	"Non hai ancora ascoltato niente": "You haven’t listened to anything yet",
+	"Un brano compare qui dopo metà ascolto.": "A song shows up here once you’ve heard half of it.",
+	"Oggi": "Today",
+	"Ieri": "Yesterday"
 }
