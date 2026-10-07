@@ -1,6 +1,7 @@
 import { api, coverUrl, streamUrl, type Song } from './subsonic.ts'
 import * as Q from './queue.ts'
 import { blocked } from './explicit.svelte.ts'
+import { isPrivate } from './private.svelte.ts'
 import { t } from './i18n.ts'
 import { toast } from './toast.svelte.ts'
 import { aheadCount, qualityParams, settings, streamQuality } from './settings.svelte.ts'
@@ -25,7 +26,7 @@ const SAVED = 'yg-music:sessione'
 /** Il file di un brano, nella qualita' della rete in uso. Se il brano e'
  *  scaricato lo stesso indirizzo lo serve il service worker dal telefono
  *  (public/sw.js), anche senza rete. */
-const sourceFor = (song: Song): string => streamUrl(song.id, qualityParams(streamQuality()))
+const sourceFor = (song: Song): string => streamUrl(song.id, qualityParams(streamQuality())) + (isPrivate() ? '&privata=1' : '')
 
 class Player {
 	q = $state<Q.Queue>(Q.empty())
@@ -547,7 +548,7 @@ class Player {
 				artwork: art ? [{ src: new URL(art, location.href).href, sizes: '512x512', type: 'image/jpeg' }] : []
 			})
 		}
-		if (playing) api('scrobble', { id: song.id, submission: 'false' }).catch(() => {})
+		if (playing) api('scrobble', { id: song.id, submission: 'false', ...(isPrivate() && { privata: 1 }) }).catch(() => {})
 	}
 
 	/** Al server, a che punto e' e se suona (OpenSubsonic reportPlayback): cosi'
@@ -556,7 +557,7 @@ class Player {
 	 *  brano partiva, e lo contava alla sua fine teorica anche se era in pausa. */
 	private report(state: 'playing' | 'paused' | 'stopped') {
 		const song = this.current
-		if (song) api('reportPlayback', { mediaId: song.id, mediaType: 'song', positionMs: Math.round(this.audio.currentTime * 1000), state }).catch(() => {})
+		if (song) api('reportPlayback', { mediaId: song.id, mediaType: 'song', positionMs: Math.round(this.audio.currentTime * 1000), state, ...(isPrivate() && { privata: 1 }) }).catch(() => {})
 	}
 
 	/** La barra del tempo sulla schermata di blocco. */

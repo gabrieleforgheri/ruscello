@@ -3,6 +3,7 @@
 	import { menu, openMenu, closeMenu } from '../lib/menu.svelte.ts'
 	import { go, type Route } from '../lib/router.svelte.ts'
 	import { me } from '../lib/me.svelte.ts'
+	import { isPrivate, setPrivate } from '../lib/private.svelte.ts'
 	import { install, promptInstall, macSafari } from '../lib/install.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import InstallSheet from './InstallSheet.svelte'
@@ -95,6 +96,7 @@
 				{#each PAGES as [label, route]}
 					<button class="item" role="menuitem" onclick={() => go(route)}>{label}</button>
 				{/each}
+				<button class="item" role="menuitemcheckbox" aria-checked={isPrivate()} onclick={() => (setPrivate(!isPrivate()), closeMenu())}>{t('Sessione privata')}{#if isPrivate()}<Icon name="check" size={16} weight={2.4} />{/if}</button>
 				{#each LINKS as [label, href]}
 					<a class="item" role="menuitem" {href} target="_blank" rel="noopener" onclick={closeMenu}>{label}<Icon name="external" size={16} weight={2} /></a>
 				{/each}

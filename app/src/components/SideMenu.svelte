@@ -6,6 +6,7 @@
 	import { t } from '../lib/i18n.ts'
 	import Icon, { type IconName } from './Icon.svelte'
 	import Avatar from './Avatar.svelte'
+	import { isPrivate, setPrivate } from '../lib/private.svelte.ts'
 	import { layout } from '../lib/layout.svelte.ts'
 
 	/* Il menu laterale (SideMenu.swift), dall'iniziale in cima alla Home:
@@ -35,6 +36,8 @@
 			{#each ITEMS as [icon, label, action]}
 				<button class="item" onclick={action}><Icon name={icon} size={24} weight={1.7} />{label}</button>
 			{/each}
+			<button class="item" role="switch" aria-checked={isPrivate()} onclick={() => (setPrivate(!isPrivate()), closeMenu())}><Icon name="lock" size={24} weight={1.7} />{t('Sessione privata')}{#if isPrivate()}<span class="on"><Icon name="check" size={18} weight={2.4} /></span>{/if}</button>
+			
 			<a class="item" href="https://yrb4g.com/account/musica" target="_blank" rel="noopener"><Icon name="key" size={24} weight={1.7} />{t('Password per le app')}</a>
 			<a class="item" href="https://yrb4g.com/account" target="_blank" rel="noopener"><Icon name="external" size={24} weight={1.7} />{t('Il tuo account yG')}</a>
 			<a class="credit" href="https://github.com/fredric27/navify" target="_blank" rel="noopener">{t('Powered by Navify')} · GitHub</a>
@@ -43,6 +46,7 @@
 {/if}
 
 <style>
+	.on { margin-left: auto; color: var(--accent); display: grid; }
 	.layer { position: fixed; inset: 0; z-index: 90; }
 	.veil { position: absolute; inset: 0; background: rgb(0 0 0 / 0.6); animation: fade 0.25s; }
 	.panel { position: absolute; top: 0; bottom: 0; left: 0; width: min(85vw, 340px); background: var(--sheet); padding: calc(var(--safe-top) + 20px) 0 calc(var(--safe-bottom) + 20px); display: flex; flex-direction: column; animation: slide 0.3s var(--ease); transition: transform 0.25s var(--ease); touch-action: pan-y; }

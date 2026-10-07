@@ -466,7 +466,7 @@ export function subsonicRouter(): Router {
 	// conta lo decide il server, uguale per ogni client (vedi listens.ts).
 	// "Sto riproducendo" invece dice quale brano suona.
 	on('scrobble', async (req, res) => {
-		if (str(req, 'submission') === 'false')
+		if (str(req, 'submission') === 'false' && !privateSession(req))
 			for (const id of many(req, 'id')) {
 				const track = await catalog.getTrack(id).catch(() => undefined)
 				if (track) listens.announced(req.user!, track, str(req, 'c'), req.device)
@@ -475,7 +475,7 @@ export function subsonicRouter(): Router {
 	})
 	// OpenSubsonic: posizione e stato (starting, playing, paused, stopped)
 	on('reportPlayback', async (req, res) => {
-		const track = await catalog.getTrack(required(req, 'mediaId')).catch(() => undefined)
+		const track = privateSession(req) ? undefined : await catalog.getTrack(required(req, 'mediaId')).catch(() => undefined)
 		if (track)
 			listens.reported(req.user!, track, num(req, 'positionMs', 0)!, str(req, 'state') ?? '', str(req, 'c'), req.device)
 		send(req, res)
@@ -684,6 +684,10 @@ const clientIp = (req: Request) =>
 	String(req.headers['x-forwarded-for'] ?? '').split(',')[0]!.trim() ||
 	req.socket.remoteAddress
 
+/** yG Music's private session (privata=1 on stream, scrobble, reportPlayback), like Spotify's:
+ *  what plays is not a listen, so history, stats, Home and mixes do not see it. */
+const privateSession = (req: Request) => str(req, 'privata') === '1'
+
 async function streamTrack(req: Request, res: Response) {
 	const id = required(req, 'id')
 	const parsed = catalog.parseId(id)
@@ -705,7 +709,7 @@ async function streamTrack(req: Request, res: Response) {
 	// punto del brano: Subsonic non ha un campo per l'avanzamento
 	const heard = (ext: string, from: 'cache' | 'deezer', size?: number, delivered = quality) => {
 		const byte = size ? (parseRange(req.headers.range, size)?.start ?? 0) : 0
-		if (track)
+		if (track && !privateSession(req))
 			listens.streamed(req.user!, track, {
 				client: str(req, 'c'),
 				device: req.device,

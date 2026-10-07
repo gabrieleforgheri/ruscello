@@ -604,5 +604,6 @@
 	"Forte": "Loud",
 	"Basso": "Quiet",
 	"Livello del volume": "Volume level",
-	"Tutti i brani allo stesso volume. Su questo dispositivo.": "Set the same volume level for all songs. On this device."
+	"Tutti i brani allo stesso volume. Su questo dispositivo.": "Set the same volume level for all songs. On this device.",
+	"Sessione privata": "Private session"
 }

@@ -1,6 +1,7 @@
 import { untrack } from 'svelte'
 import { player } from './player.svelte.ts'
 import { library } from './library.svelte.ts'
+import { isPrivate } from './private.svelte.ts'
 
 /* Cosa si e' appena ascoltato, subito: il server conta un ascolto solo dopo
  * meta' brano (listens.ts), e un amico che aveva appena suonato una canzone
@@ -23,6 +24,8 @@ export const recents = $state<{ items: Recent[]; artists: string[]; people: { id
 
 // untrack: l'effetto legge recents e lo riscrive, senza non finirebbe mai
 const add = (r: Recent, artistId?: string, artist?: string) => untrack(() => {
+	// a private session leaves no trace on the device either
+	if (isPrivate()) return
 	recents.items = [r, ...recents.items.filter((x) => x.kind !== r.kind || x.id !== r.id)].slice(0, 20)
 	if (artistId) recents.artists = [artistId, ...recents.artists.filter((a) => a !== artistId)].slice(0, 10)
 	if (artistId && artist) recents.people = [{ id: artistId, name: artist }, ...recents.people.filter((a) => a.id !== artistId)].slice(0, 10)
