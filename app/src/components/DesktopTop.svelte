@@ -4,6 +4,7 @@
 	import { go, type Route } from '../lib/router.svelte.ts'
 	import { me } from '../lib/me.svelte.ts'
 	import { isPrivate, setPrivate } from '../lib/private.svelte.ts'
+	import { hasNews } from '../lib/news.svelte.ts'
 	import { install, promptInstall, macSafari } from '../lib/install.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import InstallSheet from './InstallSheet.svelte'
@@ -87,6 +88,7 @@
 	{#if install.prompt || macSafari}
 		<button class="install" onclick={() => (install.prompt ? promptInstall() : openSheet(InstallSheet, {}))}><Icon name="download" size={18} weight={2} />{t("Installa l'app")}</button>
 	{/if}
+	<button class="bell" class:on={nav.tab === 'home' && top('home').route.name === 'news'} onclick={() => go({ name: 'news' })} title={t('Novità')}><Icon name="bell" size={20} weight={1.8} />{#if hasNews()}<i class="dot"></i>{/if}</button>
 	<div class="account">
 		<button class="me" class:open={menu.open} onclick={() => (menu.open ? closeMenu() : openMenu())} title={me.name} aria-expanded={menu.open} aria-haspopup="menu"><Avatar name={me.name} size={32} /></button>
 		{#if menu.open}
@@ -144,6 +146,9 @@
 	.install { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; margin-right: 8px; font-size: 14px; font-weight: 700; color: var(--text-2); white-space: nowrap; flex: none; }
 	.install:hover { color: var(--text); transform: scale(1.04); }
 	.account { position: relative; flex: none; }
+	.bell { position: relative; width: 40px; height: 40px; display: grid; place-items: center; color: var(--text-2); flex: none; margin-right: 4px; }
+	.bell:hover, .bell.on { color: var(--text); transform: scale(1.04); }
+	.bell .dot { position: absolute; top: 8px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: #1e5bff; box-shadow: 0 0 0 2px #000; }
 	.me { position: relative; z-index: 2; width: 48px; height: 48px; border-radius: 50%; background: #1f1f1f; display: grid; place-items: center; }
 	.me:hover, .me.open { transform: scale(1.04); }
 	/* la tendina, come quella dell'account di Spotify: solo testo, la freccia

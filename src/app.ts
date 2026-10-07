@@ -140,6 +140,11 @@ function apiRouter() {
 		if (!found) return void res.status(503).json({ error: 'consigli' })
 		res.json({ song: await songs(req.user!.id, found) })
 	})
+	// "What's New": recent releases of followed artists (mixes.whatsNew)
+	api.get('/novita', async (req, res) => {
+		const ctx = E.makeCtx(req.user!.id)
+		res.json((await mixes.whatsNew(req.user!.id).catch(() => [])).map((a) => E.album(a, ctx)))
+	})
 	api.get('/mix', async (req, res) => {
 		res.json(await mixes.mixList(req.user!.id))
 	})

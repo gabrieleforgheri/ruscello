@@ -241,6 +241,14 @@ export const PARAMS: Param[] = [
 		default: 30, min: 1, max: 365, help: 'Come Spotify: il brano non esce nei consigli, nei mix, nelle radio e nella riproduzione automatica.'
 	}),
 	n({
+		key: 'whatsNewDays', section: 'consigli', group: 'Novità', label: 'Uscite degli artisti seguiti degli ultimi (giorni)',
+		default: 30, min: 1, max: 365, help: 'La campanella "Novità" di yG Music, come Spotify. Si rifà una volta al giorno.'
+	}),
+	n({
+		key: 'whatsNewArtists', section: 'consigli', group: 'Novità', label: 'Artisti seguiti controllati al massimo',
+		default: 100, min: 1, max: 1000, help: 'Gli ultimi seguiti; una richiesta a Deezer per artista al giorno.'
+	}),
+	n({
 		key: 'hiddenMax', section: 'consigli', group: 'Brani nascosti', label: 'Brani nascosti al massimo (per utente)',
 		default: 5000, min: 100, max: 100000, help: 'Nascosti, posticipati, esclusi dal profilo dei gusti e tolti dallo Smart Shuffle, tutti insieme.'
 	}),

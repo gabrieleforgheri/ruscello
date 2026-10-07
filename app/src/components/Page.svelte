@@ -16,6 +16,7 @@
 	import Stats from '../pages/Stats.svelte'
 	import Downloads from '../pages/Downloads.svelte'
 	import History from '../pages/History.svelte'
+	import WhatsNew from '../pages/WhatsNew.svelte'
 
 	/* Una pagina della pila: il suo scorrimento e, dentro, la schermata. */
 	let { route, active }: { route: Route; active: boolean } = $props()
@@ -44,6 +45,7 @@
 	{:else if route.name === 'stats'}<Stats />
 	{:else if route.name === 'downloads'}<Downloads />
 	{:else if route.name === 'history'}<History {scrollY} />
+	{:else if route.name === 'news'}<WhatsNew {scrollY} />
 	{/if}
 </div>
 

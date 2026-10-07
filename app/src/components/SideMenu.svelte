@@ -7,6 +7,7 @@
 	import Icon, { type IconName } from './Icon.svelte'
 	import Avatar from './Avatar.svelte'
 	import { isPrivate, setPrivate } from '../lib/private.svelte.ts'
+	import { hasNews } from '../lib/news.svelte.ts'
 	import { layout } from '../lib/layout.svelte.ts'
 
 	/* Il menu laterale (SideMenu.swift), dall'iniziale in cima alla Home:
@@ -14,6 +15,7 @@
 	 * Sul computer al suo posto c'e' la tendina sotto l'avatar (DesktopTop). */
 	let dx = $state(0)
 	const ITEMS: [IconName, string, () => void][] = [
+		['bell', t('Novità'), () => go({ name: 'news' })],
 		['stats', t('Statistiche di ascolto'), () => go({ name: 'stats' })],
 		['download', t('Contenuti scaricati'), () => go({ name: 'downloads' })],
 		['settings', t('Impostazioni e privacy'), () => go({ name: 'settings' })]
@@ -34,7 +36,7 @@
 				<div><p class="name ellipsis">{me.name}</p><p class="host">music.yrb4g.com</p></div>
 			</div>
 			{#each ITEMS as [icon, label, action]}
-				<button class="item" onclick={action}><Icon name={icon} size={24} weight={1.7} />{label}</button>
+				<button class="item" onclick={action}><Icon name={icon} size={24} weight={1.7} />{label}{#if icon === 'bell' && hasNews()}<i class="newdot"></i>{/if}</button>
 			{/each}
 			<button class="item" role="switch" aria-checked={isPrivate()} onclick={() => (setPrivate(!isPrivate()), closeMenu())}><Icon name="lock" size={24} weight={1.7} />{t('Sessione privata')}{#if isPrivate()}<span class="on"><Icon name="check" size={18} weight={2.4} /></span>{/if}</button>
 			
@@ -46,6 +48,7 @@
 {/if}
 
 <style>
+	.newdot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: #1e5bff; }
 	.on { margin-left: auto; color: var(--accent); display: grid; }
 	.layer { position: fixed; inset: 0; z-index: 90; }
 	.veil { position: absolute; inset: 0; background: rgb(0 0 0 / 0.6); animation: fade 0.25s; }
