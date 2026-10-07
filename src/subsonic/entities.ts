@@ -97,6 +97,8 @@ export function song(track: CTrack, ctx: Ctx) {
 		starred: starredAt(ctx, track.id),
 		userRating: ctx.rated.get(track.id),
 		explicitStatus: track.explicit ? 'explicit' : undefined,
+		// OpenSubsonic; yG Music normalizes the volume with it
+		...(track.gain !== undefined ? { replayGain: { trackGain: track.gain } } : {}),
 		sortName: track.title
 	}
 }

@@ -1,3 +1,4 @@
+import type { Loudness } from './normalize.ts'
 /* Le impostazioni dell'app, in questo telefono (localStorage). */
 export type Quality = 'auto' | 'normal' | 'high' | 'lossless'
 
@@ -10,7 +11,7 @@ const saved = (() => {
 	}
 })()
 
-export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean; aheadWifi: number; aheadCell: number; autoplay: boolean }>({
+export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean; aheadWifi: number; aheadCell: number; autoplay: boolean; normalize: boolean; loudness: Loudness }>({
 	wifi: saved.wifi ?? 'high',
 	cell: saved.cell ?? 'normal',
 	download: saved.download ?? 'high',
@@ -21,7 +22,10 @@ export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality
 	aheadWifi: saved.aheadWifi ?? 1,
 	aheadCell: saved.aheadCell ?? 1,
 	// when the queue runs out, similar songs (lib/autoplay.svelte.ts), on like Spotify
-	autoplay: saved.autoplay ?? true
+	autoplay: saved.autoplay ?? true,
+	// like Spotify: on, Normal (lib/normalize.ts)
+	normalize: saved.normalize ?? true,
+	loudness: saved.loudness ?? 'normal'
 })
 
 export function saveSettings() {

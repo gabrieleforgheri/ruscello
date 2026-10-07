@@ -5,6 +5,8 @@
 export type Song = {
 	id: string
 	title: string
+	/** OpenSubsonic, from Deezer: volume normalization (lib/normalize.ts) */
+	replayGain?: { trackGain?: number }
 	artist?: string
 	artistId?: string
 	artists?: { id: string; name: string }[]

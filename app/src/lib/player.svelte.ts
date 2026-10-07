@@ -3,7 +3,8 @@ import * as Q from './queue.ts'
 import { blocked } from './explicit.svelte.ts'
 import { t } from './i18n.ts'
 import { toast } from './toast.svelte.ts'
-import { aheadCount, qualityParams, streamQuality } from './settings.svelte.ts'
+import { aheadCount, qualityParams, settings, streamQuality } from './settings.svelte.ts'
+import { normalizeFactor } from './normalize.ts'
 import { prefetch } from './prefetch.ts'
 import type { Route } from './router.svelte.ts'
 
@@ -71,6 +72,8 @@ class Player {
 	upcoming = $derived(Q.upcoming(this.q))
 
 	readonly audio = new Audio()
+	/** ReplayGain of the song playing, for volume normalization; undefined until known */
+	private gain: number | undefined
 	private sleepTimer?: ReturnType<typeof setTimeout>
 	private lastSave = 0
 
@@ -79,6 +82,14 @@ class Player {
 		a.preload = 'auto'
 		a.volume = this.volume
 		a.setAttribute('x-webkit-airplay', 'allow')
+		// the switch and the level in Settings take effect at once
+		$effect.root(() => {
+			$effect(() => {
+				void settings.normalize
+				void settings.loudness
+				this.applyVolume()
+			})
+		})
 		// playbackState e position() tengono allineati tasto e barra della schermata di blocco:
 		// Chrome fa avanzare la barra da sola dall'ultima posizione data, pause comprese
 		a.addEventListener('playing', () => {
@@ -221,6 +232,7 @@ class Player {
 		this.time = at
 		this.duration = song.duration ?? 0
 		this.buffering = autoplay
+		this.loadGain(song)
 		a.src = sourceFor(song)
 		if (autoplay) this.startedAt = Date.now()
 		// il punto si puo' impostare solo quando il file dice quanto e' lungo
@@ -322,10 +334,29 @@ class Player {
 		this.position()
 	}
 
+	/** The volume knob times the song's normalization (a song's own loudness, like Spotify). */
+	private applyVolume() {
+		this.audio.volume = this.volume * (settings.normalize ? normalizeFactor(this.gain, settings.loudness) : 1)
+	}
+
+	/** The ReplayGain of the song that starts: from its list, else asked once (getSong gain=1). */
+	private loadGain(song: Song) {
+		this.gain = song.replayGain?.trackGain
+		this.applyVolume()
+		if (this.gain !== undefined || !settings.normalize) return
+		api<{ song: Song }>('getSong', { id: song.id, gain: 1 })
+			.then((r) => {
+				if (this.current?.id !== song.id) return
+				this.gain = r.song.replayGain?.trackGain
+				this.applyVolume()
+			})
+			.catch(() => {})
+	}
+
 	setVolume(v: number) {
 		this.volume = Math.min(1, Math.max(0, v))
 		this.muted = this.volume === 0
-		this.audio.volume = this.volume
+		this.applyVolume()
 		this.audio.muted = false
 		try {
 			localStorage.setItem('yg-music:volume', String(this.volume))

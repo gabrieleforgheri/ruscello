@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { settings, saveSettings, onWifi, type Quality } from '../lib/settings.svelte.ts'
+	import type { Loudness } from '../lib/normalize.ts'
 	import { downloads, usage } from '../lib/offline.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { me } from '../lib/me.svelte.ts'
@@ -37,6 +38,10 @@
 	function chooseAhead(key: 'aheadWifi' | 'aheadCell', title: string) {
 		openSheet(SortSheet, { title, options: AHEAD, selected: String(settings[key]), onselect: (v: string) => ((settings[key] = Number(v)), saveSettings()) })
 	}
+	// volume normalization: not on iPhone/iPad, where the page cannot change the volume
+	const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+	const LEVELS: [Loudness, string][] = [['loud', t('Forte')], ['normal', t('Normale')], ['quiet', t('Basso')]]
+	const chooseLevel = () => openSheet(SortSheet, { title: t('Livello del volume'), options: LEVELS, selected: settings.loudness, onselect: (v: string) => ((settings.loudness = v as Loudness), saveSettings()) })
 	function clear() {
 		openSheet(ConfirmSheet, {
 			title: t('Rimuovere tutti i download?'),
@@ -100,6 +105,15 @@
 		<span class="switch" class:on={settings.autoplay}></span>
 	</button>
 
+	{#if !ios}
+		<button class="row" onclick={() => ((settings.normalize = !settings.normalize), saveSettings())} role="switch" aria-checked={settings.normalize}>
+			<span>{t('Normalizza il volume')}<small>{t('Tutti i brani allo stesso volume. Su questo dispositivo.')}</small></span>
+			<span class="switch" class:on={settings.normalize}></span>
+		</button>
+		{#if settings.normalize}
+			<button class="row" onclick={chooseLevel}><span>{t('Livello del volume')}</span><span class="v">{LEVELS.find(([l]) => l === settings.loudness)?.[1]}</span></button>
+		{/if}
+	{/if}
 	<button class="row" onclick={toggleExplicit} disabled={busy} role="switch" aria-checked={explicit.on}>
 		<span>{t('Consenti contenuti espliciti')}<small>{t('Spento, i brani con la E sono in grigio e non si ascoltano. Vale per il tuo account: su tutti i dispositivi e nelle app Subsonic.')}</small></span>
 		<span class="switch" class:on={explicit.on}></span>

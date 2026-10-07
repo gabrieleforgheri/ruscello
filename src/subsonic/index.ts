@@ -144,7 +144,9 @@ export function subsonicRouter(): Router {
 	})
 
 	on('getSong', async (req, res) => {
-		const track = await catalog.getTrack(required(req, 'id'))
+		// gain=1 (yG Music's volume normalization): also the ReplayGain, one more Deezer call if missing
+		const id = required(req, 'id')
+		const track = str(req, 'gain') === '1' ? await catalog.getTrackFull(id).catch(() => catalog.getTrack(id)) : await catalog.getTrack(id)
 		if (!track) throw notFound('Brano non trovato')
 		send(req, res, { song: (await songs([track], E.makeCtx(req.user!.id)))[0] })
 	})

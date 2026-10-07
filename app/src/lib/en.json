@@ -600,5 +600,9 @@
 	"Oggi": "Today",
 	"Ieri": "Yesterday",
 	"Consenti contenuti espliciti": "Allow explicit content",
-	"Spento, i brani con la E sono in grigio e non si ascoltano. Vale per il tuo account: su tutti i dispositivi e nelle app Subsonic.": "When off, songs marked E are greyed out and can’t be played. It applies to your account: on every device and in Subsonic apps."
+	"Spento, i brani con la E sono in grigio e non si ascoltano. Vale per il tuo account: su tutti i dispositivi e nelle app Subsonic.": "When off, songs marked E are greyed out and can’t be played. It applies to your account: on every device and in Subsonic apps.",
+	"Forte": "Loud",
+	"Basso": "Quiet",
+	"Livello del volume": "Volume level",
+	"Tutti i brani allo stesso volume. Su questo dispositivo.": "Set the same volume level for all songs. On this device."
 }
