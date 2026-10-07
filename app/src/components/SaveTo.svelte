@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte'
 	import { api, getPlaylist, type Song } from '../lib/subsonic.ts'
-	import { library } from '../lib/library.svelte.ts'
+	import { library, isOwn } from '../lib/library.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { closeSheet } from '../lib/sheet.svelte.ts'
 	import { toast } from '../lib/toast.svelte.ts'
@@ -14,7 +14,7 @@
 	 * playlist, ognuna con la spunta se il brano c'e' gia'. Si cambia quanto si
 	 * vuole, poi "Fatto" applica e "Annulla" lascia tutto com'era. */
 	let { song }: { song: Song } = $props()
-	const mine = $derived(library.playlists.filter((p) => !p.id.startsWith('dp-')))
+	const mine = $derived(library.playlists.filter(isOwn))
 	let find = $state('')
 	const shown = $derived(mine.filter((p) => p.name.toLowerCase().includes(find.trim().toLowerCase())))
 

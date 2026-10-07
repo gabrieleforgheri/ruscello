@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { library } from '../lib/library.svelte.ts'
+	import { library, isOwn } from '../lib/library.svelte.ts'
+	import { share, playlistRoute } from '../lib/share.ts'
 	import { isMix } from '../lib/mixes.ts'
 	import { addToPlaylist } from '../lib/save.ts'
 	import { SONGS } from '../lib/selection.ts'
@@ -24,7 +25,6 @@
 	import { isPinned, pins, togglePin } from '../lib/pins.svelte.ts'
 	import { layout, saveWidths } from '../lib/layout.svelte.ts'
 	import { openContextMenu, type MenuItem } from '../lib/contextmenu.svelte.ts'
-	import { pathOf } from '../lib/router.svelte.ts'
 	import { songsOf } from '../lib/collection.ts'
 	import { toast } from '../lib/toast.svelte.ts'
 
@@ -52,7 +52,7 @@
 	let grid = $state(pref('vista', 'list') === 'grid')
 	// songs dragged from a track list on the computer land in one of the user's playlists
 	let over = $state('')
-	const droppable = (item: Item, e: DragEvent) => item.kind === 'playlist' && !item.id.startsWith('dp-') && !isMix(item.id) && !!e.dataTransfer?.types.includes(SONGS)
+	const droppable = (item: Item, e: DragEvent) => item.kind === 'playlist' && isOwn(item.value) && !!e.dataTransfer?.types.includes(SONGS)
 	function drop(item: Item, e: DragEvent) {
 		over = ''
 		if (!droppable(item, e)) return
@@ -91,8 +91,6 @@
 	/* Il tasto destro: sul computer il menu accanto al puntatore, con le voci di
 	 * Spotify che qui hanno senso; sul telefono (pressione lunga) il foglio di
 	 * sempre. "Brani che ti piacciono" ha solo "Fissa". */
-	const copyLink = (route: Route) =>
-		navigator.clipboard.writeText(location.origin + pathOf(route)).then(() => toast(t('Link copiato')), () => toast(t('Non è stato possibile copiare il link')))
 	const enqueue = async (item: Item, where: 'next' | 'last') => {
 		if (item.kind === 'liked') return
 		player.enqueue(await songsOf(item.kind === 'artist' ? { kind: 'artist', value: item.value } : item.kind === 'album' ? { kind: 'album', value: item.value } : { kind: 'playlist', value: item.value }), where)
@@ -106,7 +104,7 @@
 		}
 		const pinned = isPinned(item.key)
 		const pin: MenuItem = { icon: 'pin', label: pinned ? t('Togli dai fissati') : item.kind === 'artist' ? t('Fissa artista') : item.kind === 'album' ? t('Fissa album') : t('Fissa playlist'), run: () => togglePin(item.key), accent: pinned }
-		const share: MenuItem = { icon: 'share', label: t('Copia il link'), run: () => copyLink(item.route) }
+		const shareItem: MenuItem = { icon: 'share', label: t('Copia il link'), run: () => share(item.kind === 'playlist' ? playlistRoute(item.value) : item.route, item.title) }
 		const queue: MenuItem[] = [
 			{ icon: 'list', label: t('Aggiungi alla coda'), run: () => enqueue(item, 'last') },
 			{ icon: 'queue', label: t('Riproduci dopo'), run: () => enqueue(item, 'next') }
@@ -124,7 +122,7 @@
 				pin,
 				{ icon: 'radio', label: t("Radio dell'artista"), run: async () => player.playAll(await similarSongs(a.id, 50), { kind: 'artist', title: t('Radio di {0}', a.name) }) },
 				null,
-				share
+				shareItem
 			])
 		}
 		if (item.kind === 'album') {
@@ -137,12 +135,13 @@
 				...(a.artistId ? [{ icon: 'artist', label: t("Vai all'artista"), run: () => go({ name: 'artist', id: a.artistId! }) } as MenuItem] : []),
 				null,
 				pin,
-				share
+				shareItem
 			])
 		}
 		const p = item.value
 		const mix = isMix(p.id)
-		const own = !p.id.startsWith('dp-') && !mix
+		const own = isOwn(p)
+		const theirs = !own && !mix && !p.id.startsWith('dp-')
 		openContextMenu(e, [
 			...queue,
 			...(own
@@ -151,7 +150,9 @@
 						{ icon: 'pencil', label: t('Modifica dettagli'), run: async () => openSheet(PlaylistEdit, { playlist: await getPlaylist(p.id), onsaved: () => library.refreshPlaylists() }) } as MenuItem,
 						{ icon: 'trash', label: t('Elimina'), danger: true, run: () => removePlaylist(p) } as MenuItem
 					]
-				: mix
+				: theirs
+					? []
+					: mix
 					? [{ icon: 'close', label: t('Rimuovi dalla libreria'), run: () => library.toggleMix(p) } as MenuItem]
 					: [{ icon: 'close', label: t('Rimuovi dalla libreria'), run: async () => (await library.toggle({ kind: 'album', value: p as unknown as Album }), library.refreshPlaylists()) } as MenuItem]),
 			null,
@@ -159,7 +160,7 @@
 			null,
 			...(mix ? [] : [download({ kind: 'playlist', value: p } as never, { kind: 'playlist', value: p })]),
 			pin,
-			share
+			...(mix ? [] : [shareItem])
 		])
 	}
 	function removePlaylist(p: Playlist) {

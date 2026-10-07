@@ -12,9 +12,9 @@ export type Route =
 	| { name: 'home' }
 	| { name: 'search' }
 	| { name: 'library' }
-	| { name: 'album'; id: string }
+	| { name: 'album'; id: string; song?: string }
 	| { name: 'artist'; id: string }
-	| { name: 'playlist'; id: string }
+	| { name: 'playlist'; id: string; key?: string }
 	| { name: 'genre'; id: string }
 	| { name: 'liked' }
 	| { name: 'albums'; id: string; title: string }
@@ -35,10 +35,10 @@ export function pathOf(route: Route): string {
 		case 'home': return '/app/'
 		case 'search': return '/app/cerca'
 		case 'library': return '/app/libreria'
-		case 'album': return `/app/album/${e(route.id)}`
+		case 'album': return `/app/album/${e(route.id)}${route.song ? `?brano=${e(route.song)}` : ''}`
 		case 'artist': return `/app/artista/${e(route.id)}`
 		case 'artist-albums': return `/app/artista/${e(route.id)}/discografia`
-		case 'playlist': return `/app/playlist/${e(route.id)}`
+		case 'playlist': return `/app/playlist/${e(route.id)}${route.key ? `?chiave=${e(route.key)}` : ''}`
 		case 'genre': return `/app/genere/${e(route.id)}`
 		case 'albums': return `/app/album-di/${e(route.id)}?titolo=${e(route.title)}`
 		case 'liked': return '/app/brani-che-ti-piacciono'
@@ -53,11 +53,11 @@ export function parse(path: string, search = ''): { tab: Tab; routes: Route[] } 
 	const [a = '', b, c] = path.replace(/^\/app\/?/, '').split('/').map(decodeURIComponent)
 	const tab: Tab = ['cerca', 'genere'].includes(a) ? 'search' : ['libreria', 'brani-che-ti-piacciono', 'scaricati'].includes(a) ? 'library' : 'home'
 	const routes: Route[] = [ROOT[tab]]
-	if (a === 'album' && b) routes.push({ name: 'album', id: b })
+	if (a === 'album' && b) routes.push({ name: 'album', id: b, song: new URLSearchParams(search).get('brano') ?? undefined })
 	else if (a === 'artista' && b) {
 		routes.push({ name: 'artist', id: b })
 		if (c === 'discografia') routes.push({ name: 'artist-albums', id: b })
-	} else if (a === 'playlist' && b) routes.push({ name: 'playlist', id: b })
+	} else if (a === 'playlist' && b) routes.push({ name: 'playlist', id: b, key: new URLSearchParams(search).get('chiave') ?? undefined })
 	else if (a === 'genere' && b) routes.push({ name: 'genre', id: b })
 	else if (a === 'album-di' && b) routes.push({ name: 'albums', id: b, title: new URLSearchParams(search).get('titolo') ?? '' })
 	else if (a === 'brani-che-ti-piacciono') routes.push({ name: 'liked' })

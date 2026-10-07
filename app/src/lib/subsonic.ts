@@ -50,6 +50,8 @@ export type Playlist = {
 	comment?: string
 	owner?: string
 	public?: boolean
+	/** key of the share link, only on one's own playlists (src/playlists.ts shareKey) */
+	chiave?: string
 	songCount?: number
 	duration?: number
 	coverArt?: string
@@ -109,7 +111,7 @@ export const albumList = (type: string, size = 20, extra: Params = {}) =>
 
 export const getAlbum = (id: string) => api<{ album: Album }>('getAlbum', { id }).then((r) => r.album)
 export const getArtist = (id: string) => api<{ artist: Artist }>('getArtist', { id }).then((r) => r.artist)
-export const getPlaylist = (id: string) => api<{ playlist: Playlist }>('getPlaylist', { id }).then((r) => r.playlist)
+export const getPlaylist = (id: string, chiave?: string) => api<{ playlist: Playlist }>('getPlaylist', chiave ? { id, chiave } : { id }).then((r) => r.playlist)
 export const getPlaylists = () => api<{ playlists: { playlist?: Playlist[] } }>('getPlaylists').then((r) => r.playlists.playlist ?? [])
 export const getGenres = () => api<{ genres: { genre?: Genre[] } }>('getGenres').then((r) => r.genres.genre ?? [])
 

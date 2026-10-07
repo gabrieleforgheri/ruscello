@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api } from '../lib/subsonic.ts'
-	import { library } from '../lib/library.svelte.ts'
+	import { library, isOwn } from '../lib/library.svelte.ts'
 	import { closeSheet, openSheet } from '../lib/sheet.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
 	import { t } from '../lib/i18n.ts'
@@ -12,7 +12,7 @@
 	function playlist() {
 		openSheet(NamePrompt, {
 			title: t('Dai un nome alla playlist'),
-			initial: t('La mia playlist n. {0}', library.playlists.filter((p) => !p.id.startsWith('dp-')).length + 1),
+			initial: t('La mia playlist n. {0}', library.playlists.filter(isOwn).length + 1),
 			confirm: t('Crea'),
 			onsave: async (name: string) => {
 				const r = await api<{ playlist: { id: string } }>('createPlaylist', { name })

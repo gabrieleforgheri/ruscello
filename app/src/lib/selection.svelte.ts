@@ -1,13 +1,14 @@
 import { untrack } from 'svelte'
 import type { Song } from './subsonic.ts'
 import { player } from './player.svelte.ts'
-import { library } from './library.svelte.ts'
+import { library, isOwn } from './library.svelte.ts'
 import { openContextMenu, type MenuItem } from './contextmenu.svelte.ts'
 import { addToPlaylist, newPlaylist } from './save.ts'
 import { go } from './router.svelte.ts'
 import { toast } from './toast.svelte.ts'
 import { t, tn } from './i18n.ts'
 import { pick, SONGS } from './selection.ts'
+import { share, songRoute } from './share.ts'
 
 /* The selected rows of a track list on the computer (SongRow `select`), like
  * Spotify desktop: a click selects, a double-click plays; right-click, ⋯ and
@@ -73,6 +74,11 @@ export class Selection {
 		return this.#at().flatMap((i) => (all[i] ? [all[i]] : []))
 	}
 
+	/** Just this row selected (a shared song link opening its album). */
+	only(i: number) {
+		this.#set({ sel: new Set([i]), anchor: i })
+	}
+
 	removal() {
 		return this.#remove?.(this.#at())
 	}
@@ -106,7 +112,7 @@ export class Selection {
 		const one = songs.length === 1 ? songs[0] : undefined
 		const liked = songs.every((s) => library.has(s))
 		const remove = this.removal()
-		const mine = library.playlists.filter((p) => !p.id.startsWith('dp-'))
+		const mine = library.playlists.filter(isOwn)
 		return [
 			{ icon: 'list', label: t('Aggiungi alla coda'), run: () => (player.enqueue(songs, 'last'), toast(t('Aggiunto alla coda'))) },
 			{ icon: 'queue', label: t('Riproduci dopo'), run: () => (player.enqueue(songs, 'next'), toast(t('Riproduci dopo'))) },
@@ -119,7 +125,8 @@ export class Selection {
 			},
 			...(one?.artistId || one?.albumId ? [null] : []),
 			...(one?.artistId ? [{ icon: 'artist', label: t("Vai all'artista"), run: () => go({ name: 'artist', id: one.artistId! }) } satisfies MenuItem] : []),
-			...(one?.albumId ? [{ icon: 'album', label: t("Vai all'album"), run: () => go({ name: 'album', id: one.albumId! }) } satisfies MenuItem] : [])
+			...(one?.albumId ? [{ icon: 'album', label: t("Vai all'album"), run: () => go({ name: 'album', id: one.albumId! }) } satisfies MenuItem] : []),
+			...(one && songRoute(one) ? [null, { icon: 'share', label: t('Copia il link del brano'), run: () => share(songRoute(one)!, one.title) } satisfies MenuItem] : [])
 		]
 	}
 }

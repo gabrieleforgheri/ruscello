@@ -6,13 +6,14 @@ import { BITRATE, SUFFIX } from '../quality.ts'
 import { artistPhoto } from '../spotify.ts'
 
 export type Ctx = {
+	userId: number
 	starred: Map<string, number>
 	plays: Map<string, { count: number; last: number }>
 	rated: Map<string, number>
 }
 
 export function makeCtx(userId: number): Ctx {
-	return { starred: starredIds(userId), plays: playStats(userId), rated: ratings(userId) }
+	return { userId, starred: starredIds(userId), plays: playStats(userId), rated: ratings(userId) }
 }
 
 const iso = (ms: number | undefined) => new Date(ms ?? Date.now()).toISOString()

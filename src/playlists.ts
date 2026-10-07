@@ -1,6 +1,7 @@
 import { getDb, getSetting, setSetting, transaction, type Playlist, type User } from './db.ts'
 import { dropCover, hasCover } from './covers.ts'
 import { cached, type CAlbum, type CTrack } from './catalog.ts'
+import { sign, verify } from './secrets.ts'
 import type { Ctx } from './subsonic/entities.ts'
 
 /** Le playlist sono locali (non esistono su Deezer) e contengono id di tracce
@@ -16,8 +17,16 @@ function row(id: string): Playlist | undefined {
 	return getDb().prepare('SELECT * FROM playlists WHERE id = ?').get(Number(id)) as Playlist | undefined
 }
 
-function readable(p: Playlist | undefined, user: User) {
-	return p && (p.user_id === user.id || p.public === 1 || user.is_admin === 1) ? p : undefined
+/* Share links, like Spotify (owner's choice, 07/10/2026): anyone logged in who has
+ * the link of a private playlist can open it, read-only, without it entering their
+ * lists. Ids are sequential, so the link carries a key (`chiave`) only the server
+ * can make; the owner gets it from `shareKey`. */
+export const shareKey = (p: Playlist) => sign('playlist', String(p.id))
+
+function readable(p: Playlist | undefined, user: User, key?: string) {
+	if (!p) return undefined
+	if (p.user_id === user.id || p.public === 1 || user.is_admin === 1) return p
+	return key && verify('playlist', String(p.id), key) ? p : undefined
 }
 
 export function writable(id: string, user: User): Playlist {
@@ -35,8 +44,8 @@ export function trackIds(playlistId: number): string[] {
 	).map((r) => r.entity_id)
 }
 
-export function get(id: string, user: User): { playlist: Playlist; tracks: CTrack[] } | undefined {
-	const playlist = readable(row(id), user)
+export function get(id: string, user: User, key?: string): { playlist: Playlist; tracks: CTrack[] } | undefined {
+	const playlist = readable(row(id), user, key)
 	if (!playlist) return undefined
 	const tracks = trackIds(playlist.id)
 		.map((tid) => cached<CTrack>(tid, true))
@@ -131,6 +140,8 @@ export function toSubsonic(p: Playlist, ctx: Ctx) {
 		created: new Date(p.created_at).toISOString(),
 		changed: new Date(p.changed_at).toISOString(),
 		coverArt: hasCover(p.id) ? `pl-${p.id}` : tracks[0]?.albumId,
+		// only the owner gets the share link key (shareKey)
+		...(p.user_id === ctx.userId ? { chiave: shareKey(p) } : {}),
 		starred: ctx.starred.has(`pl-${p.id}`) ? new Date(ctx.starred.get(`pl-${p.id}`)!).toISOString() : undefined
 	}
 }

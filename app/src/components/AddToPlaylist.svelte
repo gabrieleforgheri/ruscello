@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Song } from '../lib/subsonic.ts'
 	import { addToPlaylist, newPlaylist } from '../lib/save.ts'
-	import { library } from '../lib/library.svelte.ts'
+	import { library, isOwn } from '../lib/library.svelte.ts'
 	import { t, tn } from '../lib/i18n.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
@@ -9,7 +9,7 @@
 	/* "Aggiungi a una playlist": le proprie playlist, o una nuova. */
 	let { songs }: { songs: Song[] } = $props()
 	let added = $state(new Set<string>())
-	const mine = $derived(library.playlists.filter((p) => !p.id.startsWith('dp-')))
+	const mine = $derived(library.playlists.filter(isOwn))
 
 	async function add(id: string, name: string) {
 		if (await addToPlaylist(id, name, songs.map((s) => s.id))) added = new Set([...added, id])

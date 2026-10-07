@@ -1,5 +1,5 @@
 import { api, getPlaylist, type Song } from './subsonic.ts'
-import { library } from './library.svelte.ts'
+import { library, isOwn } from './library.svelte.ts'
 import { closeSheet, openSheet } from './sheet.svelte.ts'
 import { toast } from './toast.svelte.ts'
 import { t } from './i18n.ts'
@@ -52,7 +52,7 @@ async function put(id: string, name: string, ids: string[]) {
 export function newPlaylist(ids: string[], sheets = 1) {
 	openSheet(NamePrompt, {
 		title: t('Dai un nome alla playlist'),
-		initial: t('La mia playlist n. {0}', library.playlists.filter((p) => !p.id.startsWith('dp-')).length + 1),
+		initial: t('La mia playlist n. {0}', library.playlists.filter(isOwn).length + 1),
 		confirm: t('Crea'),
 		onsave: async (name: string) => {
 			await api('createPlaylist', { name, songId: ids })

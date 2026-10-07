@@ -386,7 +386,7 @@ export function subsonicRouter(): Router {
 			})
 			return
 		}
-		const found = playlists.get(id, req.user!)
+		const found = playlists.get(id, req.user!, str(req, 'chiave'))
 		if (!found) throw notFound('Playlist non trovata')
 		send(req, res, {
 			playlist: {

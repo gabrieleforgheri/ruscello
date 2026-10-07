@@ -23,7 +23,8 @@
 	import Failed from '../components/Failed.svelte'
 
 	/* La pagina di un album (AlbumView.swift). */
-	let { id, scrollY }: { id: string; scrollY: number } = $props()
+	let { id, song: linked, scrollY }: { id: string; song?: string; scrollY: number } = $props()
+	let tracksEl = $state<HTMLElement>()
 
 	let album = $state<Album>()
 	let more = $state<Album[]>([])
@@ -51,6 +52,17 @@
 	const context = $derived({ kind: 'album' as const, title: album?.name ?? '', id })
 	const playingHere = $derived(player.isFrom(context) && player.playing)
 	const saved = $derived(library.has(id))
+	// from a shared song link: scroll to the song and highlight it, selected on the computer
+	let shown = false
+	$effect(() => {
+		const i = songs.findIndex((s) => s.id === linked)
+		const row = tracksEl?.children[i] as HTMLElement | undefined
+		if (shown || !row) return
+		shown = true
+		sel.only(i)
+		row.scrollIntoView({ block: 'center' })
+		row.animate([{ background: 'rgb(255 255 255 / 0.18)' }, { background: 'transparent' }], { duration: 2400, easing: 'ease-out' })
+	})
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - 110) / 60)))
 </script>
 
@@ -84,7 +96,7 @@
 		</button>
 		<PlayButton playing={playingHere} disabled={!album} onclick={() => player.playFrom(context, songs)} />
 	</div>
-	<div class="tracks">
+	<div class="tracks" bind:this={tracksEl}>
 		{#each songs as song, i (song.id + i)}
 			<SongRow {song} look="plain" save index={song.track ?? i + 1} onplay={() => player.playList(songs, i, context)} select={sel.row(i)} />
 		{:else}

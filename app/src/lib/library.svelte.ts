@@ -2,7 +2,8 @@ import { api, getPlaylists, getStarred, type Album, type Artist, type Playlist, 
 import { toast } from './toast.svelte.ts'
 import { t } from './i18n.ts'
 import { downloads } from './offline.svelte.ts'
-import { getMixes, mixTitle, saveMix } from './mixes.ts'
+import { getMixes, isMix, mixTitle, saveMix } from './mixes.ts'
+import { me } from './me.svelte.ts'
 
 /* La libreria dell'utente come la vede ogni pagina: brani, album e artisti
  * salvati (star su Ruscello) e le playlist. Un cuore toccato in una pagina
@@ -119,3 +120,7 @@ const songKey = (s: Song) => `${s.title.toLowerCase()}|${s.artist ?? ''}`
 const sameSong = (a: Song, b: Song) => a.id === b.id || (songKey(a) === songKey(b) && Math.abs((a.duration ?? 0) - (b.duration ?? 0)) <= 2)
 
 export const library = new Library()
+
+/** One of the user's own playlists: not Deezer's ("dp-"), not a mix ("mx-"), not
+ *  another user's (a public one, or opened from a share link). */
+export const isOwn = (p: Pick<Playlist, 'id' | 'owner'>) => !p.id.startsWith('dp-') && !isMix(p.id) && (!p.owner || !me.name || p.owner === me.name)

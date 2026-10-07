@@ -32,10 +32,10 @@
 	{#if route.name === 'home'}<Home {scrollY} {active} />
 	{:else if route.name === 'search'}<Search {scrollY} {active} />
 	{:else if route.name === 'library'}<Library {scrollY} />
-	{:else if route.name === 'album'}<Album id={route.id} {scrollY} />
+	{:else if route.name === 'album'}<Album id={route.id} song={route.song} {scrollY} />
 	{:else if route.name === 'artist'}<Artist id={route.id} {scrollY} />
 	{:else if route.name === 'artist-albums'}<ArtistAlbums id={route.id} />
-	{:else if route.name === 'playlist'}<Playlist id={route.id} {scrollY} />
+	{:else if route.name === 'playlist'}<Playlist id={route.id} key={route.key} {scrollY} />
 	{:else if route.name === 'liked'}<Liked {scrollY} />
 	{:else if route.name === 'genre'}<Genre id={route.id} {scrollY} />
 	{:else if route.name === 'albums'}<Albums type={route.id} title={route.title} />

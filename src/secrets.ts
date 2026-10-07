@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
@@ -38,4 +38,17 @@ export function decrypt(blob: string): string {
 	const decipher = createDecipheriv('aes-256-gcm', key, iv)
 	decipher.setAuthTag(tag)
 	return Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8')
+}
+
+/** An unguessable tag for `value` (a share link key): HMAC-SHA256 with the same key,
+ *  `purpose` keeps tags of different uses apart. 128 bits, base64url. */
+export function sign(purpose: string, value: string): string {
+	if (!key) throw new Error('secrets not initialised')
+	return createHmac('sha256', key).update(`${purpose}:${value}`).digest().subarray(0, 16).toString('base64url')
+}
+
+export function verify(purpose: string, value: string, tag: string): boolean {
+	const want = Buffer.from(sign(purpose, value))
+	const got = Buffer.from(tag)
+	return got.length === want.length && timingSafeEqual(got, want)
 }

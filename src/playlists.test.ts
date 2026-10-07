@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initSecrets } from './secrets.ts'
 import { createUser, initDb } from './db.ts'
-import { create, replace, trackIds, update } from './playlists.ts'
+import { create, get, replace, shareKey, toSubsonic, trackIds, update } from './playlists.ts'
+import { makeCtx } from './subsonic/entities.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-playlists-'))
 process.env.RUSCELLO_SECRET ??= 'x'.repeat(64)
@@ -29,4 +30,21 @@ test('aggiungere e togliere restano corretti dentro la transazione', () => {
 	update(id, user, { add: ['tr-99'] })
 	update(id, user, { removeIndexes: [0, 2] })
 	assert.deepEqual(trackIds(Number(id)), ['tr-2', 'tr-4', 'tr-5', 'tr-99'])
+})
+
+test('a private playlist opens for another user only with its share key', () => {
+	const other = createUser('altro', 'segreta', false)
+	const id = create(user, 'privata', ids(3))
+	const own = get(id, user)!.playlist
+	const key = shareKey(own)
+	assert.equal(get(id, other), undefined)
+	assert.equal(get(id, other, 'sbagliata'), undefined)
+	assert.equal(get(id, other, key.slice(0, -1) + (key.endsWith('A') ? 'B' : 'A')), undefined)
+	// the key of one playlist does not open another
+	const second = create(user, 'seconda', ids(1))
+	assert.equal(get(second, other, key), undefined)
+	assert.equal(get(id, other, key)?.playlist.id, Number(id))
+	// the key travels only to the owner
+	assert.equal((toSubsonic(own, makeCtx(user.id)) as { chiave?: string }).chiave, key)
+	assert.equal((toSubsonic(own, makeCtx(other.id)) as { chiave?: string }).chiave, undefined)
 })

@@ -2,7 +2,7 @@
 	import { api, type Album, type Artist, type Playlist } from '../lib/subsonic.ts'
 	import { songsOf } from '../lib/collection.ts'
 	import { player } from '../lib/player.svelte.ts'
-	import { library } from '../lib/library.svelte.ts'
+	import { library, isOwn } from '../lib/library.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
 	import { closeSheet, openSheet } from '../lib/sheet.svelte.ts'
 	import { back, go } from '../lib/router.svelte.ts'
@@ -14,6 +14,7 @@
 	import NamePrompt from './NamePrompt.svelte'
 	import ConfirmSheet from './ConfirmSheet.svelte'
 	import { isMix } from '../lib/mixes.ts'
+	import { share, sheetShare, playlistRoute } from '../lib/share.ts'
 
 	/* Il menu di un album, di una playlist o di un artista
 	 * (CollectionActionSheet.swift). Dalla pagina stessa o con una pressione
@@ -25,7 +26,8 @@
 	const saved = $derived(library.has(v.id))
 	// una playlist propria si modifica; una di Deezer ("dp-") o un mix ("mx-") si puo' solo salvare
 	const mix = $derived(target.kind === 'playlist' && isMix(v.id))
-	const own = $derived(target.kind === 'playlist' && !v.id.startsWith('dp-') && !mix)
+	const own = $derived(target.kind === 'playlist' && isOwn(target.value))
+	const theirs = $derived(target.kind === 'playlist' && !own && !mix && !v.id.startsWith('dp-'))
 
 	const songs = () => songsOf(target)
 
@@ -102,7 +104,7 @@
 <div class="list">
 	{#if target.kind === 'artist'}
 		<ActionRow icon={saved ? 'check' : 'plus'} accent={saved} label={saved ? t('Smetti di seguire') : t('Segui')} onclick={toggleSave} />
-	{:else if !own}
+	{:else if !own && !theirs}
 		<ActionRow icon={saved ? 'saved-circle' : 'add-circle'} accent={saved} label={saved ? t('Rimuovi dalla libreria') : t('Aggiungi alla libreria')} onclick={toggleSave} />
 	{/if}
 	{#if mix}
@@ -122,6 +124,9 @@
 	{/if}
 	{#if target.kind === 'album' && target.value.artistId}
 		<ActionRow icon="artist" label={t("Vai all'artista")} onclick={() => go({ name: 'artist', id: (target.value as Album).artistId! })} />
+	{/if}
+	{#if !mix}
+		<ActionRow icon="share" label={sheetShare() ? t('Condividi') : t('Copia il link')} onclick={() => (share(target.kind === 'playlist' ? playlistRoute(target.value) : { name: target.kind, id: v.id }, v.name), closeSheet())} />
 	{/if}
 	{#if !onpage}
 		<ActionRow icon="right" label={target.kind === 'album' ? t("Vai all'album") : target.kind === 'playlist' ? t('Vai alla playlist') : t("Vai all'artista")} onclick={() => go({ name: target.kind, id: v.id })} />

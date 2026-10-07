@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { api, getPlaylist, type Playlist, type Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
-	import { library } from '../lib/library.svelte.ts'
+	import { library, isOwn } from '../lib/library.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { css, tintOf } from '../lib/color.ts'
@@ -30,7 +30,7 @@
 	/* La pagina di una playlist (PlaylistView.swift). Le proprie si
 	 * modificano; quelle di Deezer ("dp-") e i mix della Home ("mx-", rifatti
 	 * ogni giorno dal server) si ascoltano e si salvano. */
-	let { id, scrollY }: { id: string; scrollY: number } = $props()
+	let { id, key, scrollY }: { id: string; key?: string; scrollY: number } = $props()
 
 	let playlist = $state<Playlist>()
 	let mix = $state<MixCard>()
@@ -48,7 +48,7 @@
 				const m = await getMix(id)
 				playlist = m
 				mix = m.mix
-			} else playlist = (await downloads.playlist(id)) ?? (await getPlaylist(id))
+			} else playlist = (await downloads.playlist(id)) ?? (await getPlaylist(id, key))
 		} catch {
 			error = true
 			return
@@ -57,7 +57,9 @@
 	}
 	load()
 
-	const own = $derived(!id.startsWith('dp-') && !isMix(id))
+	const own = $derived(isOwn({ id, owner: playlist?.owner }))
+	// another user's playlist (public, or from a share link): read-only, nothing to save
+	const theirs = $derived(!own && !id.startsWith('dp-') && !isMix(id))
 	const songs = $derived(playlist?.entry ?? [])
 	// la ricerca sceglie da dove partire, non cosa suonare: in coda va tutta la playlist, come Spotify
 	const all = $derived(arrange(songs, sort, ''))
@@ -131,14 +133,14 @@
 			{#if playlist?.comment}<p class="comment">{playlist.comment}</p>{/if}
 			{#if playlist}
 				<div class="byline">
-					<p class="owner">{own ? (playlist.owner ?? '') : mix ? 'yG Music' : 'Deezer'}</p>
+					<p class="owner">{own || theirs ? (playlist.owner ?? '') : mix ? 'yG Music' : 'Deezer'}</p>
 					<p class="meta">{tn(songs.length, '1 brano', '{0} brani')}{playlist.duration ? ` • ${totalDuration(playlist.duration)}` : ''}</p>
 				</div>
 			{/if}
 		</div>
 	</Hero>
 	<div class="actions">
-		{#if !own}
+		{#if !own && !theirs}
 			<button class="icon press" class:on={saved} onclick={async () => playlist && (mix ? library.toggleMix(playlist) : (await library.toggle({ kind: 'album', value: { id, name: playlist.name } }), library.refreshPlaylists()))} aria-label={saved ? t('Rimuovi dalla libreria') : t('Salva nella libreria')}>
 				<Icon name={saved ? 'saved-circle' : 'add-circle'} size={26} weight={1.6} />
 			</button>
