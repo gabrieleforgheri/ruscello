@@ -25,7 +25,8 @@
 	import { getMix, isMix, mixBand, type MixCard } from '../lib/mixes.ts'
 	import { pagePicks } from '../lib/picks.svelte.ts'
 	import { addSuggestion, hideSuggestion, interleave } from '../lib/smart.ts'
-	import { Selection } from '../lib/selection.svelte.ts'
+	import { Selection, dragged } from '../lib/selection.svelte.ts'
+	import { moveMany } from '../lib/selection.ts'
 
 	/* La pagina di una playlist (PlaylistView.swift). Le proprie si
 	 * modificano; quelle di Deezer ("dp-") e i mix della Home ("mx-", rifatti
@@ -128,6 +129,44 @@
 		}
 	})
 
+	/* Dragging rows of an own playlist reorders it on the computer, like Spotify: only in
+	 * the playlist's own order and without a search; a line shows where they land. */
+	let tracksEl = $state<HTMLElement>()
+	let dropAt = $state(-1)
+	let dropY = $state(0)
+	const reorderable = $derived(layout.desktop && own && sort === 'custom' && !filter)
+	function dragOver(e: DragEvent) {
+		if (!reorderable || dragged()?.from !== sel || !tracksEl) return
+		e.preventDefault()
+		e.dataTransfer!.dropEffect = 'move'
+		const rowEls = [...tracksEl.children].filter((x) => x.classList.contains('drow')) as HTMLElement[]
+		const i = rowEls.findIndex((x) => e.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2)
+		dropAt = i < 0 ? rowEls.length : i
+		const el = rowEls[Math.min(dropAt, rowEls.length - 1)]
+		dropY = el ? el.offsetTop + (i < 0 ? el.offsetHeight : 0) : 0
+	}
+	async function dropRows(e: DragEvent) {
+		const d = dragged()
+		const target = dropAt
+		dropAt = -1
+		if (!reorderable || d?.from !== sel) return
+		e.preventDefault()
+		// rows count Smart Shuffle picks too: back to playlist positions
+		const at = d.at.flatMap((i) => (rows[i] && !rows[i].pick ? [rows[i].row.index] : []))
+		const next = rows.slice(target).find((r) => !r.pick)
+		const to = next && !next.pick ? next.row.index : songs.length
+		const list = moveMany(songs, at, to)
+		if (!at.length || list.every((s, i) => s === songs[i])) return
+		playlist!.entry = list
+		try {
+			await api('createPlaylist', { playlistId: id, songId: list.map((s) => s.id) })
+			library.refreshPlaylists()
+		} catch {
+			load()
+			toast(t('Non è stato possibile salvare'))
+		}
+	}
+
 	function setSort(v: string) {
 		sort = v as SongSort
 		localStorage.setItem('yg-music:ordine-playlist', v)
@@ -186,7 +225,8 @@
 	{:else}
 		<FindBar bind:value={filter} sortLabel={SORTS.find(([v]) => v === sort)?.[1]} onsort={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })} />
 	{/if}
-	<div class="tracks">
+	<div class="tracks" bind:this={tracksEl} ondragover={dragOver} ondragleave={(e) => !tracksEl?.contains(e.relatedTarget as Node) && (dropAt = -1)} ondrop={dropRows} role="list">
+		{#if dropAt >= 0}<i class="dropline" style:top="{dropY - 1}px"></i>{/if}
 		{#each rows as r, i (r.pick ? 'consiglio' + r.song.id : r.row.song.id + r.row.index)}
 			{#if r.pick}
 				<SongRow song={r.song} onplay={() => playPick(r.song)} select={sel.row(i)} suggest={{ onadd: () => addPick(r.song), onremove: () => removePick(r.song) }} />
@@ -205,6 +245,7 @@
 {/if}
 
 <style>
+	.dropline { position: absolute; left: 16px; right: 16px; height: 2px; background: var(--accent); z-index: 2; pointer-events: none; }
 	.info { position: relative; padding: 0 var(--pad) 12px; }
 	h1 { font-size: 24px; font-weight: 700; line-height: 1.15; }
 	.comment { margin-top: 6px; font-size: 13px; color: var(--text-2); }

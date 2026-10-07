@@ -243,7 +243,7 @@
 			class:over={over === item.key}
 			onclick={() => go(item.route)}
 			oncontextmenu={(e) => menu(e, item)}
-			ondragover={(e) => droppable(item, e) && (e.preventDefault(), (over = item.key))}
+			ondragover={(e) => droppable(item, e) && (e.preventDefault(), (e.dataTransfer!.dropEffect = 'copy'), (over = item.key))}
 			ondragleave={() => over === item.key && (over = '')}
 			ondrop={(e) => drop(item, e)}
 			title={compact ? item.title : undefined}

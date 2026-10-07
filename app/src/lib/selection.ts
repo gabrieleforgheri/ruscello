@@ -19,3 +19,12 @@ export function pick(sel: ReadonlySet<number>, anchor: number, i: number, e: Mod
 	}
 	return { sel: new Set([i]), anchor: i }
 }
+
+/** Dragging rows to reorder a playlist: the items at `at` (any order) move together, in
+ *  their order, to before the item that was at `to` (`list.length` = the end). */
+export function moveMany<T>(list: T[], at: number[], to: number): T[] {
+	const moving = new Set(at)
+	const rest = list.filter((_, i) => !moving.has(i))
+	const where = to - at.filter((i) => i < to).length
+	return [...rest.slice(0, where), ...list.filter((_, i) => moving.has(i)), ...rest.slice(where)]
+}

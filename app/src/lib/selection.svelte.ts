@@ -17,6 +17,11 @@ import { share, songRoute } from './share.ts'
  * own playlist. Each page makes one in its <script>. */
 
 let active: Selection | undefined
+/** The rows being dragged and their list, so a playlist can reorder its own rows on drop. */
+let dragging: { from: Selection; at: number[] } | undefined
+addEventListener('dragend', () => (dragging = undefined))
+export const dragged = () => dragging
+
 /** ⌘A: every row of the list holding the selection, or of the list on screen in the middle
  *  (a click on its first row makes it the active one). */
 export function selectAll() {
@@ -107,7 +112,9 @@ export class Selection {
 				const songs = this.#picked()
 				if (!e.dataTransfer || !songs.length) return
 				e.dataTransfer.setData(SONGS, JSON.stringify(songs.map((s) => s.id)))
-				e.dataTransfer.effectAllowed = 'copy'
+				// copy onto a library playlist, move inside the own playlist it came from
+				e.dataTransfer.effectAllowed = 'copyMove'
+				dragging = { from: this, at: this.#at() }
 				// the label under the pointer, like Spotify: the title, or how many
 				const pill = Object.assign(document.createElement('div'), { className: 'drag-pill', textContent: songs.length === 1 ? songs[0].title : tn(songs.length, '1 brano', '{0} brani') })
 				document.body.append(pill)
