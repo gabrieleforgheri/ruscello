@@ -127,6 +127,12 @@
 		<p class="note">{t('Questo telefono non dice all’app se è in Wi-Fi: vale la qualità dei dati mobili.')}</p>
 	{/if}
 	<p class="note">{t('La qualità si applica al brano successivo.')}</p>
+	{#if onWifi() !== undefined}
+		<button class="row" onclick={() => ((settings.cellDownload = !settings.cellDownload), saveSettings(), downloads.resumeDownloads())} role="switch" aria-checked={settings.cellDownload}>
+			<span>{t('Scarica con i dati mobili')}<small>{t('Spento, i download aspettano il Wi-Fi.')}</small></span>
+			<span class="switch" class:on={settings.cellDownload}></span>
+		</button>
+	{/if}
 
 	<h2>{t('Brani in anticipo')}</h2>
 	<button class="row" onclick={() => chooseAhead('aheadWifi', t('Brani in anticipo con il Wi-Fi'))}><span>{t('Con il Wi-Fi')}</span><span class="v">{aheadLabel(settings.aheadWifi)}</span></button>

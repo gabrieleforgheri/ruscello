@@ -1,4 +1,4 @@
-import { api, getPlaylists, getStarred, type Album, type Artist, type Playlist, type Song } from './subsonic.ts'
+import { api, getPlaylist, getPlaylists, getStarred, type Album, type Artist, type Playlist, type Song } from './subsonic.ts'
 import { toast } from './toast.svelte.ts'
 import { t } from './i18n.ts'
 import { downloads } from './offline.svelte.ts'
@@ -41,6 +41,14 @@ class Library {
 		this.remember()
 		// "Brani che ti piacciono" scaricato segue i cuori
 		if (downloads.collections.some((c) => c.id === 'liked')) downloads.sync('liked', this.songs)
+		// a downloaded playlist follows its changes too, like Spotify (made on another device)
+		for (const c of downloads.collections.filter((x) => x.kind === 'playlist' && !x.id.startsWith('mx-')))
+			getPlaylist(c.id)
+				.then((p) => {
+					const ids = (p.entry ?? []).map((s) => s.id)
+					if (ids.join() !== c.songIds.join()) downloads.sync(c.id, p.entry ?? [])
+				})
+				.catch(() => {})
 	}
 
 	private remember() {

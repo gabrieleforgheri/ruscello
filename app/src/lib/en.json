@@ -623,5 +623,8 @@
 	"Nascosto in {0}": "Hidden in {0}",
 	"Tolto dai consigli di {0}": "Removed from the recommendations of {0}",
 	"Qui compaiono i brani che nascondi, posticipi o escludi dal profilo dei gusti, e i consigli dello Smart Shuffle che togli col −.": "Songs you hide, snooze or exclude from your taste profile show up here, and Smart Shuffle suggestions you remove with −.",
-	"Includi": "Include"
+	"Includi": "Include",
+	"Scarica con i dati mobili": "Download using mobile data",
+	"Spento, i download aspettano il Wi-Fi.": "When off, downloads wait for Wi-Fi.",
+	"I download ripartono con il Wi-Fi": "Downloads will continue on Wi-Fi"
 }

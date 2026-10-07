@@ -11,7 +11,7 @@ const saved = (() => {
 	}
 })()
 
-export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean; aheadWifi: number; aheadCell: number; autoplay: boolean; normalize: boolean; loudness: Loudness }>({
+export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean; aheadWifi: number; aheadCell: number; autoplay: boolean; normalize: boolean; loudness: Loudness; cellDownload: boolean }>({
 	wifi: saved.wifi ?? 'high',
 	cell: saved.cell ?? 'normal',
 	download: saved.download ?? 'high',
@@ -25,7 +25,9 @@ export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality
 	autoplay: saved.autoplay ?? true,
 	// like Spotify: on, Normal (lib/normalize.ts)
 	normalize: saved.normalize ?? true,
-	loudness: saved.loudness ?? 'normal'
+	loudness: saved.loudness ?? 'normal',
+	// like Spotify: downloads wait for Wi-Fi unless this is on (lib/offline.svelte.ts)
+	cellDownload: saved.cellDownload ?? false
 })
 
 export function saveSettings() {
@@ -59,3 +61,7 @@ export const canvasAllowed = () => (onWifi() ? settings.canvasWifi : settings.ca
 /** How many upcoming songs to keep on the phone now: as for quality, without
  *  knowing whether it is Wi-Fi (iPhone) the mobile data setting applies. */
 export const aheadCount = () => (onWifi() ? settings.aheadWifi : settings.aheadCell)
+
+/** Downloads may run now: on Wi-Fi, or on mobile data if allowed. A phone that does not say
+ *  (iPhone) counts as Wi-Fi here, or it would never download (owner, 07/10/2026). */
+export const mayDownload = () => settings.cellDownload || onWifi() !== false

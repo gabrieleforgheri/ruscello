@@ -1,5 +1,5 @@
 import { aheadUrl, coverUrl, isAudio, type Album, type Playlist, type Song } from './subsonic.ts'
-import { qualityParams, settings } from './settings.svelte.ts'
+import { mayDownload, qualityParams, settings } from './settings.svelte.ts'
 import { toast } from './toast.svelte.ts'
 import { t } from './i18n.ts'
 // the name only: prefetch.ts imports this module
@@ -43,6 +43,14 @@ class Downloads {
 	/** i brani delle raccolte in corso: quelli non ancora sul telefono sono in attesa */
 	pending = $derived(new Set(this.collections.filter((c) => this.progress[c.id]).flatMap((c) => c.songIds)))
 	private queue: Promise<void> = Promise.resolve()
+	private waitingToast = false
+
+	/** Back on Wi-Fi (or allowed on mobile data): the downloads left halfway go on. */
+	resumeDownloads() {
+		if (!mayDownload()) return
+		this.waitingToast = false
+		for (const c of this.collections) if (this.state(c.id) === 'partial') this.sync(c.id, this.stored(c))
+	}
 	/** Cresce a ogni "togli": un download partito prima si ferma anche se la
 	 *  raccolta torna subito (annulla e riscarica), invece di continuare senza avanzamento. */
 	private runs: Record<string, number> = {}
@@ -57,10 +65,7 @@ class Downloads {
 			}
 		} catch {}
 		// un download interrotto (app chiusa a meta') riprende da solo
-		setTimeout(() => {
-			if (!navigator.onLine) return
-			for (const c of this.collections) if (this.state(c.id) === 'partial') this.sync(c.id, this.stored(c))
-		}, 3000)
+		setTimeout(() => navigator.onLine && this.resumeDownloads(), 3000)
 	}
 
 	private stored(c: Collection) {
@@ -170,6 +175,14 @@ class Downloads {
 		let failed = 0
 		for (const s of missing) {
 			if (!live()) break // tolta nel frattempo
+			// on mobile data without permission: stop here, resumeDownloads() goes on with Wi-Fi
+			if (!mayDownload()) {
+				delete this.progress[c.id]
+				if (!this.waitingToast) toast(t('I download ripartono con il Wi-Fi'))
+				this.waitingToast = true
+				this.active = null
+				return
+			}
 			this.active = s.id
 			try {
 				const res = await fetch(aheadUrl(s.id, qualityParams(settings.download)), { credentials: 'same-origin' })
@@ -231,3 +244,7 @@ export async function usage(): Promise<{ used: number; quota: number } | undefin
 	const e = await navigator.storage?.estimate?.()
 	return e ? { used: e.usage ?? 0, quota: e.quota ?? 0 } : undefined
 }
+
+// Wi-Fi again (Android says so), or back online: resume
+;(navigator as Navigator & { connection?: EventTarget }).connection?.addEventListener('change', () => downloads.resumeDownloads())
+addEventListener('online', () => downloads.resumeDownloads())
