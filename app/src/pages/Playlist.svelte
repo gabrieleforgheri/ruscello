@@ -164,10 +164,9 @@
 		<span class="grow"></span>
 		{#if layout.desktop}
 			<label class="dfind" class:open={finding || filter}>
-				<button class="icon" onclick={() => (finding = !finding)} aria-label={t('Cerca in questa pagina')}><Icon name="search" size={18} /></button>
+				<button class="icon" data-find onclick={() => (finding = !finding)} aria-label={t('Cerca in questa pagina')}><Icon name="search" size={18} /></button>
 				{#if finding || filter}
-					<!-- svelte-ignore a11y_autofocus -->
-					<input bind:value={filter} placeholder={t('Cerca in questa pagina')} type="search" autofocus onblur={() => !filter && (finding = false)} />
+					<input bind:value={filter} placeholder={t('Cerca in questa pagina')} type="search" {@attach (el) => { if (!filter) el.focus() }} onblur={() => !filter && (finding = false)} />
 				{/if}
 			</label>
 			<button class="dsort" onclick={() => openSheet(SortSheet, { options: SORTS, selected: sort, onselect: setSort })}>{SORTS.find(([v]) => v === sort)?.[1]}<Icon name="list" size={18} /></button>

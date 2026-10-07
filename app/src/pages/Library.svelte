@@ -23,6 +23,7 @@
 	import { api, getPlaylist, similarSongs, type Album, type Artist, type Playlist } from '../lib/subsonic.ts'
 	import { recents } from '../lib/recents.svelte.ts'
 	import { norm } from '../lib/sorting.ts'
+	import { libFilter, type LibFilter } from '../lib/library-filter.svelte.ts'
 	import { isPinned, pins, togglePin } from '../lib/pins.svelte.ts'
 	import { layout, saveWidths } from '../lib/layout.svelte.ts'
 	import { openContextMenu, type MenuItem } from '../lib/contextmenu.svelte.ts'
@@ -40,7 +41,7 @@
 	// la sorgente che sta suonando ha il titolo verde, come in Spotify
 	const playing = (kind: string, id: string) => player.context?.kind === kind && player.context.id === id
 
-	type Filter = 'all' | 'playlist' | 'album' | 'artist' | 'downloaded'
+	type Filter = LibFilter
 	type Sort = 'played' | 'recent' | 'alpha' | 'creator'
 	type Item =
 		| { kind: 'liked'; key: string; id: string; title: string; subtitle: string; cover?: string; src?: string; route: Route }
@@ -48,7 +49,6 @@
 		| { kind: 'album'; key: string; id: string; title: string; subtitle: string; cover?: string; src?: string; route: Route; value: Album }
 		| { kind: 'artist'; key: string; id: string; title: string; subtitle: string; cover?: string; src?: string; route: Route; value: Artist; followed: boolean }
 	const pref = (k: string, d: string) => localStorage.getItem(`yg-music:libreria-${k}`) ?? d
-	let filter = $state<Filter>('all')
 	// "Recents" first, like Spotify: what was just played on this device (recents), then the rest as added
 	let sort = $state<Sort>(pref('ordine', 'played') as Sort)
 	// "Search in Your Library": the lens in the tools row opens the field, title and subtitle match
@@ -85,7 +85,7 @@
 					? { kind: 'album', key: `album:${c.id}`, id: c.id, title: c.title, subtitle: t('Album • {0}', c.subtitle), cover: c.coverArt, route: { name: 'album', id: c.id }, value: { id: c.id, name: c.title, artist: c.subtitle, coverArt: c.coverArt } }
 					: { kind: 'playlist', key: `playlist:${c.id}`, id: c.id, title: c.title, subtitle: t('Playlist • {0}', c.subtitle), cover: c.coverArt, route: { name: 'playlist', id: c.id }, value: { id: c.id, name: c.title, owner: c.subtitle, coverArt: c.coverArt } }
 			)
-		let list = filter === 'all' ? all : filter === 'downloaded' ? [...all, ...unsaved].filter((x) => downloads.state(x.id) !== 'none') : all.filter((x) => x.kind === filter || (filter === 'playlist' && x.kind === 'liked'))
+		let list = libFilter.value === 'all' ? all : libFilter.value === 'downloaded' ? [...all, ...unsaved].filter((x) => downloads.state(x.id) !== 'none') : all.filter((x) => x.kind === libFilter.value || (libFilter.value === 'playlist' && x.kind === 'liked'))
 		const q = norm(query.trim())
 		if (q) list = list.filter((x) => norm(x.title).includes(q) || norm(x.subtitle).includes(q))
 		if (sort === 'played') {
@@ -210,18 +210,18 @@
 		<button class="icon press" onclick={() => openSheet(CreateSheet, {})} aria-label={t('Crea')}><Icon name="plus" size={24} /></button>
 	</div>
 	<div class="chips">
-		{#if filter !== 'all'}
-			<button class="x press" onclick={() => (filter = 'all')} aria-label={t('Togli il filtro')}><Icon name="close" size={14} weight={2.6} /></button>
+		{#if libFilter.value !== 'all'}
+			<button class="x press" onclick={() => (libFilter.value = 'all')} aria-label={t('Togli il filtro')}><Icon name="close" size={14} weight={2.6} /></button>
 		{/if}
-		{#each FILTERS.filter(([f]) => filter === 'all' || filter === f) as [f, label]}
-			<Chip selected={filter === f} onclick={() => (filter = filter === f ? 'all' : f)}>{label}</Chip>
+		{#each FILTERS.filter(([f]) => libFilter.value === 'all' || libFilter.value === f) as [f, label]}
+			<Chip selected={libFilter.value === f} onclick={() => (libFilter.value = libFilter.value === f ? 'all' : f)}>{label}</Chip>
 		{/each}
 	</div>
 </div>
 
 <div class="tools">
 	<label class="find" class:open={searching || query}>
-		<button class="icon press" onclick={() => (searching = !searching)} aria-label={t('Cerca nella tua libreria')}><Icon name="search" size={16} weight={2.2} /></button>
+		<button class="icon press" data-find onclick={() => (searching = !searching)} aria-label={t('Cerca nella tua libreria')}><Icon name="search" size={16} weight={2.2} /></button>
 		{#if searching || query}
 			<input bind:value={query} type="search" placeholder={t('Cerca nella tua libreria')} {@attach (el) => { if (!query) el.focus() }} onblur={() => !query && (searching = false)} onkeydown={(e) => e.key === 'Escape' && ((query = ''), (searching = false))} />
 		{/if}
@@ -263,7 +263,7 @@
 	{#if query.trim()}
 		<div class="empty"><p class="title">{t('Nessun risultato per "{0}"', query.trim())}</p></div>
 	{:else}
-		<div class="empty"><p class="title">{EMPTY[filter][0]}</p><p>{EMPTY[filter][1]}</p></div>
+		<div class="empty"><p class="title">{EMPTY[libFilter.value][0]}</p><p>{EMPTY[libFilter.value][1]}</p></div>
 	{/if}
 {/if}
 </div>

@@ -29,6 +29,7 @@
 	import { install, promptInstall } from './lib/install.svelte.ts'
 	import './lib/recents.svelte.ts'
 	import ContextMenu from './components/ContextMenu.svelte'
+	import { shortcut } from './lib/shortcuts.ts'
 
 	/* L'impalcatura (MainTabView.swift): le tre pile di pagine, sopra la
 	 * sfumatura, il mini player e le schede; sul tablet le schede diventano
@@ -92,23 +93,11 @@
 		}
 	}
 
-	/* Sul computer, da tastiera come Spotify: spazio play/pausa, Cmd/Ctrl +
-	 * frecce brano dopo e prima, Esc chiude menu e schermate. Non mentre si
-	 * scrive in un campo. */
+	/* Esc closes menus and screens everywhere; the rest are Spotify's shortcuts on the
+	 * computer (lib/shortcuts.ts, ⌘/ lists them). */
 	function keys(e: KeyboardEvent) {
-		const typing = (e.target as HTMLElement).closest('input, textarea, [contenteditable]')
 		if (e.key === 'Escape') return popOverlay()
-		if (typing) return
-		if (e.key === ' ' && !(e.target as HTMLElement).closest('button, [role=slider]')) {
-			e.preventDefault()
-			player.toggle()
-		} else if ((e.metaKey || e.ctrlKey) && e.key === 'ArrowRight') {
-			e.preventDefault()
-			player.next()
-		} else if ((e.metaKey || e.ctrlKey) && e.key === 'ArrowLeft') {
-			e.preventDefault()
-			player.previous()
-		}
+		shortcut(e)
 	}
 
 	// il colore del testo a tutto schermo e' quello della copertina

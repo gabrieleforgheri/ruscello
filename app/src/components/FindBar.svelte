@@ -8,7 +8,7 @@
 <div class="find">
 	<label class="field">
 		<Icon name="search" size={16} />
-		<input bind:value placeholder={t('Cerca in questa pagina')} type="search" enterkeyhint="search" />
+		<input data-find bind:value placeholder={t('Cerca in questa pagina')} type="search" enterkeyhint="search" />
 	</label>
 	{#if onsort}<button class="sort" onclick={onsort}>{sortLabel ?? t('Ordina')}</button>{/if}
 </div>

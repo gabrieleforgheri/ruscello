@@ -17,6 +17,12 @@ import { share, songRoute } from './share.ts'
  * own playlist. Each page makes one in its <script>. */
 
 let active: Selection | undefined
+/** ⌘A: every row of the list holding the selection, or of the list on screen in the middle
+ *  (a click on its first row makes it the active one). */
+export function selectAll() {
+	if (!active) [...document.querySelectorAll<HTMLElement>('main .drow[draggable=true]')].find((x) => x.checkVisibility() && x.getBoundingClientRect().width > 0)?.click()
+	active?.all()
+}
 
 addEventListener('pointerdown', (e) => {
 	if (!(e.target as Element).closest?.('.drow, [role=menu]')) active?.clear()
@@ -72,6 +78,11 @@ export class Selection {
 	#picked = () => {
 		const all = this.#songs()
 		return this.#at().flatMap((i) => (all[i] ? [all[i]] : []))
+	}
+
+	all() {
+		const n = this.#songs().length
+		if (n) this.#set({ sel: new Set(Array.from({ length: n }, (_, i) => i)), anchor: 0 })
 	}
 
 	/** Just this row selected (a shared song link opening its album). */
