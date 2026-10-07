@@ -17,6 +17,7 @@ import { getSetting, param } from '../db.ts'
 import * as playlists from '../playlists.ts'
 import * as listens from '../listens.ts'
 import { artistPhoto, spotifyCover } from '../spotify.ts'
+import { norm } from '../rank.ts'
 
 
 const str = (req: Request, name: string) => {
@@ -243,8 +244,12 @@ export function subsonicRouter(): Router {
 	on('getTopSongs', async (req, res) => {
 		const name = required(req, 'artist')
 		const ctx = E.makeCtx(req.user!.id)
-		const hit = (await catalog.search(name, { artists: 1, albums: 0, tracks: 0, playlists: 0 })).artists[0]
-		const tracks = hit ? await catalog.getArtistTop(hit.id, num(req, 'count', 50)) : []
+		// The spec only passes a name, and the top search hit can be a better-known
+		// look-alike ("naska" -> Niska): yG Music also sends the id; other clients
+		// get the exact name match when there is one.
+		const hits = str(req, 'id') ? [] : (await catalog.search(name, { artists: 5, albums: 0, tracks: 0, playlists: 0 })).artists
+		const id = str(req, 'id') || (hits.find((a) => norm(a.name) === norm(name)) ?? hits[0])?.id
+		const tracks = id ? await catalog.getArtistTop(id, num(req, 'count', 50)) : []
 		send(req, res, { topSongs: { song: await songs(tracks, ctx) } })
 	})
 

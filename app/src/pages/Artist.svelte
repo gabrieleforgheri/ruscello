@@ -51,7 +51,7 @@
 		}
 		tintOf(id).then((c) => c && (tint = css(c)))
 		// 50 songs: the first 10 are "Popular", the others by someone else feed "Appears on"
-		topSongs(artist.name, 50).then((s) => ((top = s.slice(0, 10)), (featured = s))).catch(() => {}).finally(() => (topReady = true))
+		topSongs(artist, 50).then((s) => ((top = s.slice(0, 10)), (featured = s))).catch(() => {}).finally(() => (topReady = true))
 		fetch(`/app/api/artista/${encodeURIComponent(id)}/ascolti`, { credentials: 'same-origin' })
 			.then((r) => (r.ok ? r.json() : undefined))
 			.then((s) => s && (stats = s))

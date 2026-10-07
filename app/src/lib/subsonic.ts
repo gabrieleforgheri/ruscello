@@ -135,8 +135,8 @@ export const getGenres = () => api<{ genres: { genre?: Genre[] } }>('getGenres')
 export const artistInfo = (id: string) =>
 	api<{ artistInfo2: { largeImageUrl?: string; biography?: string; similarArtist?: Artist[] } }>('getArtistInfo2', { id, count: 12 }).then((r) => r.artistInfo2)
 
-export const topSongs = (artist: string, count = 10) =>
-	api<{ topSongs: { song?: Song[] } }>('getTopSongs', { artist, count }).then((r) => r.topSongs.song ?? [])
+export const topSongs = (artist: Pick<Artist, 'id' | 'name'>, count = 10) =>
+	api<{ topSongs: { song?: Song[] } }>('getTopSongs', { artist: artist.name, id: artist.id, count }).then((r) => r.topSongs.song ?? [])
 
 export const similarSongs = (id: string, count = 50) =>
 	api<{ similarSongs2: { song?: Song[] } }>('getSimilarSongs2', { id, count }).then((r) => r.similarSongs2.song ?? [])

@@ -7,5 +7,5 @@ export type Collection = { kind: 'album'; value: Album } | { kind: 'playlist'; v
 export async function songsOf(c: Collection): Promise<Song[]> {
 	if (c.kind === 'album') return c.value.song ?? (await getAlbum(c.value.id)).song ?? []
 	if (c.kind === 'playlist') return c.value.entry ?? (await (isMix(c.value.id) ? getMix(c.value.id) : getPlaylist(c.value.id))).entry ?? []
-	return topSongs(c.value.name)
+	return topSongs(c.value)
 }
