@@ -136,12 +136,11 @@ function apiRouter() {
 		if (!found) return void res.status(404).json({ error: 'mix' })
 		res.json({ ...found, songs: await songs(req.user!.id, found.songs), saved: mixes.savedMixes(req.user!.id).includes(found.id) })
 	})
-	api.post('/mix/:id/salva', (req, res) => {
-		mixes.saveMix(req.user!.id, req.params.id, true)
-		res.status(204).end()
+	api.post('/mix/:id/salva', async (req, res) => {
+		res.status((await mixes.saveMix(req.user!.id, req.params.id, true)) ? 204 : 404).end()
 	})
-	api.delete('/mix/:id/salva', (req, res) => {
-		mixes.saveMix(req.user!.id, req.params.id, false)
+	api.delete('/mix/:id/salva', async (req, res) => {
+		await mixes.saveMix(req.user!.id, req.params.id, false)
 		res.status(204).end()
 	})
 

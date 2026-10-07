@@ -171,7 +171,10 @@ test('Radio: the song first, then its Track Mix in order, each once; saved radio
 		assert.equal(new Set(r?.songs.map((t) => t.id)).size, r?.songs.length)
 		assert.equal(await mix(owner.id, 'mx-radio-xx-4'), undefined)
 		const { saveMix } = await import('./mixes.ts')
-		saveMix(owner.id, 'mx-radio-tr-4', true)
+		assert.equal(await saveMix(owner.id, 'mx-radio-tr-4', true), true)
+		assert.equal(await saveMix(owner.id, 'mx-radio-tr-04', true), false)
+		assert.equal(await saveMix(owner.id, 'x'.repeat(5000), true), false)
+		assert.equal(await mix(owner.id, 'mx-radio-tr-04'), undefined)
 		assert.deepEqual((await mixList(owner.id)).saved.map((m) => m.id), ['mx-radio-tr-4'])
 	} finally {
 		restore()

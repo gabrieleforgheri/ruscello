@@ -236,6 +236,10 @@ export const PARAMS: Param[] = [
 		default: 10, min: 1, max: 50, help: 'Il blocco "Consigliati" in fondo alle proprie playlist di yG Music, come Spotify.'
 	}),
 	n({
+		key: 'savedMixesMax', section: 'consigli', group: 'Mix e radio', label: 'Mix e radio salvabili in libreria (per utente)',
+		default: 200, min: 10, max: 1000, help: 'Oltre, il più vecchio esce dalla libreria.'
+	}),
+	n({
 		key: 'autoplayCount', section: 'consigli', group: 'Riproduzione automatica', label: 'Brani aggiunti ogni volta',
 		default: 20, min: 1, max: 100, help: 'Quando la coda di yG Music finisce, come Spotify, continua con brani simili: quanti ne aggiunge alla volta.'
 	}),

@@ -180,6 +180,8 @@ export async function autoplay(seeds: string[], exclude: string[]): Promise<cata
  * top songs mixed with those of similar artists, the artist's best one first. `radioSize`
  * songs, the same for everyone all day; saved to the library like a mix. */
 const RADIO = 'mx-radio-'
+/** One spelling per radio: `tr-04` would be a new cache entry and new Deezer calls (security review 07/10/2026). */
+export const radioKey = (id: string) => (/^mx-radio-(tr|ar)-[1-9]\d{0,15}$/.test(id) ? id : undefined)
 
 /** In order, each song once (by id and by title+artist), none of `exclude`. */
 export function uniq(tracks: catalog.CTrack[], exclude: catalog.CTrack[] = []): catalog.CTrack[] {
@@ -188,13 +190,14 @@ export function uniq(tracks: catalog.CTrack[], exclude: catalog.CTrack[] = []): 
 }
 
 async function radioCard(id: string): Promise<MixCard | undefined> {
+	if (!radioKey(id)) return undefined
 	const seed = catalog.parseId(id.slice(RADIO.length))
 	if (seed?.kind === 'track') {
 		const t = await catalog.getTrack(id.slice(RADIO.length))
 		return t && { id, kind: 'radio', name: t.title, artists: [t.artist], coverArt: t.albumId }
 	}
 	if (seed?.kind === 'artist') {
-		const a = (await catalog.getArtist(id.slice(RADIO.length)))?.artist
+		const a = catalog.cached<catalog.CArtist>(id.slice(RADIO.length), true) ?? (await catalog.getArtist(id.slice(RADIO.length)))?.artist
 		return a && { id, kind: 'radio', name: a.name, artists: [a.name], coverArt: a.id }
 	}
 	return undefined
@@ -329,9 +332,12 @@ const card = ({ known: _, ...c }: Mix): MixCard => c
 
 const SAVED = 'mix-salvati'
 export const savedMixes = (userId: number): string[] => JSON.parse(getUserPref(userId, SAVED) ?? '[]')
-export function saveMix(userId: number, id: string, on: boolean) {
+/** Saves only a mix the user has today or a valid radio, at most `savedMixesMax`; false otherwise. */
+export async function saveMix(userId: number, id: string, on: boolean, now = Date.now()): Promise<boolean> {
 	const rest = savedMixes(userId).filter((m) => m !== id)
-	setUserPref(userId, SAVED, JSON.stringify(on ? [id, ...rest] : rest))
+	if (on && !radioKey(id) && !(await mixesOf(userId, now)).some((m) => m.id === id)) return false
+	setUserPref(userId, SAVED, JSON.stringify(on ? [id, ...rest].slice(0, param('savedMixesMax')) : rest))
+	return true
 }
 
 /** Le tre file della Home e i mix salvati (quelli che oggi esistono). */
@@ -339,7 +345,7 @@ export async function mixList(userId: number, now = Date.now()) {
 	const all = await mixesOf(userId, now)
 	const of = (kind: MixKind) => all.filter((m) => m.kind === kind).map(card)
 	const saved = savedMixes(userId)
-	const radios = (await Promise.all(saved.filter((id) => id.startsWith(RADIO)).map((id) => radioCard(id).catch(() => undefined)))).filter((c) => !!c)
+	const radios = (await Promise.all(saved.filter((id) => radioKey(id)).slice(0, param('savedMixesMax')).map((id) => radioCard(id).catch(() => undefined)))).filter((c) => !!c)
 	return { daily: of('daily'), artist: of('artist'), genre: of('genre'), saved: [...all.filter((m) => saved.includes(m.id)).map(card), ...radios] }
 }
 
