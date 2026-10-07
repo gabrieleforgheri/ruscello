@@ -1,5 +1,6 @@
 import { api, coverUrl, streamUrl, type Song } from './subsonic.ts'
 import * as Q from './queue.ts'
+import { blocked } from './explicit.svelte.ts'
 import { t } from './i18n.ts'
 import { toast } from './toast.svelte.ts'
 import { aheadCount, qualityParams, streamQuality } from './settings.svelte.ts'
@@ -202,9 +203,20 @@ class Player {
 		return this.context?.kind === context.kind && this.context.id === context.id
 	}
 
-	private load(autoplay: boolean, at = 0) {
+	private load(autoplay: boolean, at = 0): void {
 		const song = this.current
 		if (!song) return
+		// explicit songs off for the account: on to the next one that may play, like Spotify
+		if (autoplay && blocked(song)) {
+			const i = this.q.list.findIndex((e, j) => j > this.q.index && !blocked(e.song))
+			if (i < 0) {
+				this.audio.pause()
+				this.playing = false
+				return
+			}
+			this.q = { ...this.q, index: i }
+			return this.load(true, 0)
+		}
 		const a = this.audio
 		this.time = at
 		this.duration = song.duration ?? 0

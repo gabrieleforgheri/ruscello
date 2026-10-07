@@ -1,3 +1,4 @@
+import { explicitAllowed } from './library.ts'
 import express, { type Response, type Router } from 'express'
 import { getUserPref, setUserPref } from './db.ts'
 
@@ -43,11 +44,14 @@ function broadcast(userId: number) {
 export function connectRouter(): Router {
 	const r = express.Router()
 
-	r.get('/impostazioni', (req, res) => res.json({ connect: connectEnabled(req.user!.id) }))
+	// per-account settings of yG Music: only the fields sent change
+	const prefs = (userId: number) => ({ connect: connectEnabled(userId), explicit: explicitAllowed(userId) })
+	r.get('/impostazioni', (req, res) => res.json(prefs(req.user!.id)))
 	r.put('/impostazioni', express.json(), (req, res) => {
-		const on = req.body?.connect !== false
-		setUserPref(req.user!.id, 'connect', on ? 'on' : 'off')
-		res.json({ connect: on })
+		const body = (req.body ?? {}) as { connect?: unknown; explicit?: unknown }
+		if (typeof body.connect === 'boolean') setUserPref(req.user!.id, 'connect', body.connect ? 'on' : 'off')
+		if (typeof body.explicit === 'boolean') setUserPref(req.user!.id, 'esplicito', body.explicit ? 'on' : 'off')
+		res.json(prefs(req.user!.id))
 	})
 
 	// il flusso di un dispositivo: finche' e' aperto, il dispositivo c'e'

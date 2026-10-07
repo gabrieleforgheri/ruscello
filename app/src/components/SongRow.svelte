@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { saveSong } from '../lib/save.ts'
 	import type { Song } from '../lib/subsonic.ts'
+	import { blocked } from '../lib/explicit.svelte.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
@@ -73,6 +74,7 @@
 	     passaggio del mouse, il tasto destro apre il menu -->
 	<div
 		class="drow"
+		class:blocked={blocked(song)}
 		class:current
 		class:selected={select?.on}
 		class:withplays={!!plays}
@@ -123,6 +125,7 @@
 	{#if dx < -4}<span class="hint right" style:opacity={Math.min(1, -dx / THRESHOLD)}><Icon name="queue" size={20} /></span>{/if}
 	<div
 		class="row"
+		class:blocked={blocked(song)}
 		class:settling
 		role="button"
 		tabindex="0"
@@ -185,6 +188,7 @@
 {/if}
 
 <style>
+	.blocked { opacity: 0.4; }
 	.wrap { position: relative; overflow: hidden; }
 	.hint { position: absolute; top: 50%; transform: translateY(-50%); color: var(--accent); }
 	.left { left: 12px; }

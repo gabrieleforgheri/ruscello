@@ -1,4 +1,4 @@
-import { getDb } from './db.ts'
+import { getDb, getUserPref } from './db.ts'
 import { cached, type CAlbum, type CArtist, type CTrack } from './catalog.ts'
 
 /** "Libreria" qui non sono file su disco: e' quello che l'utente ha toccato.
@@ -142,3 +142,7 @@ export function playStats(userId: number): Map<string, { count: number; last: nu
 		.all(userId) as { entity_id: string; play_count: number; last_played: number }[]
 	return new Map(rows.map((r) => [r.entity_id, { count: r.play_count, last: r.last_played }]))
 }
+
+/** Explicit songs allowed for this account (default yes): off, the server does not stream them
+ *  to any client and yG Music greys them out and skips them, like Spotify (owner, 07/10/2026). */
+export const explicitAllowed = (userId: number) => getUserPref(userId, 'esplicito') !== 'off'

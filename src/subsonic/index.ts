@@ -692,6 +692,7 @@ async function streamTrack(req: Request, res: Response) {
 	const stale = catalog.cached<catalog.CTrack>(id, true)
 	const fresh = catalog.getTrack(id).catch(() => undefined)
 	const track = stale ?? (await fresh)
+	if (track?.explicit && !library.explicitAllowed(req.user!.id)) throw new SubsonicError(ERR.NOT_AUTHORIZED, 'Contenuti espliciti non consentiti per questo account')
 
 	// La qualita' la sceglie il client con format/maxBitRate; se non chiede
 	// niente vale la predefinita del server.

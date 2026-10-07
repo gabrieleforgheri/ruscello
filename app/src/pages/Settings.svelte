@@ -3,6 +3,7 @@
 	import { downloads, usage } from '../lib/offline.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { me } from '../lib/me.svelte.ts'
+	import { explicit, setExplicit } from '../lib/explicit.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { toast } from '../lib/toast.svelte.ts'
 	import { t, tn } from '../lib/i18n.ts'
@@ -51,6 +52,15 @@
 	}
 	const APP = 'https://github.com/fredric27/navify'
 	let busy = $state(false)
+	async function toggleExplicit() {
+		busy = true
+		try {
+			await setExplicit(!explicit.on)
+		} catch {
+			toast(t('Non è stato possibile salvare'))
+		}
+		busy = false
+	}
 	async function toggleConnect() {
 		busy = true
 		try {
@@ -88,6 +98,11 @@
 	<button class="row" onclick={() => ((settings.autoplay = !settings.autoplay), saveSettings())} role="switch" aria-checked={settings.autoplay}>
 		<span>{t('Riproduzione automatica')}<small>{t('Quando la coda finisce, continua con brani simili. Su questo dispositivo.')}</small></span>
 		<span class="switch" class:on={settings.autoplay}></span>
+	</button>
+
+	<button class="row" onclick={toggleExplicit} disabled={busy} role="switch" aria-checked={explicit.on}>
+		<span>{t('Consenti contenuti espliciti')}<small>{t('Spento, i brani con la E sono in grigio e non si ascoltano. Vale per il tuo account: su tutti i dispositivi e nelle app Subsonic.')}</small></span>
+		<span class="switch" class:on={explicit.on}></span>
 	</button>
 
 	<h2>{t('Qualità audio')}</h2>

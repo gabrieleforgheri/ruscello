@@ -598,5 +598,7 @@
 	"Non hai ancora ascoltato niente": "You haven’t listened to anything yet",
 	"Un brano compare qui dopo metà ascolto.": "A song shows up here once you’ve heard half of it.",
 	"Oggi": "Today",
-	"Ieri": "Yesterday"
+	"Ieri": "Yesterday",
+	"Consenti contenuti espliciti": "Allow explicit content",
+	"Spento, i brani con la E sono in grigio e non si ascoltano. Vale per il tuo account: su tutti i dispositivi e nelle app Subsonic.": "When off, songs marked E are greyed out and can’t be played. It applies to your account: on every device and in Subsonic apps."
 }

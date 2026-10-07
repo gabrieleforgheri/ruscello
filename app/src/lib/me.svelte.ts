@@ -1,4 +1,5 @@
 import { connect, startConnect } from './connect.svelte.ts'
+import { explicit } from './explicit.svelte.ts'
 
 /* Chi e' collegato: il nome utente di Ruscello, per l'iniziale in cima alla
  * Home e il menu, e se Connect e' acceso. Lo dice il server dalla sessione
@@ -11,6 +12,7 @@ const load = () =>
 		.then((d) => {
 			if (!d) return
 			Object.assign(me, { name: d.username, admin: d.admin, searchTypingMs: d.searchTypingMs ?? me.searchTypingMs })
+			explicit.on = d.explicit !== false
 			connect.enabled = d.connect !== false
 			startConnect()
 		})
