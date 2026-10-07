@@ -35,6 +35,18 @@ export type Album = {
 	/** OpenSubsonic: the album page's footer, like Spotify */
 	releaseDate?: { year?: number; month?: number; day?: number }
 	recordLabels?: { name: string }[]
+	/** OpenSubsonic, from Deezer's record_type: album, single, ep, compilation */
+	releaseTypes?: string[]
+}
+
+/** The artist page's groups, like Spotify: Albums, Singles and EPs, Compilations. Without
+ *  Deezer's type (albums cached before it was kept), 3 songs or fewer is a single. */
+export function releaseGroup(a: Album): 'album' | 'single' | 'compilation' {
+	const type = a.releaseTypes?.[0]
+	if (type === 'compilation') return 'compilation'
+	if (type === 'single' || type === 'ep') return 'single'
+	if (type === 'album') return 'album'
+	return (a.songCount ?? 0) <= 3 ? 'single' : 'album'
 }
 
 export type Artist = {
@@ -121,8 +133,8 @@ export const getGenres = () => api<{ genres: { genre?: Genre[] } }>('getGenres')
 export const artistInfo = (id: string) =>
 	api<{ artistInfo2: { largeImageUrl?: string; biography?: string; similarArtist?: Artist[] } }>('getArtistInfo2', { id, count: 12 }).then((r) => r.artistInfo2)
 
-export const topSongs = (artist: string) =>
-	api<{ topSongs: { song?: Song[] } }>('getTopSongs', { artist, count: 10 }).then((r) => r.topSongs.song ?? [])
+export const topSongs = (artist: string, count = 10) =>
+	api<{ topSongs: { song?: Song[] } }>('getTopSongs', { artist, count }).then((r) => r.topSongs.song ?? [])
 
 export const similarSongs = (id: string, count = 50) =>
 	api<{ similarSongs2: { song?: Song[] } }>('getSimilarSongs2', { id, count }).then((r) => r.similarSongs2.song ?? [])

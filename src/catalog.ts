@@ -62,6 +62,8 @@ export type CAlbum = {
 	/** YYYY-MM-DD from Deezer, and the record label: the album page's footer, like Spotify */
 	releaseDate?: string
 	label?: string
+	/** Deezer's record_type: the artist page's Albums / Singles and EPs / Compilations */
+	recordType?: 'album' | 'single' | 'ep' | 'compile'
 }
 
 export type CTrack = {
@@ -260,7 +262,8 @@ export function toAlbum(raw: Raw, fallbackArtist?: Raw): CAlbum {
 		duration: raw.duration,
 		popularity: raw.fans ?? raw.rank,
 		releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(raw.release_date ?? '') && !raw.release_date!.startsWith('0000') ? raw.release_date : undefined,
-		label: typeof raw.label === 'string' && raw.label ? raw.label : undefined
+		label: typeof raw.label === 'string' && raw.label ? raw.label : undefined,
+		recordType: ['album', 'single', 'ep', 'compile'].includes(raw.record_type) ? raw.record_type : undefined
 	}
 }
 

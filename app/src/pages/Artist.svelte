@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { getContext } from 'svelte'
-	import { artistInfo, getArtist, topSongs, type Album, type Artist, type Song } from '../lib/subsonic.ts'
+	import { artistInfo, getArtist, releaseGroup, topSongs, type Album, type Artist, type Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { Selection } from '../lib/selection.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
@@ -26,6 +26,7 @@
 	let artist = $state<Artist>()
 	let photo = $state<string>()
 	let top = $state<Song[]>([])
+	let featured = $state<Song[]>([])
 	const sel = new Selection(() => top)
 	let similar = $state<Artist[]>([])
 	let showAll = $state(false)
@@ -49,7 +50,8 @@
 			return
 		}
 		tintOf(id).then((c) => c && (tint = css(c)))
-		topSongs(artist.name).then((s) => (top = s)).catch(() => {}).finally(() => (topReady = true))
+		// 50 songs: the first 10 are "Popular", the others by someone else feed "Appears on"
+		topSongs(artist.name, 50).then((s) => ((top = s.slice(0, 10)), (featured = s))).catch(() => {}).finally(() => (topReady = true))
 		fetch(`/app/api/artista/${encodeURIComponent(id)}/ascolti`, { credentials: 'same-origin' })
 			.then((r) => (r.ok ? r.json() : undefined))
 			.then((s) => s && (stats = s))
@@ -66,8 +68,16 @@
 	load()
 
 	const albums = $derived((artist?.album ?? []).toSorted((a, b) => (b.year ?? 0) - (a.year ?? 0)))
-	const full = $derived(albums.filter((a) => (a.songCount ?? 0) > 3))
-	const singles = $derived(albums.filter((a) => (a.songCount ?? 0) <= 3))
+	const full = $derived(albums.filter((a) => releaseGroup(a) === 'album'))
+	const singles = $derived(albums.filter((a) => releaseGroup(a) === 'single'))
+	const compilations = $derived(albums.filter((a) => releaseGroup(a) === 'compilation'))
+	// "Appears on", like Spotify: albums of others where this artist is on a popular song
+	const appearsOn = $derived.by((): Album[] => {
+		const own = new Set(albums.map((a) => a.id))
+		const out = new Map<string, Album>()
+		for (const s of featured) if (s.albumId && s.artistId !== id && !own.has(s.albumId) && !out.has(s.albumId)) out.set(s.albumId, { id: s.albumId, name: s.album ?? '', artist: s.artist, coverArt: s.coverArt })
+		return [...out.values()]
+	})
 	const context = $derived({ kind: 'artist' as const, title: artist?.name ?? '', id })
 	const followed = $derived(library.has(id))
 	const setTint = getContext<((c: string) => void) | undefined>('tinta-pagina')
@@ -127,6 +137,17 @@
 	{/if}
 	{#if full.length}{@render albumShelf(t('Album'), full)}{/if}
 	{#if singles.length}{@render albumShelf(t('Singoli e EP'), singles)}{/if}
+	{#if compilations.length}{@render albumShelf(t('Compilation'), compilations)}{/if}
+	{#if appearsOn.length}
+		<section>
+			<SectionHeader title={t('Appare in')} />
+			<Shelf items={appearsOn.slice(0, 12)}>
+				{#snippet card(a)}
+					<Card cover={a.coverArt} title={a.name} subtitle={a.artist ?? ''} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'album', value: a } })} />
+				{/snippet}
+			</Shelf>
+		</section>
+	{/if}
 	{#if similar.length}
 		<section>
 			<SectionHeader title={t('Ai fan piace anche')} />
