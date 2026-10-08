@@ -215,7 +215,7 @@ test('Connect: i dispositivi si vedono, il comando arriva, spento non si apre', 
 	await post('/connect/stato', { device: 'a', status: { song: { id: 'tr-2' }, playing: true, position: 1, duration: 200, session: 1 } })
 	assert.equal((await a.next('devices', (d) => d.devices.find((x: any) => x.id === 'a')?.status?.playing)).active, 'b')
 	assert.equal(seen.devices.find((d: any) => d.id === 'b').status.song.id, 'tr-1')
-	assert.deepEqual((await (await fetch(`${base}/app/api/connect/sessione?device=b`, { headers: h })).json()).session, { q: 'coda' })
+	assert.deepEqual(((await (await fetch(`${base}/app/api/connect/sessione?device=b`, { headers: h })).json()) as any).session, { q: 'coda' })
 	// una richiesta partita prima (la coda lunga, lenta a salire) che arriva dopo la pausa non la annulla
 	await post('/connect/stato', { device: 'b', status: { song: { id: 'tr-1' }, playing: false, position: 20, duration: 200, session: 1 }, sent: 2000 })
 	await post('/connect/stato', { device: 'b', status: { song: { id: 'tr-1' }, playing: true, position: 19, duration: 200, session: 1 }, session: { q: 'nuova' }, sent: 1000 })
@@ -241,5 +241,5 @@ test('Connect: i dispositivi si vedono, il comando arriva, spento non si apre', 
 
 	await fetch(`${base}/app/api/impostazioni`, { method: 'PUT', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ connect: false }) })
 	assert.equal((await fetch(`${base}/app/api/connect?device=c`, { headers: h })).status, 409)
-	assert.equal((await (await fetch(`${base}/app/api/io`, { headers: h })).json()).connect, false)
+	assert.equal(((await (await fetch(`${base}/app/api/io`, { headers: h })).json()) as any).connect, false)
 })
