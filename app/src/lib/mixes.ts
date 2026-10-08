@@ -5,8 +5,8 @@ import type { Playlist, Song } from './subsonic.ts'
  * (src/mixes.ts) una volta al giorno. Si aprono nella pagina playlist, in
  * sola lettura: il loro id comincia per "mx-". */
 
-export type MixCard = { id: string; kind: 'daily' | 'artist' | 'genre' | 'radio'; name: string; artists: string[]; coverArt: string }
-export type Mixes = { daily: MixCard[]; artist: MixCard[]; genre: MixCard[]; saved: MixCard[] }
+export type MixCard = { id: string; kind: 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar'; name: string; artists: string[]; coverArt: string }
+export type Mixes = { forYou: MixCard[]; daily: MixCard[]; artist: MixCard[]; genre: MixCard[]; saved: MixCard[] }
 
 export const isMix = (id: string) => id.startsWith('mx-')
 /** The radio page of a song (`tr-`) or an artist (`ar-`), like Spotify's "Go to radio". */
@@ -16,6 +16,8 @@ export function mixTitle(m: Pick<MixCard, 'kind' | 'name'>) {
 	if (m.kind === 'daily') return t('Daily Mix {0}', m.name)
 	if (m.kind === 'artist') return t('Mix di {0}', m.name)
 	if (m.kind === 'radio') return t('Radio di {0}', m.name)
+	if (m.kind === 'discover') return t('Scoperta settimanale')
+	if (m.kind === 'radar') return t('Radar delle novità')
 	return t('Mix {0}', m.name)
 }
 

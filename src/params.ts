@@ -249,6 +249,34 @@ export const PARAMS: Param[] = [
 		default: 100, min: 1, max: 1000, help: 'Come Spotify: le 100 più recenti.'
 	}),
 	n({
+		key: 'discoverWeeklyDay', section: 'consigli', group: 'Settimanali', label: 'Scoperta settimanale: giorno del cambio (0 domenica … 6 sabato)',
+		default: 1, min: 0, max: 6, help: 'Come Spotify: il lunedì, ora di Roma. Resta uguale tutta la settimana.'
+	}),
+	n({
+		key: 'discoverWeeklySize', section: 'consigli', group: 'Settimanali', label: 'Scoperta settimanale: brani',
+		default: 30, min: 5, max: 100, help: 'Come Spotify: 30 brani mai ascoltati né piaciuti.'
+	}),
+	n({
+		key: 'discoverWeeklySeeds', section: 'consigli', group: 'Settimanali', label: 'Scoperta settimanale: brani di partenza',
+		default: 10, min: 1, max: 30, help: 'Scelti fra i più ascoltati; per ognuno il Track Mix di Deezer (una richiesta).'
+	}),
+	n({
+		key: 'releaseRadarDay', section: 'consigli', group: 'Settimanali', label: 'Radar delle novità: giorno del cambio (0 domenica … 6 sabato)',
+		default: 5, min: 0, max: 6, help: 'Come Spotify: il venerdì, ora di Roma. Resta uguale tutta la settimana.'
+	}),
+	n({
+		key: 'releaseRadarSize', section: 'consigli', group: 'Settimanali', label: 'Radar delle novità: brani al massimo',
+		default: 30, min: 5, max: 100, help: 'Come Spotify: uscite degli artisti seguiti e dei più ascoltati.'
+	}),
+	n({
+		key: 'releaseRadarDays', section: 'consigli', group: 'Settimanali', label: 'Radar delle novità: uscite degli ultimi (giorni)',
+		default: 14, min: 1, max: 60, help: 'Spotify dice "le ultime settimane". Contati fino al giorno del cambio.'
+	}),
+	n({
+		key: 'releaseRadarPerRelease', section: 'consigli', group: 'Settimanali', label: 'Radar delle novità: brani per uscita',
+		default: 1, min: 1, max: 5, help: 'I più popolari di ogni album o singolo; una richiesta a Deezer per uscita.'
+	}),
+	n({
 		key: 'whatsNewArtists', section: 'consigli', group: 'Novità', label: 'Artisti seguiti controllati al massimo',
 		default: 100, min: 1, max: 1000, help: 'Gli ultimi seguiti; una richiesta a Deezer per artista al giorno.'
 	}),

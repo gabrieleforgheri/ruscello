@@ -249,7 +249,7 @@ async function radio(id: string, now: number) {
 
 /* ---------- mix ---------- */
 
-export type MixKind = 'daily' | 'artist' | 'genre' | 'radio'
+export type MixKind = 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar'
 /** Un mix come lo vede la Home: `name` e' il numero, l'artista o il genere,
  *  il titolo lo compone l'app nella sua lingua. `artists` i nomi principali,
  *  `coverArt` l'artista principale (la sua foto, da getCoverArt). */
@@ -357,18 +357,97 @@ export const savedMixes = (userId: number): string[] => JSON.parse(getUserPref(u
 /** Saves only a mix the user has today or a valid radio, at most `savedMixesMax`; false otherwise. */
 export async function saveMix(userId: number, id: string, on: boolean, now = Date.now()): Promise<boolean> {
 	const rest = savedMixes(userId).filter((m) => m !== id)
-	if (on && !radioKey(id) && !(await mixesOf(userId, now)).some((m) => m.id === id)) return false
+	if (on && !radioKey(id) && !isWeekly(id) && !(await mixesOf(userId, now)).some((m) => m.id === id)) return false
 	setUserPref(userId, SAVED, JSON.stringify(on ? [id, ...rest].slice(0, param('savedMixesMax')) : rest))
 	return true
 }
 
+/* ---------- Discover Weekly, Release Radar ---------- */
+
+/* Like Spotify (owner, 07-08/10/2026): two lists per user that turn over once a week on the
+ * Europe/Rome day (`discoverWeeklyDay` Monday, `releaseRadarDay` Friday) and stay the same all
+ * week, songs heard meanwhile included: built at the first visit of the week and stored in
+ * `user_prefs` `settimanale:<id>`. In the "Fatti per te" shelf, before the Daily Mixes. */
+const romeDay = (now: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(now)
+/** The date (Rome) of the last `weekday` (0 Sunday … 6 Saturday) on or before `now`. */
+export function weekOf(now: number, weekday: number): string {
+	const t = Date.parse(`${romeDay(now)}T00:00:00Z`)
+	return new Date(t - ((new Date(t).getUTCDay() - weekday + 7) % 7) * 86_400_000).toISOString().slice(0, 10)
+}
+
+/** Discover Weekly: songs the user never heard nor liked, voted from the Track Mix of their most
+ *  heard songs (`discoverWeeklySeeds`, drawn among twice as many), `discoverWeeklySize` of them. */
+async function discoverWeekly(userId: number, now: number, week: string): Promise<catalog.CTrack[]> {
+	const weight = knownTracks(userId, now)
+	const top = [...weight.keys()].sort((a, b) => weight.get(b)! - weight.get(a)!).slice(0, param('discoverWeeklySeeds') * 2)
+	const seeds = shuffle(top, seeded(`${week}:dw:${userId}`)).slice(0, param('discoverWeeklySeeds'))
+	if (!seeds.length) return []
+	const mixes = await Promise.all(seeds.map((id) => safe(catalog.trackMix(id), [])))
+	const known = new Set([...library.playStats(userId).keys(), ...library.starredIds(userId).keys(), ...library.snoozed(userId, now), ...library.tasteExcluded(userId)])
+	return vote(mixes, library.load<catalog.CTrack>([...known].filter((id) => id.startsWith('tr-'))))
+		.filter((t) => !known.has(t.id))
+		.slice(0, param('discoverWeeklySize'))
+}
+
+/** Release Radar: the best `releaseRadarPerRelease` songs of each release, newest first, of the
+ *  followed and most played artists, out in the `releaseRadarDays` up to the radar's day. */
+async function releaseRadar(userId: number, now: number, week: string): Promise<catalog.CTrack[]> {
+	const followed = [...library.starredIds(userId)].filter(([id]) => id.startsWith('ar-')).sort((a, b) => b[1] - a[1]).map(([id]) => id)
+	const played = [...library.playStatsBy(userId, 'artistId', true)].sort((a, b) => b[1].count - a[1].count).slice(0, RADAR_PLAYED).map(([id]) => id)
+	const artists = [...new Set([...followed, ...played])].slice(0, param('whatsNewArtists'))
+	const since = new Date(Date.parse(week) - (param('releaseRadarDays') - 1) * 86_400_000).toISOString().slice(0, 10)
+	const lists = await Promise.all(artists.map((id) => daily(`novita:${id}`, now, () => safe(catalog.getArtist(id), undefined))))
+	const seen = new Set<string>()
+	const releases = lists
+		.flatMap((l) => l?.albums ?? [])
+		.filter((a) => a.releaseDate && a.releaseDate >= since && a.releaseDate <= week && !seen.has(a.id) && (seen.add(a.id), true))
+		.sort((a, b) => b.releaseDate!.localeCompare(a.releaseDate!))
+		.slice(0, param('releaseRadarSize'))
+	const best = await Promise.all(
+		releases.map(async (a) => ((await safe(catalog.getAlbum(a.id), undefined))?.tracks ?? []).toSorted((x, y) => (y.popularity ?? 0) - (x.popularity ?? 0)).slice(0, param('releaseRadarPerRelease')))
+	)
+	return uniq(best.flat()).slice(0, param('releaseRadarSize'))
+}
+const RADAR_PLAYED = 50
+
+const WEEKLY = {
+	'mx-dw': { kind: 'discover', day: 'discoverWeeklyDay', build: discoverWeekly },
+	'mx-rr': { kind: 'radar', day: 'releaseRadarDay', build: releaseRadar }
+} as const
+type WeeklyId = keyof typeof WEEKLY
+const isWeekly = (id: string): id is WeeklyId => Object.hasOwn(WEEKLY, id)
+
+/** This week's songs of a weekly list, built and stored at the first ask of the week. */
+async function weeklySongs(userId: number, id: WeeklyId, now: number): Promise<string[]> {
+	const week = weekOf(now, param(WEEKLY[id].day))
+	const pref = `settimanale:${id}`
+	const stored = JSON.parse(getUserPref(userId, pref) ?? 'null') as { week: string; ids: string[] } | null
+	if (stored?.week === week) return stored.ids
+	// ponytail: an empty week (Deezer down, no plays yet) is retried the next day, not at every visit
+	return daily(`${pref}:${userId}:${week}`, now, async () => {
+		const ids = (await WEEKLY[id].build(userId, now, week)).map((t) => t.id)
+		if (ids.length) setUserPref(userId, pref, JSON.stringify({ week, ids }))
+		return ids
+	})
+}
+
+async function weekly(userId: number, id: WeeklyId, now: number) {
+	const songs = library.load<catalog.CTrack>(await weeklySongs(userId, id, now).catch(() => []))
+	if (!songs.length) return undefined
+	const card: MixCard = { id, kind: WEEKLY[id].kind, name: '', artists: [...new Set(songs.map((t) => t.artist))].slice(0, 3), coverArt: songs[0]!.artistId }
+	const out = library.snoozed(userId, now)
+	return { ...card, songs: songs.filter((t) => !out.has(t.id)) }
+}
+const weeklyCards = async (userId: number, now: number) =>
+	(await Promise.all((Object.keys(WEEKLY) as WeeklyId[]).map((id) => weekly(userId, id, now)))).filter((w) => !!w).map(({ songs: _, ...c }) => c)
+
 /** Le tre file della Home e i mix salvati (quelli che oggi esistono). */
 export async function mixList(userId: number, now = Date.now()) {
-	const all = await mixesOf(userId, now)
+	const [all, forYou] = await Promise.all([mixesOf(userId, now), weeklyCards(userId, now)])
 	const of = (kind: MixKind) => all.filter((m) => m.kind === kind).map(card)
 	const saved = savedMixes(userId)
 	const radios = (await Promise.all(saved.filter((id) => radioKey(id)).slice(0, param('savedMixesMax')).map((id) => radioCard(id).catch(() => undefined)))).filter((c) => !!c)
-	return { daily: of('daily'), artist: of('artist'), genre: of('genre'), saved: [...all.filter((m) => saved.includes(m.id)).map(card), ...radios] }
+	return { forYou, daily: of('daily'), artist: of('artist'), genre: of('genre'), saved: [...forYou.filter((m) => saved.includes(m.id)), ...all.filter((m) => saved.includes(m.id)).map(card), ...radios] }
 }
 
 /** Tre brani che conosci e uno nuovo, alternati. */
@@ -390,6 +469,7 @@ export async function mix(userId: number, id: string, now = Date.now()) {
 		const out = library.snoozed(userId, now)
 		return { ...r, songs: r.songs.filter((t, i) => i === 0 || !out.has(t.id)) }
 	}
+	if (isWeekly(id)) return weekly(userId, id, now)
 	const found = (await mixesOf(userId, now)).find((m) => m.id === id)
 	if (!found) return undefined
 	const songs = await daily(`mix:${userId}:${id}`, now, async () => {

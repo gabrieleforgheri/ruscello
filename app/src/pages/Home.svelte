@@ -28,7 +28,7 @@
 	type Pick = { id: string; name: string; artist?: string; coverArt?: string }
 	type HomeData = { recent: Album[]; frequent: Album[]; lately: { playlists: string[]; albums: Album[] }; forYou: Pick[]; because: { artist: { id: string; name: string }; artists: Artist[] }[]; charts: Album[]; artists: Artist[]; genres: { genre: string; albums: Album[] }[]; mixes: Mixes }
 	const SAVED = 'yg-music:home2'
-	const EMPTY: HomeData = { recent: [], frequent: [], lately: { playlists: [], albums: [] }, forYou: [], because: [], charts: [], artists: [], genres: [], mixes: { daily: [], artist: [], genre: [], saved: [] } }
+	const EMPTY: HomeData = { recent: [], frequent: [], lately: { playlists: [], albums: [] }, forYou: [], because: [], charts: [], artists: [], genres: [], mixes: { forYou: [], daily: [], artist: [], genre: [], saved: [] } }
 	let data = $state<HomeData>({ ...EMPTY, ...JSON.parse(localStorage.getItem(SAVED) ?? 'null') })
 
 	/* Recenti veri, consigli e classifiche li compone il server (src/home.ts),
@@ -113,7 +113,7 @@
 	const shownQuick = $derived(quick.filter((x) => show(kindOf(x.route))))
 	const shownRecent = $derived(recentCards.filter((c) => show(c.kind === 'liked' ? 'playlist' : c.kind)))
 	// una pillola senza niente sotto: una riga invece della pagina vuota
-	const shelves = $derived(kind === 'playlist' ? [data.mixes.daily, data.mixes.artist, data.mixes.genre] : kind === 'album' ? [data.forYou, data.frequent, data.charts, data.genres] : [data.because, data.artists])
+	const shelves = $derived(kind === 'playlist' ? [data.mixes.forYou, data.mixes.daily, data.mixes.artist, data.mixes.genre] : kind === 'album' ? [data.forYou, data.frequent, data.charts, data.genres] : [data.because, data.artists])
 	const nothing = $derived(kind !== 'all' && !shownQuick.length && !shownRecent.length && !shelves.some((x) => x.length))
 	const albumMenu = (a: Album) => openSheet(CollectionActions, { target: { kind: 'album', value: a } })
 	const playAlbum = async (a: Album) => player.playAll((await getAlbum(a.id)).song ?? [], { kind: 'album', title: a.name, id: a.id })
@@ -197,7 +197,7 @@
 				</Shelf>
 			</section>
 		{/if}
-		{@render mixShelf(t('I tuoi Daily Mix'), data.mixes.daily)}
+		{@render mixShelf(t('Fatti per te'), [...data.mixes.forYou, ...data.mixes.daily])}
 		{#if data.forYou.length}{@render albumShelf(t('Consigliati per te'), data.forYou as Album[])}{/if}
 		{@render mixShelf(t('Mix dei tuoi artisti'), data.mixes.artist)}
 		{@render mixShelf(t('Mix per genere'), data.mixes.genre)}

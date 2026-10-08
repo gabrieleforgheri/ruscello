@@ -273,3 +273,61 @@ test("What's New: followed artists' releases of the last days, newest first", as
 		globalThis.fetch = real
 	}
 })
+
+test('weekOf: the last Monday/Friday on the Rome day', async () => {
+	const { weekOf } = await import('./mixes.ts')
+	assert.equal(weekOf(Date.UTC(2026, 9, 8, 12), 1), '2026-10-05')
+	assert.equal(weekOf(Date.UTC(2026, 9, 8, 12), 5), '2026-10-02')
+	assert.equal(weekOf(Date.UTC(2026, 9, 9, 12), 5), '2026-10-09')
+	// Sunday 23:30 UTC is already Monday in Rome
+	assert.equal(weekOf(Date.UTC(2026, 9, 11, 23, 30), 1), '2026-10-12')
+})
+
+test('Discover Weekly: never heard nor liked, the same all week, new on Monday', async () => {
+	const restore = fakeDeezer()
+	try {
+		const { recordPlay } = await import('./library.ts')
+		const u = createUser('scoperta', 'segreta', false)
+		rememberAll([track(1)])
+		star(u.id, 'tr-1')
+		recordPlay(u.id, 'tr-102')
+		const thu = Date.UTC(2026, 9, 8, 12)
+		const first = (await mix(u.id, 'mx-dw', thu))!.songs.map((t) => t.id)
+		assert.ok(first.length > 0)
+		assert.ok(!first.includes('tr-1') && !first.includes('tr-102'))
+		// heard during the week: still there until Monday
+		recordPlay(u.id, first[0]!)
+		assert.deepEqual((await mix(u.id, 'mx-dw', thu + 86_400_000))!.songs.map((t) => t.id), first)
+		assert.ok(!(await mix(u.id, 'mx-dw', Date.UTC(2026, 9, 12, 12)))!.songs.some((t) => t.id === first[0]))
+		assert.ok((await mixList(u.id, thu)).forYou.some((c) => c.id === 'mx-dw' && c.kind === 'discover'))
+	} finally {
+		restore()
+	}
+})
+
+test('Release Radar: the best song of each recent release of followed artists, newest first', async () => {
+	const real = globalThis.fetch
+	globalThis.fetch = (async (url: string) => {
+		const u = new URL(url)
+		const json = (b: unknown) => new Response(JSON.stringify(b))
+		const artist = { id: 601, name: 'Radar' }
+		if (u.pathname === '/artist/601') return json(artist)
+		if (u.pathname === '/artist/601/albums')
+			return json({ data: [{ id: 9101, title: 'Venerdi', release_date: '2026-10-02' }, { id: 9102, title: 'Prima', release_date: '2026-09-25' }, { id: 9103, title: 'Vecchio', release_date: '2026-08-01' }, { id: 9104, title: 'Dopo', release_date: '2026-10-07' }] })
+		const album = /^\/album\/(\d+)$/.exec(u.pathname)
+		if (album) {
+			const id = Number(album[1])
+			return json({ id, title: `A${id}`, artist, tracks: { data: [1, 2].map((k) => ({ id: id * 10 + k, title: `T${id * 10 + k}`, duration: 200, rank: k === 2 ? 900 : 100, artist })) } })
+		}
+		return json({ data: [] })
+	}) as typeof fetch
+	try {
+		const u = createUser('radar', 'segreta', false)
+		star(u.id, 'ar-601')
+		// Thursday: the radar is still last Friday's
+		const got = (await mix(u.id, 'mx-rr', Date.UTC(2026, 9, 8, 12)))!.songs.map((t) => t.id)
+		assert.deepEqual(got, ['tr-91012', 'tr-91022'])
+	} finally {
+		globalThis.fetch = real
+	}
+})
