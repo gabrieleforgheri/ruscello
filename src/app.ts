@@ -2,7 +2,8 @@ import express, { type Router } from 'express'
 import { history } from './listens.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { pageSession, sessionUser } from './sso.ts'
+import { pageSession } from './sso.ts'
+import { authenticate } from './subsonic/auth.ts'
 import { isImage, MAX_COVER, saveCover } from './covers.ts'
 import * as playlists from './playlists.ts'
 import { writable } from './playlists.ts'
@@ -59,14 +60,18 @@ export function appRouter(dir: string): Router | undefined {
 	return router
 }
 
-/** Le poche cose dell'app che Subsonic non prevede. Solo con la sessione e
- *  dallo stesso sito (sessionUser controlla Sec-Fetch-Site), come /rest. */
+/** Le poche cose dell'app che Subsonic non prevede. Same credentials as /rest
+ *  (authenticate): the browser's session from the same site, or a device's
+ *  app password as Subsonic u + t/s, which the native yG Music app sends.
+ *  Query credentials are not ambient like a cookie, so no CSRF concern. */
 function apiRouter() {
 	const api = express.Router()
 	api.use((req, res, next) => {
-		const user = sessionUser(req)
-		if (!user) return void res.status(401).json({ error: 'sessione' })
-		req.user = user
+		try {
+			req.user = authenticate(req)
+		} catch {
+			return void res.status(401).json({ error: 'sessione' })
+		}
 		next()
 	})
 

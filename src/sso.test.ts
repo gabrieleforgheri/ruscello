@@ -1,12 +1,13 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import express from 'express'
 import { initSecrets } from './secrets.ts'
-import { getUser, initDb } from './db.ts'
+import { getUser, initDb, listAppPasswords } from './db.ts'
 import { backTo, webAuthRouter } from './sso.ts'
 import { appRouter, jsonBody } from './app.ts'
 import { initCovers } from './covers.ts'
@@ -49,6 +50,7 @@ writeFileSync(join(appDir, 'assets', 'index-abc.js'), 'ok')
 writeFileSync(join(appDir, 'manifest.webmanifest'), '{}')
 
 const app = express()
+app.use(express.urlencoded({ extended: false }))
 app.use(jsonBody('100kb'))
 app.use('/rest', subsonicRouter())
 app.use('/auth', webAuthRouter())
@@ -254,4 +256,57 @@ test('Connect: i dispositivi si vedono, il comando arriva, spento non si apre', 
 	await fetch(`${base}/app/api/impostazioni`, { method: 'PUT', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ connect: false }) })
 	assert.equal((await fetch(`${base}/app/api/connect?device=c`, { headers: h })).status, 409)
 	assert.equal(((await (await fetch(`${base}/app/api/io`, { headers: h })).json()) as any).connect, false)
+})
+
+test('native app: SSO gives a one-time code, code + PKCE verifier give an app password', async () => {
+	const verifier = 'v'.repeat(43) + 'erifier'
+	const challenge = createHash('sha256').update(verifier).digest('base64url')
+	const from = `/auth/login?app=${challenge}&nome=${encodeURIComponent('iPhone di Nat\u0007')}`
+	// the confirm page posts its form; only then the code goes to the app
+	const confirm = async (res: Response, site = 'same-origin') => {
+		const pending = (await res.text()).match(/name="code" value="([^"]+)"/)![1]!
+		return fetch(`${base}/auth/app/conferma`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': site }, body: `code=${pending}` })
+	}
+	const codeOf = (res: Response) => new URL(res.headers.get('location')!).searchParams.get('code')!
+	const token = (body: unknown) => fetch(`${base}/auth/app/token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+	const out = await login({ email: 'fuori2@e.invalid', preferred_username: 'fuori2', groups: ['altro'] }, from)
+	assert.equal(out.status, 403, 'no music group, no code')
+
+	const asked = await login({ email: 'nat@e.invalid', preferred_username: 'nat', groups: ['svc-musica'] }, from)
+	assert.equal(asked.status, 200, 'never silent: a page asks first')
+	assert.equal(cookieOf(asked), '', 'no browser session for the app')
+	const pendingPage = await login({ email: 'nat@e.invalid', preferred_username: 'nat', groups: ['svc-musica'] }, from)
+	const pending = (await pendingPage.clone().text()).match(/name="code" value="([^"]+)"/)![1]!
+	assert.equal((await token({ code: pending, verifier })).status, 400, 'an unconfirmed code buys nothing')
+	assert.equal((await confirm(await login({ email: 'nat@e.invalid', preferred_username: 'nat', groups: ['svc-musica'] }, from), 'cross-site')).status, 400, 'confirm only from this site')
+	const first = await confirm(await login({ email: 'nat@e.invalid', preferred_username: 'nat', groups: ['svc-musica'] }, from))
+	assert.match(first.headers.get('location')!, /^ygmusic:\/\/login\?code=/)
+	const code = codeOf(first)
+	assert.equal((await token({ code, verifier: 'w'.repeat(43) })).status, 400, 'wrong verifier')
+	assert.equal((await token({ code, verifier })).status, 400, 'a code is used once, even after a wrong try')
+	assert.equal(listAppPasswords(getUser('nat')!.id).length, 0)
+
+	const again = async () => token({ code: codeOf(await confirm(await login({ email: 'nat@e.invalid', preferred_username: 'nat', groups: ['svc-musica'] }, from))), verifier })
+	assert.equal((await again()).status, 200)
+	const ok = await again()
+	assert.equal(ok.status, 200)
+	assert.equal(ok.headers.get('cache-control'), 'no-store')
+	const { username, password } = (await ok.json()) as { username: string; password: string }
+	assert.equal(username, 'nat')
+	assert.deepEqual(listAppPasswords(getUser('nat')!.id).map((p) => p.label), ['yG Music · iPhone di Nat'], 'logging in again replaces the device\'s password')
+
+	// that password opens /app/api and /rest with plain Subsonic token + salt, no cookie
+	const s = 'sale1'
+	const t = createHash('md5').update(password + s).digest('hex')
+	const io = await get(`/app/api/io?u=nat&t=${t}&s=${s}`)
+	assert.equal(io.status, 200)
+	assert.equal(((await io.json()) as { username: string }).username, 'nat')
+	assert.equal((await get(`/app/api/io?u=nat&t=${'0'.repeat(32)}&s=${s}`)).status, 401, 'wrong token')
+	assert.equal((await get('/app/api/io?u=nat')).status, 401, 'no credentials')
+})
+
+test('native app: a login without a valid challenge stays a browser login', async () => {
+	const res = await login({ email: 'nat2@e.invalid', preferred_username: 'nat2', groups: ['svc-musica'] }, '/auth/login?app=corto')
+	assert.equal(res.headers.get('location'), '/app/')
 })
