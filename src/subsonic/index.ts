@@ -399,7 +399,7 @@ export function subsonicRouter(): Router {
 		if (!found) throw notFound('Playlist non trovata')
 		send(req, res, {
 			playlist: {
-				...playlists.toSubsonic(found.playlist, ctx),
+				...playlists.toSubsonic(found.playlist, ctx, str(req, 'chiave')),
 				entry: await songs(found.tracks, ctx)
 			}
 		})
@@ -779,9 +779,12 @@ async function coverArt(req: Request, res: Response) {
 	const size = num(req, 'size')
 	// la copertina scelta dal telefono per una playlist (covers.ts): cambia
 	// quando la si sostituisce, quindi si ricontrolla ogni volta
-	if (id.startsWith('pl-') && coverExists(id.slice(3))) {
+	// only for who can read the playlist: `pl-<id>`, or `pl-<id>.<chiave>` from a share link
+	const own = /^pl-(\d+)(?:\.([\w-]+))?$/.exec(id)
+	if (own && coverExists(own[1]!)) {
+		if (!playlists.canRead(own[1]!, req.user!, own[2])) throw notFound('Copertina non disponibile')
 		res.setHeader('Cache-Control', 'no-cache')
-		res.sendFile(coverFile(id.slice(3)))
+		res.sendFile(coverFile(own[1]!))
 		return
 	}
 	const entity =

@@ -29,6 +29,9 @@ function readable(p: Playlist | undefined, user: User, key?: string) {
 	return key && verify('playlist', String(p.id), key) ? p : undefined
 }
 
+/** Whether `user` may see the playlist (and its custom cover), with the share `key` if any. */
+export const canRead = (id: string, user: User, key?: string) => !!readable(row(id), user, key)
+
 export function writable(id: string, user: User): Playlist {
 	const p = row(id)
 	if (!p) throw new Error('Playlist non trovata')
@@ -125,7 +128,9 @@ export function remove(id: string, user: User) {
 	})
 }
 
-export function toSubsonic(p: Playlist, ctx: Ctx) {
+/** `key`: the share key the viewer opened it with; it rides in the cover id so the cover
+ *  check (`getCoverArt`) lets them see it too. */
+export function toSubsonic(p: Playlist, ctx: Ctx, key?: string) {
 	const tracks = trackIds(p.id)
 		.map((id) => cached<CTrack>(id, true))
 		.filter((t): t is CTrack => !!t)
@@ -139,7 +144,7 @@ export function toSubsonic(p: Playlist, ctx: Ctx) {
 		duration: tracks.reduce((n, t) => n + t.duration, 0),
 		created: new Date(p.created_at).toISOString(),
 		changed: new Date(p.changed_at).toISOString(),
-		coverArt: hasCover(p.id) ? `pl-${p.id}` : tracks[0]?.albumId,
+		coverArt: hasCover(p.id) ? `pl-${p.id}${key && p.user_id !== ctx.userId && p.public !== 1 ? `.${key}` : ''}` : tracks[0]?.albumId,
 		// only the owner gets the share link key (shareKey)
 		...(p.user_id === ctx.userId ? { chiave: shareKey(p) } : {}),
 		starred: ctx.starred.has(`pl-${p.id}`) ? new Date(ctx.starred.get(`pl-${p.id}`)!).toISOString() : undefined

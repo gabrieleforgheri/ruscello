@@ -177,6 +177,18 @@ test('copertina di una playlist: solo il proprietario, solo immagini vere', asyn
 	assert.equal(cover.status, 200)
 	assert.equal(cover.headers.get('cache-control'), 'no-cache')
 	assert.deepEqual(Buffer.from(await cover.arrayBuffer()), jpeg)
+	// someone else sees the cover of a private playlist only through its share link
+	const h = { cookie: other, 'sec-fetch-site': 'same-origin' }
+	// Subsonic errors answer 200 with an error body: the image is what must not come back
+	const image = async (cid: string) => (await get(`/rest/getCoverArt?id=${cid}&f=json`, h)).headers.get('content-type')?.startsWith('image/')
+	assert.equal(await image(`pl-${id}`), false)
+	const pl = async (cookie: string, q = '') => ((await (await get(`/rest/getPlaylist?id=${id}${q}&f=json`, { cookie, 'sec-fetch-site': 'same-origin' })).json()) as any)['subsonic-response'].playlist
+	const { chiave, coverArt } = await pl(owner)
+	assert.equal(coverArt, `pl-${id}`, 'the owner needs no key')
+	const shared = (await pl(other, `&chiave=${chiave}`)).coverArt
+	assert.equal(shared, `pl-${id}.${chiave}`)
+	assert.equal(await image(shared), true)
+	assert.equal(await image(`pl-${id}.AAAAAAAAAAAAAAAAAAAAAA`), false, 'a wrong key')
 })
 
 
