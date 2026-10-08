@@ -4,7 +4,8 @@
 	import { player } from '../lib/player.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
-	import { arrange, type SongSort } from '../lib/sorting.ts'
+	import { arrange, topGenres, type SongSort } from '../lib/sorting.ts'
+	import { me } from '../lib/me.svelte.ts'
 	import type { Song } from '../lib/subsonic.ts'
 	import { pagePicks } from '../lib/picks.svelte.ts'
 	import { addSuggestion, hideSuggestion, interleave } from '../lib/smart.ts'
@@ -17,6 +18,7 @@
 	import DownloadButton from '../components/DownloadButton.svelte'
 	import FindBar from '../components/FindBar.svelte'
 	import SortSheet from '../components/SortSheet.svelte'
+	import Chip from '../components/Chip.svelte'
 
 	/* Brani che ti piacciono (LikedSongsView.swift): i brani con la stella,
 	 * dal piu' recente. */
@@ -24,16 +26,20 @@
 	getContext<((c: string) => void) | undefined>('tinta-pagina')?.('#5038a0')
 	let filter = $state('')
 	let sort = $state<SongSort>('custom')
+	// genre chips like Spotify: a chosen genre is what plays; the search only picks where to start
+	const genres = $derived(topGenres(library.songs, me.likedGenresMin, me.likedGenresMax))
+	let genre = $state<string>()
+	const ofGenre = (list: { song: Song; index: number }[]) => (genre && genres.includes(genre) ? list.filter((x) => x.song.genre === genre) : list)
 	// la ricerca sceglie da dove partire, non cosa suonare: in coda va tutta la lista, come Spotify
-	const all = $derived(arrange(library.songs, sort, ''))
-	const shown = $derived(filter ? arrange(library.songs, sort, filter) : all)
+	const all = $derived(ofGenre(arrange(library.songs, sort, '')))
+	const shown = $derived(filter ? ofGenre(arrange(library.songs, sort, filter)) : all)
 	const play = (at: number) => player.playList(all.map((x) => x.song), all.findIndex((x) => x.index === at), context)
 	const context = { kind: 'liked' as const, title: t('Brani che ti piacciono'), id: 'liked' }
 	const smartOk = $derived(library.songs.length >= 15)
 	/** I consigli dello Smart Shuffle in mezzo alle righe, come Spotify (smart.ts). */
 	const pickId = $derived(smartOk ? context.id : undefined)
 	const picks = pagePicks(() => pickId)
-	const rows = $derived(filter ? shown.map((row) => ({ pick: false as const, row })) : interleave(shown, picks.songs))
+	const rows = $derived(filter || genre ? shown.map((row) => ({ pick: false as const, row })) : interleave(shown, picks.songs))
 	async function addPick(song: Song) {
 		const more = await addSuggestion(song, context)
 		if (!more) return
@@ -62,6 +68,11 @@
 		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(smartOk)} aria-label={t('Riproduzione casuale')}><Icon name={player.q.shuffle && player.q.smart && smartOk ? 'shuffle-smart' : 'shuffle'} size={24} /></button>
 		<PlayButton playing={player.isFrom(context) && player.playing} disabled={!library.loaded} onclick={() => player.playFrom(context, all.map((x) => x.song))} />
 	</div>
+	{#if genres.length}
+		<div class="chips">
+			{#each genres as g (g)}<Chip selected={genre === g} onclick={() => (genre = genre === g ? undefined : g)}>{g}</Chip>{/each}
+		</div>
+	{/if}
 </div>
 {#each rows as r, i (r.pick ? 'consiglio' + r.song.id : r.row.song.id)}
 	{#if r.pick}
@@ -89,6 +100,7 @@
 	.icon { color: var(--text-2); display: grid; place-items: center; }
 	.icon.on { color: var(--accent); }
 	.grow { flex: 1; }
+	.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 0 var(--pad) 12px; }
 	.empty { padding: 48px 32px; text-align: center; font-size: 14px; color: var(--text-2); }
 	.empty .title { font-size: 18px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
 </style>

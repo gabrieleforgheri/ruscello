@@ -1,5 +1,5 @@
 import { find as findCached, mimeFor } from '../cache.ts'
-import type { CAlbum, CArtist, CTrack } from '../catalog.ts'
+import { cached, type CAlbum, type CArtist, type CTrack } from '../catalog.ts'
 import { defaultQuality } from '../deezer.ts'
 import { playStats, ratings, starredIds } from '../library.ts'
 import { BITRATE, SUFFIX } from '../quality.ts'
@@ -77,7 +77,8 @@ export function song(track: CTrack, ctx: Ctx) {
 		displayAlbumArtist: track.artist,
 		track: track.track,
 		year: track.year,
-		genre: track.genre,
+		// Deezer gives the genre only on the album: a track met elsewhere takes its album's
+		genre: track.genre ?? (track.albumId ? cached<CAlbum>(track.albumId, true)?.genre : undefined),
 		coverArt: track.albumId || track.id,
 		size: audio.size,
 		contentType: audio.contentType,

@@ -277,6 +277,14 @@ export const PARAMS: Param[] = [
 		default: 1, min: 1, max: 5, help: 'I più popolari di ogni album o singolo; una richiesta a Deezer per uscita.'
 	}),
 	n({
+		key: 'likedGenresMin', section: 'consigli', group: 'Brani che ti piacciono', label: 'Filtri per genere da (brani piaciuti)',
+		default: 30, min: 1, max: 1000, help: 'Come Spotify: i filtri a pillola compaiono da 30 brani in su.'
+	}),
+	n({
+		key: 'likedGenresMax', section: 'consigli', group: 'Brani che ti piacciono', label: 'Filtri per genere al massimo',
+		default: 15, min: 1, max: 50, help: 'Come Spotify: i 15 generi con più brani. Il genere è quello dell\'album su Deezer, quando lo dice.'
+	}),
+	n({
 		key: 'whatsNewArtists', section: 'consigli', group: 'Novità', label: 'Artisti seguiti controllati al massimo',
 		default: 100, min: 1, max: 1000, help: 'Gli ultimi seguiti; una richiesta a Deezer per artista al giorno.'
 	}),

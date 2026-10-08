@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrange } from './sorting.ts'
+import { arrange, topGenres } from './sorting.ts'
+import type { Song } from './subsonic.ts'
 
 const songs = [
 	{ id: '1', title: 'Zeta', artist: 'Àlfa', album: 'Uno' },
@@ -16,4 +17,11 @@ test('ricerca senza accenti e maiuscole, su titolo artista e album', () => {
 test('ordinamenti; l\'indice resta quello nella playlist', () => {
 	assert.deepEqual(arrange(songs, 'title', '').map((x) => x.song.id), ['2', '3', '1'])
 	assert.deepEqual(arrange(songs, 'added', '').map((x) => x.index), [2, 1, 0])
+})
+
+test('topGenres: none under min songs, the most common first, at most max', () => {
+	const songs = ['Rap', 'Pop', 'Rap', undefined, 'Rock', 'Pop', 'Rap'].map((genre, i) => ({ id: String(i), title: '', genre }) as Song)
+	assert.deepEqual(topGenres(songs, 8, 15), [])
+	assert.deepEqual(topGenres(songs, 7, 15), ['Rap', 'Pop', 'Rock'])
+	assert.deepEqual(topGenres(songs, 7, 2), ['Rap', 'Pop'])
 })

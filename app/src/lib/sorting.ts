@@ -16,3 +16,11 @@ export function arrange(songs: Song[], sort: SongSort, filter: string): { song: 
 	if (sort === 'added') list.reverse()
 	return list
 }
+
+/** The genre chips of Liked Songs, like Spotify: only from `min` songs, the `max` most common genres. */
+export function topGenres(songs: Song[], min: number, max: number): string[] {
+	if (songs.length < min) return []
+	const count = new Map<string, number>()
+	for (const s of songs) if (s.genre) count.set(s.genre, (count.get(s.genre) ?? 0) + 1)
+	return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, max).map(([g]) => g)
+}

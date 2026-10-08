@@ -78,7 +78,9 @@ function apiRouter() {
 			connect: connectEnabled(req.user!.id),
 			explicit: library.explicitAllowed(req.user!.id),
 			// the search pause is a server setting: it is Deezer's quota it protects
-			searchTypingMs: param('searchTypingMs')
+			searchTypingMs: param('searchTypingMs'),
+			likedGenresMin: param('likedGenresMin'),
+			likedGenresMax: param('likedGenresMax')
 		})
 	})
 
