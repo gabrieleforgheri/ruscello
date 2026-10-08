@@ -42,6 +42,6 @@
 	img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.2s; }
 	img.on { opacity: 1; }
 	.cover:has(.band) { container-type: inline-size; }
-	.mlogo { inset: 6% auto auto 6%; width: 13%; height: auto; opacity: 1; }
+	.mlogo { inset: 6% auto auto 6%; width: 9%; height: auto; opacity: 0.5; filter: saturate(0.4); }
 	.band { position: absolute; left: 0; right: 0; bottom: 9%; padding: 3% 6%; background: color-mix(in srgb, var(--band) 88%, transparent); color: #000; font-weight: 800; font-size: 9cqw; line-height: 1.1; letter-spacing: -0.02em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 </style>
