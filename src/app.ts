@@ -147,6 +147,11 @@ function apiRouter() {
 		const ctx = E.makeCtx(req.user!.id)
 		res.json((await mixes.whatsNew(req.user!.id).catch(() => [])).map((a) => E.album(a, ctx)))
 	})
+	// a genre's editorial playlists for its page (catalog.playlistsByGenre); unknown genre: []
+	api.get('/genere/:nome/playlist', async (req, res) => {
+		const ctx = E.makeCtx(req.user!.id)
+		res.json((await catalog.playlistsByGenre(String(req.params.nome), param('genrePlaylists')).catch(() => [])).map((a) => E.album(a, ctx)))
+	})
 	api.get('/mix', async (req, res) => {
 		res.json(await mixes.mixList(req.user!.id))
 	})

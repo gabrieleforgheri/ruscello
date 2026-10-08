@@ -1303,6 +1303,17 @@ export async function tracksByGenre(genre: string, limit: number, offset: number
 	return tracks.slice(offset, offset + limit)
 }
 
+/** Deezer's editorial playlists of a genre, like Spotify's genre pages (owner, 08/10/2026):
+ *  the genre album chart is near empty (2 albums for Rap). */
+export async function playlistsByGenre(genre: string, limit: number): Promise<CAlbum[]> {
+	const id = await genreId(genre)
+	if (!id) return []
+	const raw = await dz<{ data: Raw[] }>(`/chart/${id}/playlists?limit=${Math.min(100, limit)}`)
+	const lists = (raw.data ?? []).map(toDzPlaylist)
+	rememberAll(lists)
+	return lists
+}
+
 export async function albumsByGenre(genre: string, limit: number, offset: number): Promise<CAlbum[]> {
 	const id = await genreId(genre)
 	if (!id) return []

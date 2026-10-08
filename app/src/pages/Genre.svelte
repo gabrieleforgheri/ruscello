@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { albumList, songsByGenre, type Album, type Song } from '../lib/subsonic.ts'
+	import { songsByGenre, type Album, type Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { Selection } from '../lib/selection.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
@@ -11,14 +11,17 @@
 	import Card from '../components/Card.svelte'
 	import CollectionActions from '../components/CollectionActions.svelte'
 
-	/* Un genere (GenreView.swift): i brani piu' ascoltati e gli album, dalle
-	 * classifiche Deezer di quel genere (Ruscello, byGenre). */
+	/* A genre, like Spotify (owner, 08/10/2026): Deezer's editorial playlists of the genre first,
+	 * then its popular songs. Not the genre album chart: Deezer gives 2-8 albums there. */
 	let { id, scrollY }: { id: string; scrollY: number } = $props()
-	let albums = $state<Album[]>([])
+	let playlists = $state<Album[]>([])
 	let songs = $state<Song[]>([])
 	const sel = new Selection(() => songs)
 	$effect(() => {
-		albumList('byGenre', 30, { genre: id }).then((a) => (albums = a)).catch(() => {})
+		fetch(`/app/api/genere/${encodeURIComponent(id)}/playlist`, { credentials: 'same-origin' })
+			.then((r) => (r.ok ? r.json() : []))
+			.then((p: Album[]) => (playlists = p))
+			.catch(() => {})
 		songsByGenre(id, 30).then((s) => (songs = s)).catch(() => {})
 	})
 	const context = $derived({ kind: 'genre' as const, title: id, id })
@@ -30,19 +33,19 @@
 	<h1>{id}</h1>
 	{#if songs.length}<PlayButton playing={player.isFrom(context) && player.playing} onclick={() => player.playFrom(context, songs)} />{/if}
 </div>
+{#if playlists.length}
+	<h2>{t('Playlist')}</h2>
+	<div class="grid">
+		{#each playlists as p (p.id)}
+			<Card cover={p.coverArt} title={p.name} subtitle={p.artist} size="100%" onclick={() => go({ name: 'playlist', id: p.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'playlist', value: { id: p.id, name: p.name, coverArt: p.coverArt } } })} />
+		{/each}
+	</div>
+{/if}
 {#if songs.length}
 	<h2>{t('Brani popolari')}</h2>
 	{#each songs.slice(0, 10) as song, i (song.id)}
 		<SongRow {song} look="ranked" rank={i + 1} onplay={() => player.playList(songs, i, context)} select={sel.row(i)} />
 	{/each}
-{/if}
-{#if albums.length}
-	<h2>{t('Album')}</h2>
-	<div class="grid">
-		{#each albums as a (a.id)}
-			<Card cover={a.coverArt} title={a.name} subtitle={a.artist} size="100%" onclick={() => go({ name: 'album', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'album', value: a } })} />
-		{/each}
-	</div>
 {/if}
 
 <style>

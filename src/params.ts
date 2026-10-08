@@ -285,6 +285,10 @@ export const PARAMS: Param[] = [
 		default: 15, min: 1, max: 50, help: 'Come Spotify: i 15 generi con più brani. Il genere è quello dell\'album su Deezer, quando lo dice.'
 	}),
 	n({
+		key: 'genrePlaylists', section: 'consigli', group: 'Generi', label: 'Playlist mostrate nella pagina di un genere',
+		default: 50, min: 1, max: 100, help: 'Come Spotify: le playlist editoriali di Deezer per quel genere (una richiesta, in cache).'
+	}),
+	n({
 		key: 'whatsNewArtists', section: 'consigli', group: 'Novità', label: 'Artisti seguiti controllati al massimo',
 		default: 100, min: 1, max: 1000, help: 'Gli ultimi seguiti; una richiesta a Deezer per artista al giorno.'
 	}),
