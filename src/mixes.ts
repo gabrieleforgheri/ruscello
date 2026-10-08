@@ -175,20 +175,21 @@ export async function autoplay(userId: number, seeds: string[], exclude: string[
 /* ---------- What's New ---------- */
 
 /** "What's New", like Spotify's bell (owner, 07/10/2026): albums and singles of the artists the
- *  user follows released in the last `whatsNewDays`, newest first. Rebuilt once a day; at most
- *  `whatsNewArtists` artists (the latest followed), one Deezer call each, memoised. */
+ *  user follows released in the last `whatsNewDays`, newest first, at most `whatsNewMax`. At most
+ *  `whatsNewArtists` artists (the latest followed). Each artist is fetched once a day (failures
+ *  too), so a follow/unfollow shows up at once, like Spotify (owner, 08/10/2026), and costs at most
+ *  one new artist (security review 08/10/2026: follow/unfollow spam must not re-fetch them all). */
 export async function whatsNew(userId: number, now = Date.now()): Promise<catalog.CAlbum[]> {
-	return daily(`novita:${userId}`, now, async () => {
-		const followed = [...library.starredIds(userId)].filter(([id]) => id.startsWith('ar-')).sort((a, b) => b[1] - a[1]).slice(0, param('whatsNewArtists')).map(([id]) => id)
-		const since = new Date(now - param('whatsNewDays') * 86_400_000).toISOString().slice(0, 10)
-		const today = new Date(now).toISOString().slice(0, 10)
-		const lists = await Promise.all(followed.map((id) => safe(catalog.getArtist(id), undefined)))
-		const seen = new Set<string>()
-		return lists
-			.flatMap((l) => l?.albums ?? [])
-			.filter((a) => a.releaseDate && a.releaseDate >= since && a.releaseDate <= today && !seen.has(a.id) && (seen.add(a.id), true))
-			.sort((a, b) => b.releaseDate!.localeCompare(a.releaseDate!))
-	})
+	const followed = [...library.starredIds(userId)].filter(([id]) => id.startsWith('ar-')).sort((a, b) => b[1] - a[1]).slice(0, param('whatsNewArtists')).map(([id]) => id)
+	const since = new Date(now - param('whatsNewDays') * 86_400_000).toISOString().slice(0, 10)
+	const today = new Date(now).toISOString().slice(0, 10)
+	const lists = await Promise.all(followed.map((id) => daily(`novita:${id}`, now, () => safe(catalog.getArtist(id), undefined))))
+	const seen = new Set<string>()
+	return lists
+		.flatMap((l) => l?.albums ?? [])
+		.filter((a) => a.releaseDate && a.releaseDate >= since && a.releaseDate <= today && !seen.has(a.id) && (seen.add(a.id), true))
+		.sort((a, b) => b.releaseDate!.localeCompare(a.releaseDate!))
+		.slice(0, param('whatsNewMax'))
 }
 
 /* ---------- Radio ---------- */

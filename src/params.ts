@@ -242,7 +242,11 @@ export const PARAMS: Param[] = [
 	}),
 	n({
 		key: 'whatsNewDays', section: 'consigli', group: 'Novità', label: 'Uscite degli artisti seguiti degli ultimi (giorni)',
-		default: 30, min: 1, max: 365, help: 'La campanella "Novità" di yG Music, come Spotify. Si rifà una volta al giorno.'
+		default: 60, min: 1, max: 365, help: 'La campanella "Novità" di yG Music, come Spotify (due mesi). Si rifà una volta al giorno e quando segui o smetti di seguire un artista.'
+	}),
+	n({
+		key: 'whatsNewMax', section: 'consigli', group: 'Novità', label: 'Uscite mostrate al massimo',
+		default: 100, min: 1, max: 1000, help: 'Come Spotify: le 100 più recenti.'
 	}),
 	n({
 		key: 'whatsNewArtists', section: 'consigli', group: 'Novità', label: 'Artisti seguiti controllati al massimo',

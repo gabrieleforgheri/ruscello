@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { initSecrets } from './secrets.ts'
 import { createUser, getDb, initDb, setSetting } from './db.ts'
 import { rememberAll, type CTrack } from './catalog.ts'
-import { hide, star } from './library.ts'
+import { hide, star, unstar } from './library.ts'
 import { autoplay, blend, clusters, contextKey, knownTracks, mix, mixList, recommended, uniq, smartMore, smartPicks, vote } from './mixes.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'ruscello-mix-'))
@@ -249,6 +249,8 @@ test("What's New: followed artists' releases of the last days, newest first", as
 		const u = new URL(url)
 		const json = (b: unknown) => new Response(JSON.stringify(b))
 		if (u.pathname === '/artist/501') return json({ id: 501, name: 'Seguito' })
+		if (u.pathname === '/artist/502') return json({ id: 502, name: 'Appena seguito' })
+		if (u.pathname === '/artist/502/albums') return json({ data: [{ id: 9005, title: 'Oggi', release_date: day(0) }] })
 		if (u.pathname === '/artist/501/albums')
 			return json({ data: [{ id: 9001, title: 'Nuovo', release_date: day(2), record_type: 'single' }, { id: 9002, title: 'Vecchio', release_date: day(90) }, { id: 9003, title: 'Futuro', release_date: day(-10) }, { id: 9004, title: 'Ieri', release_date: day(1) }] })
 		return json({ data: [] })
@@ -259,6 +261,14 @@ test("What's New: followed artists' releases of the last days, newest first", as
 		star(u.id, 'ar-501')
 		const got = await whatsNew(u.id, Date.UTC(2026, 9, 7, 12))
 		assert.deepEqual(got.map((a) => a.name), ['Ieri', 'Nuovo'])
+		// like Spotify, a follow shows up right away, not tomorrow
+		star(u.id, 'ar-502')
+		assert.deepEqual((await whatsNew(u.id, Date.UTC(2026, 9, 7, 13))).map((a) => a.name), ['Oggi', 'Ieri', 'Nuovo'])
+		unstar(u.id, 'ar-502')
+		assert.deepEqual((await whatsNew(u.id, Date.UTC(2026, 9, 7, 14))).map((a) => a.name), ['Ieri', 'Nuovo'])
+		setSetting('whatsNewMax', '1')
+		assert.deepEqual((await whatsNew(u.id, Date.UTC(2026, 9, 8, 12))).map((a) => a.name), ['Ieri'])
+		setSetting('whatsNewMax', '100')
 	} finally {
 		globalThis.fetch = real
 	}
