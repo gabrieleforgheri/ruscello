@@ -29,7 +29,9 @@
 	type HomeData = { recent: Album[]; frequent: Album[]; lately: { playlists: string[]; albums: Album[] }; forYou: Pick[]; because: { artist: { id: string; name: string }; artists: Artist[] }[]; charts: Album[]; artists: Artist[]; genres: { genre: string; albums: Album[] }[]; mixes: Mixes }
 	const SAVED = 'yg-music:home2'
 	const EMPTY: HomeData = { recent: [], frequent: [], lately: { playlists: [], albums: [] }, forYou: [], because: [], charts: [], artists: [], genres: [], mixes: { forYou: [], daily: [], artist: [], genre: [], saved: [] } }
-	let data = $state<HomeData>({ ...EMPTY, ...JSON.parse(localStorage.getItem(SAVED) ?? 'null') })
+	const saved: Partial<HomeData> | null = JSON.parse(localStorage.getItem(SAVED) ?? 'null')
+	// a copy saved by an older version can miss newer shelves (mixes.forYou)
+	let data = $state<HomeData>({ ...EMPTY, ...saved, mixes: { ...EMPTY.mixes, ...saved?.mixes } })
 
 	/* Recenti veri, consigli e classifiche li compone il server (src/home.ts),
 	 * partendo dagli artisti appena suonati qui (recents). */

@@ -434,7 +434,7 @@ async function weeklySongs(userId: number, id: WeeklyId, now: number): Promise<s
 async function weekly(userId: number, id: WeeklyId, now: number) {
 	const songs = library.load<catalog.CTrack>(await weeklySongs(userId, id, now).catch(() => []))
 	if (!songs.length) return undefined
-	const card: MixCard = { id, kind: WEEKLY[id].kind, name: '', artists: [...new Set(songs.map((t) => t.artist))].slice(0, 3), coverArt: songs[0]!.artistId }
+	const card: MixCard = { id, kind: WEEKLY[id].kind, name: '', artists: [...new Set(songs.map((t) => t.artist))].slice(0, 3), coverArt: songs[0]!.albumId || songs[0]!.id }
 	const out = library.snoozed(userId, now)
 	return { ...card, songs: songs.filter((t) => !out.has(t.id)) }
 }
