@@ -306,6 +306,22 @@ test('native app: SSO gives a one-time code, code + PKCE verifier give an app pa
 	assert.equal((await get('/app/api/io?u=nat')).status, 401, 'no credentials')
 })
 
+test('native app: the callback loaded twice shows the same confirm page, not an error', async () => {
+	const verifier = 'x'.repeat(50)
+	const challenge = createHash('sha256').update(verifier).digest('base64url')
+	const start = await get(`/auth/login?app=${challenge}&nome=iPhone`)
+	const state = new URL(start.headers.get('location')!).searchParams.get('state')!
+	const nonce = new URL(start.headers.get('location')!).searchParams.get('nonce')!
+	claims = { iss: issuer, aud: 'web', exp: Math.floor(Date.now() / 1000) + 60, nonce, sub: 'x', email: 'twice@e.invalid', preferred_username: 'twice', groups: ['svc-musica'] }
+	const cb = () => get(`/auth/callback?code=buono&state=${state}`, { cookie: cookieOf(start) })
+	const first = await cb()
+	claims = {} // authentik's code is spent: a second exchange would fail
+	const second = await cb()
+	assert.equal(second.status, 200)
+	const value = (html: string) => html.match(/name="code" value="([^"]+)"/)![1]
+	assert.equal(value(await second.text()), value(await first.text()))
+})
+
 test('native app: a login without a valid challenge stays a browser login', async () => {
 	const res = await login({ email: 'nat2@e.invalid', preferred_username: 'nat2', groups: ['svc-musica'] }, '/auth/login?app=corto')
 	assert.equal(res.headers.get('location'), '/app/')

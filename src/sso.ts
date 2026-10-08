@@ -85,6 +85,12 @@ const codes = new Map<string, { username: string; challenge: string; name: strin
 const challengeOk = (c: unknown): c is string => typeof c === 'string' && /^[A-Za-z0-9_-]{43}$/.test(c)
 const deviceName = (n: unknown) => String(n ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 24) || 'iPhone'
 
+/** state of an app login already answered → its pending code. Safari can
+ *  load the callback twice (seen on iOS 18 in ASWebAuthenticationSession):
+ *  the second load would spend authentik's code again and fail, covering the
+ *  confirm page, so it gets the same page back instead. */
+const answered = new Map<string, string>()
+
 function newCode(username: string, challenge: string, name: string, confirmed: boolean, now = Date.now()): string {
 	// one pending code per user: a new login replaces the old one
 	for (const [k, v] of codes) if (v.exp < now || v.username === username) codes.delete(k)
@@ -93,6 +99,10 @@ function newCode(username: string, challenge: string, name: string, confirmed: b
 	codes.set(code, { username, challenge, name, confirmed, exp: now + CODE_MS })
 	return code
 }
+
+const confirmPage = (res: Response, name: string, code: string) =>
+	page(res, 200, 'Collegare questo iPhone?', `«${name}» potrà ascoltare la musica del tuo account. Lo puoi scollegare quando vuoi da yrb4g.com/account/musica.`, [[HOME, 'Annulla']],
+		{ action: '/auth/app/conferma', field: 'code', value: code, button: 'Collega' })
 
 /** /auth/*: sulla porta pubblica, accanto al player. */
 export function webAuthRouter(): Router {
@@ -125,6 +135,9 @@ export function webAuthRouter(): Router {
 		// il ritorno da un login lasciato a meta' in un'altra scheda: si riparte
 		if (!flow || req.query.state !== flow.state) return res.redirect('/auth/login')
 		if (req.query.error) return retry(String(req.query.error_description ?? req.query.error), 403)
+		const again = flow.app ? answered.get(flow.state) : undefined
+		const pending = again ? codes.get(again) : undefined
+		if (again && pending && pending.challenge === flow.app && !pending.confirmed && pending.exp > Date.now()) return confirmPage(res, pending.name, again)
 		try {
 			const claims = await exchangeCode(cfg, req, redirectUri(req), flow.nonce)
 			if (!claims.groups?.includes(cfg.group))
@@ -134,14 +147,17 @@ export function webAuthRouter(): Router {
 				// Asked, never silent: any app can start this flow on a phone where
 				// the yrb4g.com login is already open (see the KB).
 				const name = flow.name ?? 'iPhone'
-				return page(res, 200, 'Collegare questo iPhone?', `«${name}» potrà ascoltare la musica del tuo account. Lo puoi scollegare quando vuoi da yrb4g.com/account/musica.`, [[HOME, 'Annulla']],
-					{ action: '/auth/app/conferma', field: 'code', value: newCode(user.username, flow.app, name, false), button: 'Collega' })
+				const code = newCode(user.username, flow.app, name, false)
+				for (const [k, v] of answered) if (!codes.has(v)) answered.delete(k)
+				answered.set(flow.state, code)
+				return confirmPage(res, name, code)
 			}
 			const token = createWebSession(user.id, param('webSessionDays'))
 			res.append('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax${secure(req) ? '; Secure' : ''}; Max-Age=${Math.round(param('webSessionDays') * 86_400)}`)
 			res.redirect(backTo(flow.back))
 		} catch (err) {
-			retry(err instanceof OidcError ? err.message : 'il servizio di accesso non ha risposto', err instanceof OidcError ? 400 : 502)
+			// not 502: Cloudflare would show its own "Bad gateway" page instead of ours
+			retry(err instanceof OidcError ? err.message : 'il servizio di accesso non ha risposto', err instanceof OidcError ? 400 : 503)
 		}
 	})
 
