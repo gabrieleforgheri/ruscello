@@ -55,12 +55,15 @@ const pick = (hit: LrclibHit | undefined): Lrc | undefined => {
 
 async function lrclib<T>(path: string, params: Record<string, string | undefined>): Promise<T | undefined> {
 	const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][])
+	// "not found" answers undefined; a timeout, a network error or a 5xx throws, so that
+	// lyricsFor can tell "LRCLIB has none" from "LRCLIB could not be asked"
 	const res = await fetch(`https://lrclib.net/api/${path}?${query}`, {
 		headers: { 'User-Agent': 'ruscello' },
 		signal: AbortSignal.timeout(param('lrclibTimeoutMs'))
-	}).catch(() => undefined)
-	if (!res?.ok) return undefined
-	return (await res.json().catch(() => undefined)) as T | undefined
+	})
+	if (res.status === 404) return undefined
+	if (!res.ok) throw new Error(`lrclib ${res.status}`)
+	return (await res.json()) as T
 }
 
 /** Quanto puo' sbagliare la durata perche' sia la stessa incisione: oltre,
@@ -93,7 +96,7 @@ async function fromLrclib(track: Track): Promise<Lrc | undefined> {
 /* ---------- Deezer ---------- */
 
 async function fromDeezer(deezerId: string): Promise<Lrc | undefined> {
-	const track = await fetchTrack(deezerId).catch(() => undefined)
+	const track = await fetchTrack(deezerId)
 	const lines = track?.lyrics?.lines ?? []
 	return lines.length ? made(lines) : undefined
 }
@@ -105,11 +108,20 @@ type Track = { deezerId: string; title: string; artist: string; album?: string; 
 export async function lyricsFor(track: Track): Promise<Lrc> {
 	const hit = memo.get(track.deezerId)
 	if (hit && Date.now() - hit.at < param('lyricsMemoMinutes') * 60_000) return hit.lrc
-	const deezer = await fromDeezer(track.deezerId)
+	// a lookup that failed (Deezer account down, LRCLIB slow) is not "no lyrics": remembered
+	// like one, it hid that track's lyrics for the whole memo time
+	let failed = false
+	const miss = () => {
+		failed = true
+		return undefined
+	}
+	const deezer = await fromDeezer(track.deezerId).catch(miss)
 	// LRCLIB si interroga solo se Deezer non ha i tempi: quasi sempre li ha, e
 	// sono quelli dell'incisione che stiamo per suonare
-	const lrc = deezer?.synced ? deezer : ((await fromLrclib(track).catch(() => undefined)) ?? deezer ?? EMPTY)
-	memo.set(track.deezerId, { at: Date.now(), lrc })
-	if (memo.size > param('lyricsMemoMax')) memo.delete(memo.keys().next().value!)
+	const lrc = deezer?.synced ? deezer : ((await fromLrclib(track).catch(miss)) ?? deezer ?? EMPTY)
+	if (!failed || lrc.synced) {
+		memo.set(track.deezerId, { at: Date.now(), lrc })
+		if (memo.size > param('lyricsMemoMax')) memo.delete(memo.keys().next().value!)
+	}
 	return lrc
 }
