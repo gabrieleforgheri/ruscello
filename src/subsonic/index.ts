@@ -11,6 +11,7 @@ import * as library from '../library.ts'
 import * as cache from '../cache.ts'
 import * as download from '../download.ts'
 import { defaultQuality, fetchStream } from '../deezer.ts'
+import { cutBytes, cutFlac, cutSize, type Read } from '../flaccut.ts'
 import { lyricsFor, type Lrc } from '../lyrics.ts'
 import { requestedQuality, type Quality } from '../quality.ts'
 import { getSetting, param } from '../db.ts'
@@ -710,6 +711,8 @@ async function streamTrack(req: Request, res: Response) {
 	// niente vale la predefinita del server.
 	const quality = requestedQuality(str(req, 'format'), num(req, 'maxBitRate'), defaultQuality())
 	const key = cache.token(parsed.deezerId, quality)
+	// yG Music native: the stream already cut at this instant (seconds), see serveCut
+	const offsetMs = Math.round((num(req, 'timeOffset') ?? 0) * 1000)
 	// per "in ascolto ora" e per gli ascolti dei client che non fanno scrobble
 	// il byte da cui riparte il client, sulla dimensione del file, stima il
 	// punto del brano: Subsonic non ha un campo per l'avanzamento
@@ -724,7 +727,7 @@ async function streamTrack(req: Request, res: Response) {
 				ip: clientIp(req),
 				ahead: str(req, 'ahead') === '1',
 				private: privateSession(req),
-				offset: size && byte < size ? Math.round((byte / size) * (track.duration || 0)) : 0
+				offset: offsetMs > 0 ? Math.round(offsetMs / 1000) : size && byte < size ? Math.round((byte / size) * (track.duration || 0)) : 0
 			})
 	}
 
@@ -734,6 +737,8 @@ async function streamTrack(req: Request, res: Response) {
 
 	const hit = cache.find(parsed.deezerId, quality, true)
 	if (hit) {
+		// a cut that is refused is not a listen: it is counted once the cut is found
+		if (offsetMs > 0) return serveCut(req, res, { ext: hit.ext, size: hit.size, read: (start, end) => createReadStream(hit.path, { start, end }) }, offsetMs, () => heard(hit.ext, 'cache', hit.size))
 		heard(hit.ext, 'cache', hit.size)
 		serveFile(req, res, hit)
 		return
@@ -746,6 +751,11 @@ async function streamTrack(req: Request, res: Response) {
 	if (dl.key !== key) {
 		cache.acquire(dl.key)
 		res.on('close', () => cache.release(dl.key))
+	}
+	if (offsetMs > 0) {
+		// without a size there is no file to cut a piece from, and AVPlayer refuses a reply without ranges anyway
+		if (dl.size === undefined) throw new SubsonicError(ERR.GENERIC, 'timeOffset: dimensione ignota')
+		return serveCut(req, res, { ext: dl.ext, size: dl.size, read: (start, end) => download.read(dl, start, end) }, offsetMs, () => heard(dl.ext, 'deezer', dl.size, dl.quality))
 	}
 	heard(dl.ext, 'deezer', dl.size, dl.quality)
 	res.setHeader('Content-Type', cache.mimeFor(dl.ext))
@@ -773,6 +783,49 @@ async function streamTrack(req: Request, res: Response) {
 	res.setHeader('Content-Length', end - start + 1)
 	await pump(res, download.read(dl, start, end))
 }
+
+type Source = { ext: string; size: number; read: Read }
+
+/** `stream?timeOffset=<seconds>`: the song from that instant on, as a file of its own (a new
+ *  FLAC header in front of the frames from there, see flaccut.ts), so Range works on it like on
+ *  any file. For yG Music native: AVPlayer plays the wrong point after a seek in a FLAC, but
+ *  plays a file cut like this exactly. Only FLAC: anything else is refused, and the app waits
+ *  for the whole file instead of playing from the wrong place. */
+async function serveCut(req: Request, res: Response, src: Source, ms: number, heard: () => void = () => {}) {
+	if (src.ext !== 'flac') throw new SubsonicError(ERR.GENERIC, 'timeOffset: solo FLAC')
+	const readAt = async (start: number, length: number) => {
+		// the client has gone: an empty read ends the walk
+		if (res.destroyed) return Buffer.alloc(0)
+		const end = Math.min(start + length, src.size) - 1
+		const parts: Buffer[] = []
+		if (end >= start) for await (const chunk of src.read(start, end)) parts.push(chunk as Buffer)
+		return Buffer.concat(parts)
+	}
+	// ponytail: the cut is found again at every Range request (a few reads); a small memo per
+	// track and instant if it ever shows in the load
+	// a read error carries the cache path in its message: it must not reach the client
+	const cut = await cutFlac(readAt, src.size, ms).catch(() => undefined)
+	if (!cut) throw new SubsonicError(ERR.GENERIC, 'timeOffset: punto non trovato')
+	heard()
+	const size = cutSize(cut, src.size)
+	const range = parseRange(req.headers.range, size)
+	res.setHeader('Accept-Ranges', 'bytes')
+	res.setHeader('Content-Type', cache.mimeFor(src.ext))
+	if (range && (range.start >= size || range.end < range.start)) {
+		res.status(416).setHeader('Content-Range', `bytes */${size}`).end()
+		return
+	}
+	const start = range?.start ?? 0
+	const end = range?.end ?? size - 1
+	if (range) {
+		res.status(206)
+		res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
+	}
+	res.setHeader('Content-Length', end - start + 1)
+	await pump(res, cutBytes(cut, src.read, start, end))
+}
+
+export const _test = { serveCut }
 
 async function coverArt(req: Request, res: Response) {
 	const id = required(req, 'id')
