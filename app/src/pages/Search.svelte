@@ -37,6 +37,7 @@
 	import { me } from '../lib/me.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { norm } from '../lib/sorting.ts'
+	import { findMixes, mixBand, mixTitle } from '../lib/mixes.ts'
 	import type { Playlist } from '../lib/subsonic.ts'
 	import SongRow from '../components/SongRow.svelte'
 	import Cover from '../components/Cover.svelte'
@@ -118,15 +119,19 @@
 		if (result.song[0]) return { kind: 'song', value: result.song[0] }
 		if (result.artist[0]) return { kind: 'artist', value: result.artist[0] }
 	})
+	/* The mixes made for the user that the query names ("top 50 italia", "daily mix"): among the
+	 * playlists, and the main result when the query is their name (findMixes). */
+	const mixes = $derived(findMixes(library.made, query.q))
 	/* Like Spotify, playlists apart from albums: Deezer's from `playlist` (and any "dp-"
-	 * among the albums, where other Subsonic clients see them), the user's own first. */
+	 * among the albums, where other Subsonic clients see them), the user's own first, then the mixes. */
 	const albums = $derived(result?.album.filter((a) => !a.id.startsWith('dp-')) ?? [])
 	const playlists = $derived.by((): (Album | Playlist)[] => {
 		if (!result) return []
 		const q = norm(query.q.trim())
 		const mine = q ? library.playlists.filter((p) => !p.id.startsWith('dp-') && norm(p.name).includes(q)) : []
 		const dz = [...result.playlist, ...result.album.filter((a) => a.id.startsWith('dp-'))]
-		return [...mine, ...dz.filter((a, i) => dz.findIndex((x) => x.id === a.id) === i)]
+		const made = mixes.list.map((m): Playlist => ({ id: m.id, name: mixTitle(m), coverArt: m.coverArt, owner: 'yG Music' }))
+		return [...mine, ...made, ...dz.filter((a, i) => dz.findIndex((x) => x.id === a.id) === i)]
 	})
 	const context = $derived({ kind: 'search' as const, title: t('"{0}" nella ricerca', query.q.trim()) })
 	const TINTS = ['#dc148c', '#006450', '#8400e7', '#1e3264', '#e8115b', '#148a08', '#bc5900', '#e1118c', '#608108', '#477d95', '#ba5d07', '#7358ff']
@@ -214,7 +219,17 @@
 					<p>{t('Controlla di averlo scritto bene, o prova con meno parole.')}</p>
 				</div>
 			{:else if result}
-				{#if scope === 'all' && top}
+				{#if scope === 'all' && mixes.top}
+					{@const m = mixes.top}
+					<h2 class="section">{t('Risultato principale')}</h2>
+					<div class="top-card">
+						<button class="top-open press-soft" onclick={() => (unfocus(), go({ name: 'playlist', id: m.id }))} oncontextmenu={(e) => (e.preventDefault(), unfocus(), openSheet(CollectionActions, { target: { kind: 'playlist', value: { id: m.id, name: mixTitle(m), coverArt: m.coverArt } } }))}>
+							<div class="top-art"><Cover id={m.coverArt} size={200} band={mixBand(m)} /></div>
+							<p class="top-title ellipsis">{mixTitle(m)}</p>
+							<p class="sub">{t('Playlist • {0}', 'yG Music')}</p>
+						</button>
+					</div>
+				{:else if scope === 'all' && top}
 					<h2 class="section">{t('Risultato principale')}</h2>
 					<div class="top-card">
 						<button class="top-open press-soft" onclick={() => open(top)} oncontextmenu={(e) => (e.preventDefault(), menu(top))}>

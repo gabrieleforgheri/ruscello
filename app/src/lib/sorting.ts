@@ -6,6 +6,15 @@ export type SongSort = 'custom' | 'title' | 'artist' | 'album' | 'added'
 
 export const norm = (s = '') => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
+/** The words of a search, without accents, case or punctuation ("Top 50 - Italia" → top, 50, italia). */
+export const words = (s: string) => norm(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+/** Every word of the query is somewhere in the text: "top 50 ita" finds "Top 50 - Italia". */
+export function hasWords(text: string, query: string) {
+	const hay = norm(text)
+	const w = words(query)
+	return w.length > 0 && w.every((x) => hay.includes(x))
+}
+
 export function arrange(songs: Song[], sort: SongSort, filter: string): { song: Song; index: number }[] {
 	const q = norm(filter.trim())
 	let list = songs.map((song, index) => ({ song, index }))

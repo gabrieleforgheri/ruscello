@@ -1,5 +1,6 @@
 import { lang, t } from './i18n.ts'
 import type { Playlist, Song } from './subsonic.ts'
+import { hasWords, norm, words } from './sorting.ts'
 
 /* I mix della Home (Daily Mix, per artista, per genere), fatti dal server
  * (src/mixes.ts) una volta al giorno. Si aprono nella pagina playlist, in
@@ -17,11 +18,11 @@ export const CHARTS = 'classifiche'
 /** The radio page of a song (`tr-`) or an artist (`ar-`), like Spotify's "Go to radio". */
 export const radioRoute = (seed: string) => ({ name: 'playlist' as const, id: `mx-radio-${seed}` })
 
-const regions = new Intl.DisplayNames([lang], { type: 'region' })
+const regions = { it: new Intl.DisplayNames(['it'], { type: 'region' }), en: new Intl.DisplayNames(['en'], { type: 'region' }) }
 /** "Italia" from `it`; the code itself when the browser does not know it. */
-function country(code: string) {
+function country(code: string, language: 'it' | 'en' = lang) {
 	try {
-		return regions.of(code.toUpperCase()) ?? code
+		return regions[language].of(code.toUpperCase()) ?? code
 	} catch {
 		return code
 	}
@@ -37,6 +38,19 @@ export function mixTitle(m: Pick<MixCard, 'kind' | 'name'>) {
 	if (m.kind === 'discover') return t('Scoperta settimanale')
 	if (m.kind === 'radar') return t('Radar delle novità')
 	return t('Mix {0}', m.name)
+}
+
+/** The mixes made for the user that a search names, for the Search page (owner 12/10/2026:
+ *  "top 50 italia" must find the playlist, not songs). `list`: every word of the query is in the
+ *  title; a chart also answers to its country in the other language ("top 50 italy"). `top`: the
+ *  main result, when the query is a whole title or has at least two words. */
+export function findMixes(all: Mixes, query: string): { list: MixCard[]; top?: MixCard } {
+	const seen = new Set<string>()
+	const cards = [...all.forYou, ...all.repeat, ...all.daily, ...all.artist, ...all.genre, ...all.charts, ...all.saved, ...all.savedMore].filter((m) => !seen.has(m.id) && seen.add(m.id))
+	const text = (m: MixCard) => `${mixTitle(m)} ${m.kind === 'chart' && m.name !== 'global' ? country(m.name, lang === 'it' ? 'en' : 'it') : ''}`
+	const list = cards.filter((m) => hasWords(text(m), query))
+	const exact = list.find((m) => norm(mixTitle(m)) === norm(query.trim()))
+	return { list, top: exact ?? (words(query).length >= 2 ? list[0] : undefined) }
 }
 
 export const mixSubtitle = (m: Pick<MixCard, 'artists'>) => (m.artists.length ? t('{0} e altri', m.artists.join(', ')) : '')

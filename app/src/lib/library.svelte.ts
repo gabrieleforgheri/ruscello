@@ -2,7 +2,7 @@ import { api, getPlaylist, getPlaylists, getStarred, type Album, type Artist, ty
 import { toast } from './toast.svelte.ts'
 import { t } from './i18n.ts'
 import { downloads } from './offline.svelte.ts'
-import { getMixes, isMix, mixTitle, saveMix } from './mixes.ts'
+import { getMixes, isMix, mixTitle, NO_MIXES, saveMix, type Mixes } from './mixes.ts'
 import { me } from './me.svelte.ts'
 
 /* La libreria dell'utente come la vede ogni pagina: brani, album e artisti
@@ -24,6 +24,8 @@ class Library {
 	playlists = $state<Playlist[]>(saved?.playlists ?? [])
 	/** I mix della Home salvati in libreria (si rinnovano ogni giorno). */
 	mixes = $state<Playlist[]>(saved?.mixes ?? [])
+	/** Every mix the server makes for the user (Home shelves, charts): Search looks among them. */
+	made = $state<Mixes>(NO_MIXES)
 	loaded = $state(!!saved)
 	private liked = $derived(new Set([...this.songs, ...this.albums, ...this.artists, ...this.mixes].map((x) => x.id)))
 	// su Deezer lo stesso brano ha piu' id (singolo, album, raccolte): quello
@@ -36,6 +38,7 @@ class Library {
 		this.albums = starred.album
 		this.artists = starred.artist
 		this.playlists = playlists
+		if (mixes) this.made = mixes
 		if (mixes) this.mixes = [...mixes.saved, ...mixes.savedMore].map((m) => ({ id: m.id, name: mixTitle(m), coverArt: m.coverArt }))
 		this.loaded = true
 		this.remember()

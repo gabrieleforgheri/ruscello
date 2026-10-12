@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrange, topGenres } from './sorting.ts'
+import { arrange, hasWords, topGenres } from './sorting.ts'
 import type { Song } from './subsonic.ts'
 
 const songs = [
@@ -24,4 +24,13 @@ test('topGenres: none under min songs, the most common first, at most max', () =
 	assert.deepEqual(topGenres(songs, 8, 15), [])
 	assert.deepEqual(topGenres(songs, 7, 15), ['Rap', 'Pop', 'Rock'])
 	assert.deepEqual(topGenres(songs, 7, 2), ['Rap', 'Pop'])
+})
+
+test('hasWords: every word of the query, whatever accents, case and punctuation', () => {
+	assert.ok(hasWords('Top 50 - Italia', 'top 50 italia'))
+	assert.ok(hasWords('Top 50 - Italia Italy', 'TOP 50 italy'))
+	assert.ok(hasWords('Radar delle novità', 'novita radar'))
+	assert.ok(hasWords('Top 50 - Italia', 'top 50 ita'))
+	assert.ok(!hasWords('Top 50 - Italia', 'top 50 francia'))
+	assert.ok(!hasWords('Top 50 - Italia', ' - '))
 })
