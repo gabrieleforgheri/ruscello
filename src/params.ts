@@ -301,6 +301,18 @@ export const PARAMS: Param[] = [
 		default: 200, min: 10, max: 1000, help: 'Oltre, il più vecchio esce dalla libreria.'
 	}),
 	n({
+		key: 'mixSize', section: 'consigli', group: 'Mix e radio', label: 'Brani di un mix (Daily Mix, per artista, per genere)',
+		default: 50, min: 10, max: 200, help: 'Si rifanno una volta al giorno: una modifica si vede dal giorno dopo.'
+	}),
+	n({
+		key: 'mixKnownPercent', section: 'consigli', group: 'Mix e radio', label: 'Brani che conosci in un mix (%)',
+		default: 33, min: 0, max: 100, help: 'Gli altri sono nuovi: simili ai tuoi e mai ascoltati né piaciuti. Se Deezer ne consiglia pochi, il mix si completa con brani che conosci.'
+	}),
+	n({
+		key: 'mixFreshSeeds', section: 'consigli', group: 'Mix e radio', label: 'Brani del mix usati come semi per i nuovi',
+		default: 10, min: 1, max: 30, help: 'Per ognuno si chiede a Deezer il Track Mix (una richiesta): più semi, più brani nuovi fra cui scegliere. Il mix di un genere usa la classifica del genere.'
+	}),
+	n({
 		key: 'autoplayCount', section: 'consigli', group: 'Riproduzione automatica', label: 'Brani aggiunti ogni volta',
 		default: 20, min: 1, max: 100, help: 'Quando la coda di yG Music finisce, come Spotify, continua con brani simili: quanti ne aggiunge alla volta.'
 	}),

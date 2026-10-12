@@ -45,8 +45,10 @@ test('vote: prima i consigliati da piu\' semi, mai quelli gia\' nella playlist',
 	assert.deepEqual(vote([[b, c], [c, altroId], [c, b]], [a]).map((t) => t.id), ['tr-3', 'tr-2'])
 })
 
-test('blend: tre noti e uno nuovo', () => {
-	assert.deepEqual(blend<number | string>([1, 2, 3, 4, 5, 6, 7], ['a', 'b', 'c']), [1, 2, 3, 'a', 4, 5, 6, 'b', 7])
+test('blend: la lista corta distribuita in quella lunga', () => {
+	assert.deepEqual(blend<number | string>([1, 2, 3], ['a', 'b', 'c', 'd', 'e', 'f']), [1, 'a', 'b', 2, 'c', 'd', 3, 'e', 'f'])
+	assert.deepEqual(blend<number | string>([1, 2, 3, 4, 5, 6, 7], ['a', 'b', 'c']), [1, 'a', 2, 3, 'b', 4, 5, 'c', 6, 7])
+	assert.deepEqual(blend<number | string>([1, 2], []), [1, 2])
 })
 
 test('clusters: artisti collegati dai simili, anche in una direzione sola', () => {
@@ -91,7 +93,7 @@ test('Smart Shuffle: sotto i 15 brani niente consigli', async () => {
 	assert.deepEqual(await smartPicks(other, 'liked'), [])
 })
 
-test('mix: le file compaiono solo con abbastanza brani noti, 3/4 noti e 1/4 nuovi', async () => {
+test('mix: le file compaiono solo con abbastanza brani noti, un terzo noti e il resto nuovi', async () => {
 	const restore = fakeDeezer()
 	try {
 		const u = createUser('ascolta', 'segreta', false)
@@ -99,19 +101,35 @@ test('mix: le file compaiono solo con abbastanza brani noti, 3/4 noti e 1/4 nuov
 		// artista 5: 20 brani rap ascoltati; artista 6: 2 brani soli
 		const songs = [...Array.from({ length: 20 }, (_, i) => track(200 + i, 5, 'Rap')), track(300, 6), track(301, 6)]
 		rememberAll(songs)
-		for (const t of songs) getDb().prepare("INSERT INTO listens (user_id, entity_id, at, source) VALUES (?, ?, ?, 'stream')").run(u.id, t.id, now - 3_600_000)
+		for (const t of songs) {
+			getDb().prepare("INSERT INTO listens (user_id, entity_id, at, source) VALUES (?, ?, ?, 'stream')").run(u.id, t.id, now - 3_600_000)
+			getDb().prepare('INSERT INTO plays (user_id, entity_id, play_count, last_played) VALUES (?, ?, 1, ?)').run(u.id, t.id, now - 3_600_000)
+		}
 		const list = await mixList(u.id, now)
 		assert.deepEqual(list.artist.map((m) => m.id), ['mx-ar-5'])
 		assert.deepEqual(list.genre.map((m) => [m.id, m.name]), [['mx-g-116', 'Rap']])
 		assert.deepEqual(list.daily.map((m) => m.id), ['mx-daily-1'])
+		const heard = (m: { songs: CTrack[] }) => m.songs.filter((t) => songs.some((s) => s.id === t.id)).length
+		// Deezer consiglia pochi brani nuovi: il mix si completa con tutti i noti
 		const m = (await mix(u.id, 'mx-ar-5', now))!
-		const known = m.songs.filter((t) => songs.some((s) => s.id === t.id))
-		assert.equal(known.length, 20)
-		assert.equal(m.songs.length - known.length, 6)
+		assert.equal(heard(m), 20)
+		assert.ok(m.songs.length - 20 >= 16, `${m.songs.length - 20} nuovi`)
 		assert.equal(await mix(u.id, 'mx-ar-6', now), undefined)
 		// il mix del genere prende le novita' dalla classifica del genere
 		const g = (await mix(u.id, 'mx-g-116', now))!
-		assert.equal(g.songs.filter((t) => t.artist === 'Artista 8').length, 6)
+		assert.equal(g.songs.filter((t) => t.artist === 'Artista 8').length, 8)
+		// con abbastanza brani nuovi: un terzo noti, e un brano gia' ascoltato una volta non e' nuovo
+		setSetting('mixSize', '12')
+		getDb().prepare('INSERT INTO plays (user_id, entity_id, play_count, last_played) VALUES (?, ?, 1, 0)').run(u.id, 'tr-108')
+		try {
+			const next = (await mix(u.id, 'mx-ar-5', now + 86_400_000))!
+			assert.equal(next.songs.length, 12)
+			assert.equal(heard(next), 4)
+			assert.ok(!next.songs.some((t) => t.id === 'tr-108'))
+			assert.ok(songs.some((s) => s.id === next.songs[0]!.id) && !songs.some((s) => s.id === next.songs[1]!.id))
+		} finally {
+			setSetting('mixSize', '50')
+		}
 	} finally {
 		restore()
 	}

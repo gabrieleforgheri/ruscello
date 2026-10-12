@@ -10,8 +10,9 @@ import * as playlists from './playlists.ts'
  *   (catalog.trackMix, collaborative filtering). Vince chi e' consigliato da piu'
  *   semi insieme: e' quello che "sta bene con la playlist". Uno ogni tre brani.
  * - Mix: Daily Mix (gruppi di artisti che Deezer considera vicini), mix per
- *   artista e per genere. 3/4 brani che conosci, 1/4 nuovi: dal Track Mix dei
- *   tuoi brani piu' ascoltati del mix, o dalla classifica del genere.
+ *   artista e per genere. Un terzo di brani che conosci (`mixKnownPercent`), il
+ *   resto nuovi, mai ascoltati: dal Track Mix dei tuoi brani del mix, o dalla
+ *   classifica del genere.
  * Tutto si rifa' una volta al giorno e resta uguale fino a mezzanotte su ogni
  * dispositivo: il casuale ha per seme la data. Deezer puo' non rispondere:
  * ogni chiamata ricade su vuoto. I brani nascosti ("-") si tolgono a ogni
@@ -21,7 +22,6 @@ export const SMART_MIN = 15
 const SMART_MAX = 60
 const SEEDS = 6
 const KNOWN_DAYS = 90
-const MIX_KNOWN = 38
 const LIMITS = { daily: 6, artist: 6, genre: 4 }
 const MIN_KNOWN = { daily: 15, artist: 5, genre: 15 }
 const CLUSTER_ARTISTS = 30
@@ -269,6 +269,13 @@ export function knownTracks(userId: number, now = Date.now()): Map<string, numbe
 	return weight
 }
 
+/** Of `tracks`, in order, the new ones for the user: never played nor liked (owner, 12/10/2026,
+ *  like Spotify), not snoozed nor excluded from the taste profile. */
+function unheard(userId: number, now: number, tracks: catalog.CTrack[]): catalog.CTrack[] {
+	const known = new Set([...library.playStats(userId).keys(), ...library.starredIds(userId).keys(), ...library.snoozed(userId, now), ...library.tasteExcluded(userId)])
+	return uniq(tracks, library.load<catalog.CTrack>([...known].filter((id) => id.startsWith('tr-')))).filter((t) => !known.has(t.id))
+}
+
 /** Gruppi di artisti: due stanno insieme se uno e' fra i simili dell'altro. */
 // ponytail: componenti connesse dei "related", clustering vero se i gruppi escono sbagliati
 export function clusters(artists: string[], related: Map<string, string[]>): string[][] {
@@ -383,10 +390,7 @@ async function discoverWeekly(userId: number, now: number, week: string): Promis
 	const seeds = shuffle(top, seeded(`${week}:dw:${userId}`)).slice(0, param('discoverWeeklySeeds'))
 	if (!seeds.length) return []
 	const mixes = await Promise.all(seeds.map((id) => safe(catalog.trackMix(id), [])))
-	const known = new Set([...library.playStats(userId).keys(), ...library.starredIds(userId).keys(), ...library.snoozed(userId, now), ...library.tasteExcluded(userId)])
-	return vote(mixes, library.load<catalog.CTrack>([...known].filter((id) => id.startsWith('tr-'))))
-		.filter((t) => !known.has(t.id))
-		.slice(0, param('discoverWeeklySize'))
+	return unheard(userId, now, vote(mixes, [])).slice(0, param('discoverWeeklySize'))
 }
 
 /** Release Radar: the best `releaseRadarPerRelease` songs of each release, newest first, of the
@@ -450,13 +454,13 @@ export async function mixList(userId: number, now = Date.now()) {
 	return { forYou, daily: of('daily'), artist: of('artist'), genre: of('genre'), saved: [...forYou.filter((m) => saved.includes(m.id)), ...all.filter((m) => saved.includes(m.id)).map(card), ...radios] }
 }
 
-/** Tre brani che conosci e uno nuovo, alternati. */
-export function blend<T>(known: T[], fresh: T[]): T[] {
+/** Two lists as one, the shorter spread evenly through the longer: one known, two new, one known… */
+export function blend<T>(a: T[], b: T[]): T[] {
 	const out: T[] = []
-	for (let i = 0; i < known.length; i++) {
-		out.push(known[i]!)
-		if (i % 3 === 2 && fresh[Math.floor(i / 3)]) out.push(fresh[Math.floor(i / 3)]!)
-	}
+	let i = 0
+	let j = 0
+	// next comes the list that is behind its share
+	while (i < a.length || j < b.length) out.push(j >= b.length || (i < a.length && i * b.length <= j * a.length) ? a[i++]! : b[j++]!)
 	return out
 }
 
@@ -474,18 +478,20 @@ export async function mix(userId: number, id: string, now = Date.now()) {
 	if (!found) return undefined
 	const songs = await daily(`mix:${userId}:${id}`, now, async () => {
 		const random = seeded(`${day(now)}:${id}`)
+		const size = param('mixSize')
+		const want = Math.min(found.known.length, Math.round((size * param('mixKnownPercent')) / 100))
 		// i piu' ascoltati sono sempre dentro, il resto a sorte
-		const top = found.known.slice(0, Math.ceil(MIX_KNOWN / 2))
-		const known = shuffle([...top, ...shuffle(found.known.slice(top.length), random).slice(0, MIX_KNOWN - top.length)], random)
-		const tracks = library.load<catalog.CTrack>(known)
-		const all = library.load<catalog.CTrack>([...knownTracks(userId, now).keys()])
+		const top = found.known.slice(0, Math.ceil(want / 2))
+		const rest = shuffle(found.known.slice(top.length), random)
+		const known = (n: number) => shuffle([...top, ...rest.slice(0, Math.max(0, n - top.length))], random)
 		// le novita' di un genere dalla sua classifica: il Track Mix non dice il genere
-		const mixes =
+		const similar =
 			found.kind === 'genre'
-				? [shuffle(await safe(catalog.tracksByGenre(found.name, 100, 0), []), random)]
-				: await Promise.all(found.known.slice(0, 4).map((t) => safe(catalog.trackMix(t), [])))
-		const fresh = vote(mixes, all)
-		return blend(tracks, fresh.slice(0, Math.ceil(tracks.length / 3)))
+				? shuffle(await safe(catalog.tracksByGenre(found.name, 100, 0), []), random)
+				: vote(await Promise.all(known(want).slice(0, param('mixFreshSeeds')).map((t) => safe(catalog.trackMix(t), []))), [])
+		const fresh = unheard(userId, now, similar).slice(0, size - want)
+		// few new songs from Deezer: the mix is filled with known ones, not shortened
+		return blend(library.load<catalog.CTrack>(known(size - fresh.length)), fresh)
 	})
 	const out = library.snoozed(userId, now)
 	return { ...card(found), songs: songs.filter((t) => !out.has(t.id)) }
