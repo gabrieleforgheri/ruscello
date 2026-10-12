@@ -209,7 +209,8 @@
 
 <TopBar title={playlist?.name ?? ''} {progress} {tint} />
 {#if error}
-	<Failed onretry={load} />
+	<!-- a chart never opened before is still being built (the server gives up waiting after a while) -->
+	<Failed onretry={load} text={id.startsWith('mx-top-') ? t('Classifica non ancora disponibile') : undefined} />
 {:else}
 	<Hero cover={playlist?.coverArt} title={playlist?.name} {tint} {scrollY} placeholder="playlist" band={mix && mixBand(mix)}>
 		<div class="info">

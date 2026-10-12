@@ -1,18 +1,36 @@
-import { t } from './i18n.ts'
+import { lang, t } from './i18n.ts'
 import type { Playlist, Song } from './subsonic.ts'
 
 /* I mix della Home (Daily Mix, per artista, per genere), fatti dal server
  * (src/mixes.ts) una volta al giorno. Si aprono nella pagina playlist, in
  * sola lettura: il loro id comincia per "mx-". */
 
-export type MixCard = { id: string; kind: 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar'; name: string; artists: string[]; coverArt: string }
-export type Mixes = { forYou: MixCard[]; daily: MixCard[]; artist: MixCard[]; genre: MixCard[]; saved: MixCard[] }
+export type MixCard = { id: string; kind: 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind' | 'chart'; name: string; artists: string[]; coverArt: string; featured?: boolean }
+/** `repeat` (On Repeat, Repeat Rewind), `charts` (Spotify's Top 50, every country) and `savedMore`
+ *  (the saved ones of those kinds) are keys of their own: the native 2.0.2 cannot read new kinds. */
+export type Mixes = { forYou: MixCard[]; repeat: MixCard[]; charts: MixCard[]; daily: MixCard[]; artist: MixCard[]; genre: MixCard[]; saved: MixCard[]; savedMore: MixCard[] }
+export const NO_MIXES: Mixes = { forYou: [], repeat: [], charts: [], daily: [], artist: [], genre: [], saved: [], savedMore: [] }
 
 export const isMix = (id: string) => id.startsWith('mx-')
+/** The "Show all" page of the charts shelf: the `albums` route with this as its type (Albums.svelte). */
+export const CHARTS = 'classifiche'
 /** The radio page of a song (`tr-`) or an artist (`ar-`), like Spotify's "Go to radio". */
 export const radioRoute = (seed: string) => ({ name: 'playlist' as const, id: `mx-radio-${seed}` })
 
+const regions = new Intl.DisplayNames([lang], { type: 'region' })
+/** "Italia" from `it`; the code itself when the browser does not know it. */
+function country(code: string) {
+	try {
+		return regions.of(code.toUpperCase()) ?? code
+	} catch {
+		return code
+	}
+}
+
 export function mixTitle(m: Pick<MixCard, 'kind' | 'name'>) {
+	if (m.kind === 'repeat') return 'On Repeat'
+	if (m.kind === 'rewind') return 'Repeat Rewind'
+	if (m.kind === 'chart') return t('Top 50 - {0}', m.name === 'global' ? 'Global' : country(m.name))
 	if (m.kind === 'daily') return t('Daily Mix {0}', m.name)
 	if (m.kind === 'artist') return t('Mix di {0}', m.name)
 	if (m.kind === 'radio') return t('Radio di {0}', m.name)
@@ -39,7 +57,8 @@ const get = <T>(path: string) =>
 		return r.json() as Promise<T>
 	})
 
-export const getMixes = () => get<Mixes>('/mix')
+// an older server (or a saved answer) can miss the newer keys
+export const getMixes = () => get<Partial<Mixes>>('/mix').then((m): Mixes => ({ ...NO_MIXES, ...m }))
 
 /** "Recommended" under an own playlist; `page` = how many times Refresh was pressed. */
 export const getRecommended = (id: string, page: number) => get<{ song: Song[] }>(`/consigliati/${encodeURIComponent(id)}?pagina=${page}`).then((r) => r.song)

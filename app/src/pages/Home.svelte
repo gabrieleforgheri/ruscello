@@ -18,7 +18,7 @@
 	import CollectionActions from '../components/CollectionActions.svelte'
 	import Icon from '../components/Icon.svelte'
 	import Chip from '../components/Chip.svelte'
-	import { getMixes, mixBand, mixSubtitle, mixTitle, type MixCard, type Mixes } from '../lib/mixes.ts'
+	import { CHARTS, getMixes, mixBand, mixSubtitle, mixTitle, NO_MIXES, type MixCard, type Mixes } from '../lib/mixes.ts'
 
 	/* La Home (HomeView.swift): in cima la griglia degli ultimi ascoltati, poi
 	 * le file. Le file compaiono man mano che arrivano; l'ultima Home buona si
@@ -28,9 +28,9 @@
 	type Pick = { id: string; name: string; artist?: string; coverArt?: string }
 	type HomeData = { recent: Album[]; frequent: Album[]; lately: { playlists: string[]; albums: Album[] }; forYou: Pick[]; because: { artist: { id: string; name: string }; artists: Artist[] }[]; charts: Album[]; artists: Artist[]; genres: { genre: string; albums: Album[] }[]; mixes: Mixes }
 	const SAVED = 'yg-music:home2'
-	const EMPTY: HomeData = { recent: [], frequent: [], lately: { playlists: [], albums: [] }, forYou: [], because: [], charts: [], artists: [], genres: [], mixes: { forYou: [], daily: [], artist: [], genre: [], saved: [] } }
+	const EMPTY: HomeData = { recent: [], frequent: [], lately: { playlists: [], albums: [] }, forYou: [], because: [], charts: [], artists: [], genres: [], mixes: NO_MIXES }
 	const saved: Partial<HomeData> | null = JSON.parse(localStorage.getItem(SAVED) ?? 'null')
-	// a copy saved by an older version can miss newer shelves (mixes.forYou)
+	// a copy saved by an older version can miss newer shelves (mixes.forYou, mixes.charts)
 	let data = $state<HomeData>({ ...EMPTY, ...saved, mixes: { ...EMPTY.mixes, ...saved?.mixes } })
 
 	/* Recenti veri, consigli e classifiche li compone il server (src/home.ts),
@@ -115,16 +115,16 @@
 	const shownQuick = $derived(quick.filter((x) => show(kindOf(x.route))))
 	const shownRecent = $derived(recentCards.filter((c) => show(c.kind === 'liked' ? 'playlist' : c.kind)))
 	// una pillola senza niente sotto: una riga invece della pagina vuota
-	const shelves = $derived(kind === 'playlist' ? [data.mixes.forYou, data.mixes.daily, data.mixes.artist, data.mixes.genre] : kind === 'album' ? [data.forYou, data.frequent, data.charts, data.genres] : [data.because, data.artists])
+	const shelves = $derived(kind === 'playlist' ? [data.mixes.forYou, data.mixes.repeat, data.mixes.charts, data.mixes.daily, data.mixes.artist, data.mixes.genre] : kind === 'album' ? [data.forYou, data.frequent, data.charts, data.genres] : [data.because, data.artists])
 	const nothing = $derived(kind !== 'all' && !shownQuick.length && !shownRecent.length && !shelves.some((x) => x.length))
 	const albumMenu = (a: Album) => openSheet(CollectionActions, { target: { kind: 'album', value: a } })
 	const playAlbum = async (a: Album) => player.playAll((await getAlbum(a.id)).song ?? [], { kind: 'album', title: a.name, id: a.id })
 </script>
 
-{#snippet mixShelf(title: string, mixes: MixCard[])}
+{#snippet mixShelf(title: string, mixes: MixCard[], onall?: () => void)}
 	{#if mixes.length && show('playlist')}
 		<section>
-			<SectionHeader {title} />
+			<SectionHeader {title} {onall} />
 			<Shelf items={mixes}>
 				{#snippet card(m)}
 					<Card cover={m.coverArt} title={mixTitle(m)} subtitle={mixSubtitle(m)} band={mixBand(m)} onclick={() => go({ name: 'playlist', id: m.id })} />
@@ -199,7 +199,8 @@
 				</Shelf>
 			</section>
 		{/if}
-		{@render mixShelf(t('Fatti per te'), [...data.mixes.forYou, ...data.mixes.daily])}
+		{@render mixShelf(t('Fatti per te'), [...data.mixes.forYou, ...data.mixes.repeat, ...data.mixes.daily])}
+			{@render mixShelf(t('Classifiche'), data.mixes.charts.filter((m) => m.featured), () => go({ name: 'albums', id: CHARTS, title: t('Classifiche') }))}
 		{#if data.forYou.length}{@render albumShelf(t('Consigliati per te'), data.forYou as Album[])}{/if}
 		{@render mixShelf(t('Mix dei tuoi artisti'), data.mixes.artist)}
 		{@render mixShelf(t('Mix per genere'), data.mixes.genre)}

@@ -5,18 +5,25 @@
 	import TopBar from '../components/TopBar.svelte'
 	import Card from '../components/Card.svelte'
 	import CollectionActions from '../components/CollectionActions.svelte'
+	import { CHARTS, getMixes, mixBand, mixSubtitle, mixTitle, type MixCard } from '../lib/mixes.ts'
 
-	/* "Mostra tutto" di una fila della Home (AlbumCollectionView.swift). */
+	/* "Mostra tutto" di una fila della Home (AlbumCollectionView.swift): albums, or every
+	 * country's Top 50 for the charts shelf. */
 	let { type, title }: { type: string; title: string } = $props()
 	let albums = $state<Album[]>([])
+	let charts = $state<MixCard[]>([])
 	$effect(() => {
-		albumList(type, 60).then((a) => (albums = a)).catch(() => {})
+		if (type === CHARTS) getMixes().then((m) => (charts = m.charts)).catch(() => {})
+		else albumList(type, 60).then((a) => (albums = a)).catch(() => {})
 	})
 </script>
 
 <TopBar {title} />
 <h1>{title}</h1>
 <div class="grid">
+	{#each charts as m (m.id)}
+		<Card cover={m.coverArt} title={mixTitle(m)} subtitle={mixSubtitle(m)} band={mixBand(m)} size="100%" onclick={() => go({ name: 'playlist', id: m.id })} />
+	{/each}
 	{#each albums as a (a.id)}
 		<Card cover={a.coverArt} title={a.name} subtitle={a.artist} size="100%" onclick={() => go({ name: 'album', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'album', value: a } })} />
 	{/each}
