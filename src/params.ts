@@ -281,6 +281,30 @@ export const PARAMS: Param[] = [
 		default: 30, min: 1, max: 1000, help: 'Come Spotify: i filtri a pillola compaiono da 30 brani in su.'
 	}),
 	n({
+		key: 'onRepeatDays', section: 'consigli', group: 'On Repeat e Repeat Rewind', label: 'On Repeat: ascolti degli ultimi (giorni)',
+		default: 30, min: 1, max: 365, help: 'Come Spotify: i brani più ascoltati dell\'ultimo mese. Repeat Rewind prende i più ascoltati di prima, non più sentiti in questi giorni.'
+	}),
+	n({
+		key: 'onRepeatMinPlays', section: 'consigli', group: 'On Repeat e Repeat Rewind', label: 'On Repeat: ascolti minimi di un brano',
+		default: 2, min: 1, max: 50, help: 'Un ascolto solo non è "in ripetizione".'
+	}),
+	n({
+		key: 'onRepeatSize', section: 'consigli', group: 'On Repeat e Repeat Rewind', label: 'On Repeat: brani al massimo',
+		default: 30, min: 5, max: 100, help: 'Come Spotify: 30, in ordine misto (non è una classifica).'
+	}),
+	n({
+		key: 'repeatRewindSize', section: 'consigli', group: 'On Repeat e Repeat Rewind', label: 'Repeat Rewind: brani al massimo',
+		default: 30, min: 5, max: 100, help: 'Come Spotify: 30. Contano solo gli ascolti con la data vera (dal 22/09/2026 e lo storico di Maloja), non i totali ricostruiti.'
+	}),
+	n({
+		key: 'onRepeatRefreshDays', section: 'consigli', group: 'On Repeat e Repeat Rewind', label: 'Si rifanno ogni (giorni)',
+		default: 5, min: 1, max: 30, help: 'Come Spotify: ogni 5 giorni, ferme nel mezzo e uguali su ogni dispositivo.'
+	}),
+	n({
+		key: 'onRepeatMinSongs', section: 'consigli', group: 'On Repeat e Repeat Rewind', label: 'Brani minimi perché la lista compaia',
+		default: 10, min: 1, max: 100, help: 'Sotto questa soglia la tessera non c\'è; si riprova il giorno dopo.'
+	}),
+	n({
 		key: 'likedGenresMax', section: 'consigli', group: 'Brani che ti piacciono', label: 'Filtri per genere al massimo',
 		default: 15, min: 1, max: 50, help: 'Come Spotify: i 15 generi con più brani. Il genere è quello dell\'album su Deezer, quando lo dice.'
 	}),

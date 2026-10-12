@@ -249,7 +249,7 @@ async function radio(id: string, now: number) {
 
 /* ---------- mix ---------- */
 
-export type MixKind = 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar'
+export type MixKind = 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind'
 /** Un mix come lo vede la Home: `name` e' il numero, l'artista o il genere,
  *  il titolo lo compone l'app nella sua lingua. `artists` i nomi principali,
  *  `coverArt` l'artista principale (la sua foto, da getCoverArt). */
@@ -414,16 +414,52 @@ async function releaseRadar(userId: number, now: number, week: string): Promise<
 }
 const RADAR_PLAYED = 50
 
+/* ---------- On Repeat, Repeat Rewind ---------- */
+
+/* Like Spotify (owner, 12/10/2026). On Repeat: the songs played most in the last `onRepeatDays`,
+ * at least `onRepeatMinPlays` times. Repeat Rewind: the ones played most before those days and not
+ * heard since, so a song is never in both. `onRepeatSize` / `repeatRewindSize` songs in a mixed
+ * order, not a ranking; rebuilt every `onRepeatRefreshDays` and fixed in between, stored like the
+ * weekly lists. Only listens with a real date are counted: the totals rebuilt from `plays` all
+ * carry the date of the last play (they still say a song was heard lately). No list under
+ * `onRepeatMinSongs` songs. */
+/** The first day (Rome) of the `days`-long period `now` falls in. */
+export function periodOf(now: number, days: number): string {
+	const d = Date.parse(`${romeDay(now)}T00:00:00Z`) / 86_400_000
+	return new Date((d - (d % days)) * 86_400_000).toISOString().slice(0, 10)
+}
+
+const repeat = (rewind: boolean) => async (userId: number, now: number, period: string): Promise<catalog.CTrack[]> => {
+	const since = now - param('onRepeatDays') * 86_400_000
+	const counted = `FROM listens WHERE user_id = ? AND source != 'plays' AND entity_id LIKE 'tr-%'`
+	const rows = (
+		rewind
+			? getDb()
+					.prepare(`SELECT entity_id AS id ${counted} AND at < ? AND entity_id NOT IN (SELECT entity_id FROM listens WHERE user_id = ? AND at >= ?) GROUP BY entity_id ORDER BY COUNT(*) DESC, MAX(at) DESC`)
+					.all(userId, since, userId, since)
+			: getDb().prepare(`SELECT entity_id AS id ${counted} AND at >= ? GROUP BY entity_id HAVING COUNT(*) >= ? ORDER BY COUNT(*) DESC, MAX(at) DESC`).all(userId, since, param('onRepeatMinPlays'))
+	) as { id: string }[]
+	const out = new Set([...library.snoozed(userId, now), ...library.tasteExcluded(userId)])
+	const top = library.load<catalog.CTrack>(rows.map((r) => r.id).filter((id) => !out.has(id))).slice(0, param(rewind ? 'repeatRewindSize' : 'onRepeatSize'))
+	// ponytail: disjoint only when both are built at the same moment; if one was empty and comes days later a song can be in both until the next period
+	return top.length >= param('onRepeatMinSongs') ? shuffle(top, seeded(`${period}:${rewind ? 'rw' : 'or'}:${userId}`)) : []
+}
+const repeatPeriod = (now: number) => periodOf(now, param('onRepeatRefreshDays'))
+
+/** The lists built once per period and stored. `forYou` of `/mix` carries only the first two:
+ *  yG Music for iPhone up to 2.0.2 cannot read a kind it does not know (see `mixList`). */
 const WEEKLY = {
-	'mx-dw': { kind: 'discover', day: 'discoverWeeklyDay', build: discoverWeekly },
-	'mx-rr': { kind: 'radar', day: 'releaseRadarDay', build: releaseRadar }
+	'mx-dw': { kind: 'discover', period: (now: number) => weekOf(now, param('discoverWeeklyDay')), build: discoverWeekly },
+	'mx-rr': { kind: 'radar', period: (now: number) => weekOf(now, param('releaseRadarDay')), build: releaseRadar },
+	'mx-or': { kind: 'repeat', period: repeatPeriod, build: repeat(false) },
+	'mx-rw': { kind: 'rewind', period: repeatPeriod, build: repeat(true) }
 } as const
 type WeeklyId = keyof typeof WEEKLY
 const isWeekly = (id: string): id is WeeklyId => Object.hasOwn(WEEKLY, id)
 
 /** This week's songs of a weekly list, built and stored at the first ask of the week. */
 async function weeklySongs(userId: number, id: WeeklyId, now: number): Promise<string[]> {
-	const week = weekOf(now, param(WEEKLY[id].day))
+	const week = WEEKLY[id].period(now)
 	const pref = `settimanale:${id}`
 	const stored = JSON.parse(getUserPref(userId, pref) ?? 'null') as { week: string; ids: string[] } | null
 	if (stored?.week === week) return stored.ids
@@ -445,13 +481,21 @@ async function weekly(userId: number, id: WeeklyId, now: number) {
 const weeklyCards = async (userId: number, now: number) =>
 	(await Promise.all((Object.keys(WEEKLY) as WeeklyId[]).map((id) => weekly(userId, id, now)))).filter((w) => !!w).map(({ songs: _, ...c }) => c)
 
-/** Le tre file della Home e i mix salvati (quelli che oggi esistono). */
+/** Le file della Home e i mix salvati (quelli che oggi esistono). The kinds born after yG Music
+ *  2.0.2 for iPhone travel in their own keys (`repeat`, `savedMore`): that app fails to read the
+ *  whole answer when one of the lists it knows holds a kind it does not. */
 export async function mixList(userId: number, now = Date.now()) {
-	const [all, forYou] = await Promise.all([mixesOf(userId, now), weeklyCards(userId, now)])
+	const [all, stored] = await Promise.all([mixesOf(userId, now), weeklyCards(userId, now)])
 	const of = (kind: MixKind) => all.filter((m) => m.kind === kind).map(card)
+	const forYou = stored.filter((m) => m.kind === 'discover' || m.kind === 'radar')
+	const repeat = stored.filter((m) => !forYou.includes(m))
 	const saved = savedMixes(userId)
 	const radios = (await Promise.all(saved.filter((id) => radioKey(id)).slice(0, param('savedMixesMax')).map((id) => radioCard(id).catch(() => undefined)))).filter((c) => !!c)
-	return { forYou, daily: of('daily'), artist: of('artist'), genre: of('genre'), saved: [...forYou.filter((m) => saved.includes(m.id)), ...all.filter((m) => saved.includes(m.id)).map(card), ...radios] }
+	return {
+		forYou, repeat, daily: of('daily'), artist: of('artist'), genre: of('genre'),
+		saved: [...forYou.filter((m) => saved.includes(m.id)), ...all.filter((m) => saved.includes(m.id)).map(card), ...radios],
+		savedMore: repeat.filter((m) => saved.includes(m.id))
+	}
 }
 
 /** Two lists as one, the shorter spread evenly through the longer: one known, two new, one known… */

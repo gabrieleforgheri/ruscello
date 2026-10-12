@@ -323,6 +323,62 @@ test('Discover Weekly: never heard nor liked, the same all week, new on Monday',
 	}
 })
 
+test('periodOf: periods of five Rome days', async () => {
+	const { periodOf } = await import('./mixes.ts')
+	const start = periodOf(Date.UTC(2026, 9, 12, 12), 5)
+	assert.equal(periodOf(Date.parse(start) + 4 * 86_400_000 + 3_600_000, 5), start)
+	assert.notEqual(periodOf(Date.parse(start) + 5 * 86_400_000 + 3_600_000, 5), start)
+	// 23:00 UTC of the day before is already that day in Rome
+	assert.equal(periodOf(Date.parse(start) - 3_600_000, 5), start)
+	assert.equal(periodOf(Date.parse(start) - 3 * 3_600_000, 5), new Date(Date.parse(start) - 5 * 86_400_000).toISOString().slice(0, 10))
+})
+
+test('On Repeat and Repeat Rewind: dated listens only, never both, fixed for the period, own keys in /mix', async () => {
+	const { periodOf, saveMix } = await import('./mixes.ts')
+	const u = createUser('ripete', 'segreta', false)
+	// noon of the first day of a period
+	const now = Date.parse(periodOf(Date.UTC(2026, 9, 12, 12), 5)) + 12 * 3_600_000
+	const listen = (n: number, daysAgo: number, source = 'stream') =>
+		getDb().prepare('INSERT INTO listens (user_id, entity_id, at, source) VALUES (?, ?, ?, ?)').run(u.id, `tr-${n}`, now - daysAgo * 86_400_000, source)
+	rememberAll(Array.from({ length: 40 }, (_, i) => track(700 + i)))
+	// 700-711 twice this month; 712 once; 713 only as a rebuilt total
+	for (let n = 700; n < 712; n++) [1, 2].forEach((d) => listen(n, d))
+	listen(712, 1)
+	for (let i = 0; i < 5; i++) listen(713, 3, 'plays')
+	// 720-730 two months ago (Maloja); 730 came back this week, 731 is known only from a rebuilt total
+	for (let n = 720; n <= 730; n++) listen(n, 60, 'maloja')
+	listen(730, 2)
+	listen(731, 60, 'plays')
+
+	const ids = async (id: string, at = now) => ((await mix(u.id, id, at))?.songs ?? []).map((t) => t.id).toSorted()
+	const month = Array.from({ length: 12 }, (_, i) => `tr-${700 + i}`)
+	assert.deepEqual(await ids('mx-or'), month)
+	assert.deepEqual(await ids('mx-rw'), Array.from({ length: 10 }, (_, i) => `tr-${720 + i}`))
+	// not a ranking: a mixed order
+	assert.notDeepEqual((await mix(u.id, 'mx-or', now))!.songs.map((t) => t.id), month)
+
+	// yG Music 2.0.2 reads forYou and saved: the new kinds stay out of them
+	assert.equal(await saveMix(u.id, 'mx-or', true, now), true)
+	const list = await mixList(u.id, now)
+	assert.deepEqual(list.repeat.map((c) => [c.id, c.kind]), [['mx-or', 'repeat'], ['mx-rw', 'rewind']])
+	assert.ok(![...list.forYou, ...list.saved].some((c) => c.kind === 'repeat' || c.kind === 'rewind'))
+	assert.deepEqual(list.savedMore.map((c) => c.id), ['mx-or'])
+
+	// heard meanwhile: the same until the period ends, then the song comes in
+	;[0, 0].forEach(() => listen(712, -1))
+	assert.deepEqual(await ids('mx-or', now + 2 * 86_400_000), month)
+	assert.ok((await ids('mx-or', now + 5 * 86_400_000)).includes('tr-712'))
+	// snoozed songs drop at every answer
+	hide(u.id, 'rimanda', 'tr-700', now)
+	assert.ok(!(await ids('mx-or', now + 2 * 86_400_000)).includes('tr-700'))
+
+	// too few songs: no list
+	const few = createUser('ripetepoco', 'segreta', false)
+	for (let n = 700; n < 705; n++) [1, 2].forEach((d) => getDb().prepare("INSERT INTO listens (user_id, entity_id, at, source) VALUES (?, ?, ?, 'stream')").run(few.id, `tr-${n}`, now - d * 86_400_000))
+	assert.equal(await mix(few.id, 'mx-or', now), undefined)
+	assert.deepEqual((await mixList(few.id, now)).repeat, [])
+})
+
 test('Release Radar: the best song of each recent release of followed artists, newest first', async () => {
 	const real = globalThis.fetch
 	globalThis.fetch = (async (url: string) => {
