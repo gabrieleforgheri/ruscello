@@ -1,4 +1,5 @@
 import * as catalog from './catalog.ts'
+import * as charts from './charts.ts'
 import { getDb, getUserPref, param, setUserPref, type User } from './db.ts'
 import * as library from './library.ts'
 import * as playlists from './playlists.ts'
@@ -249,7 +250,7 @@ async function radio(id: string, now: number) {
 
 /* ---------- mix ---------- */
 
-export type MixKind = 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind'
+export type MixKind = 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind' | 'chart'
 /** Un mix come lo vede la Home: `name` e' il numero, l'artista o il genere,
  *  il titolo lo compone l'app nella sua lingua. `artists` i nomi principali,
  *  `coverArt` l'artista principale (la sua foto, da getCoverArt). */
@@ -361,10 +362,10 @@ const card = ({ known: _, ...c }: Mix): MixCard => c
 
 const SAVED = 'mix-salvati'
 export const savedMixes = (userId: number): string[] => JSON.parse(getUserPref(userId, SAVED) ?? '[]')
-/** Saves only a mix the user has today or a valid radio, at most `savedMixesMax`; false otherwise. */
+/** Saves only a mix the user has today, a valid radio or a chart of the setting, at most `savedMixesMax`; false otherwise. */
 export async function saveMix(userId: number, id: string, on: boolean, now = Date.now()): Promise<boolean> {
 	const rest = savedMixes(userId).filter((m) => m !== id)
-	if (on && !radioKey(id) && !isWeekly(id) && !(await mixesOf(userId, now)).some((m) => m.id === id)) return false
+	if (on && !radioKey(id) && !isWeekly(id) && !charts.chartCode(id) && !(await mixesOf(userId, now)).some((m) => m.id === id)) return false
 	setUserPref(userId, SAVED, JSON.stringify(on ? [id, ...rest].slice(0, param('savedMixesMax')) : rest))
 	return true
 }
@@ -482,19 +483,20 @@ const weeklyCards = async (userId: number, now: number) =>
 	(await Promise.all((Object.keys(WEEKLY) as WeeklyId[]).map((id) => weekly(userId, id, now)))).filter((w) => !!w).map(({ songs: _, ...c }) => c)
 
 /** Le file della Home e i mix salvati (quelli che oggi esistono). The kinds born after yG Music
- *  2.0.2 for iPhone travel in their own keys (`repeat`, `savedMore`): that app fails to read the
- *  whole answer when one of the lists it knows holds a kind it does not. */
+ *  2.0.2 for iPhone travel in their own keys (`repeat`, `charts`, `savedMore`): that app fails to
+ *  read the whole answer when one of the lists it knows holds a kind it does not. */
 export async function mixList(userId: number, now = Date.now()) {
 	const [all, stored] = await Promise.all([mixesOf(userId, now), weeklyCards(userId, now)])
 	const of = (kind: MixKind) => all.filter((m) => m.kind === kind).map(card)
 	const forYou = stored.filter((m) => m.kind === 'discover' || m.kind === 'radar')
 	const repeat = stored.filter((m) => !forYou.includes(m))
+	const top = charts.chartCards(now)
 	const saved = savedMixes(userId)
 	const radios = (await Promise.all(saved.filter((id) => radioKey(id)).slice(0, param('savedMixesMax')).map((id) => radioCard(id).catch(() => undefined)))).filter((c) => !!c)
 	return {
-		forYou, repeat, daily: of('daily'), artist: of('artist'), genre: of('genre'),
+		forYou, repeat, charts: top, daily: of('daily'), artist: of('artist'), genre: of('genre'),
 		saved: [...forYou.filter((m) => saved.includes(m.id)), ...all.filter((m) => saved.includes(m.id)).map(card), ...radios],
-		savedMore: repeat.filter((m) => saved.includes(m.id))
+		savedMore: [...repeat, ...top].filter((m) => saved.includes(m.id))
 	}
 }
 
@@ -518,6 +520,8 @@ export async function mix(userId: number, id: string, now = Date.now()) {
 		return { ...r, songs: r.songs.filter((t, i) => i === 0 || !out.has(t.id)) }
 	}
 	if (isWeekly(id)) return weekly(userId, id, now)
+	// the same for everyone: snoozed songs stay in a chart
+	if (charts.chartCode(id)) return charts.chart(id, now)
 	const found = (await mixesOf(userId, now)).find((m) => m.id === id)
 	if (!found) return undefined
 	const songs = await daily(`mix:${userId}:${id}`, now, async () => {

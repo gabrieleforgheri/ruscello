@@ -132,6 +132,20 @@ CREATE TABLE IF NOT EXISTS spotify_artists (
   checked_at INTEGER NOT NULL
 );
 
+-- Spotify's Top 50 charts (charts.ts). spotify_tracks: Spotify song -> Deezer song, deezer_id
+-- NULL when Deezer does not have it (asked again after topChartsRetryHours). charts: the last
+-- list built for a chart, a JSON array of tr- ids in order; built_at 0 = to be rebuilt.
+CREATE TABLE IF NOT EXISTS spotify_tracks (
+  spotify_id TEXT PRIMARY KEY,
+  deezer_id TEXT,
+  checked_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS charts (
+  code TEXT PRIMARY KEY,
+  built_at INTEGER NOT NULL,
+  tracks TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS stars (
   user_id INTEGER NOT NULL,
   entity_id TEXT NOT NULL,

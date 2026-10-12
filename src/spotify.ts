@@ -121,6 +121,34 @@ async function page(url: string, ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10
 	return res?.ok ? res.text() : undefined
 }
 
+/* A public playlist's songs without keys or login (the Top 50 charts, charts.ts): the "embed" page
+ * carries them in its __NEXT_DATA__, in order, title and artists but no ISRC. The same source as the
+ * site's playlist import (yG repo, lib/importa.js). */
+export type PlaylistSong = { id: string; title: string; artist: string }
+
+/** The songs of an embed playlist page, or none when the page is not what it used to be. */
+export function parseEmbedPlaylist(html: string): PlaylistSong[] {
+	let list: unknown
+	try {
+		list = JSON.parse(html.match(/<script id="__NEXT_DATA__" type="application\/json">(.*?)<\/script>/s)?.[1] ?? 'null')?.props?.pageProps?.state?.data?.entity?.trackList
+	} catch {
+		return []
+	}
+	if (!Array.isArray(list)) return []
+	return list.slice(0, 200).flatMap((t) => {
+		const id = typeof t?.uri === 'string' ? /^spotify:track:([A-Za-z0-9]{22})$/.exec(t.uri)?.[1] : undefined
+		// artists come as "A,\u00a0B"
+		return id && typeof t.title === 'string' && typeof t.subtitle === 'string' ? [{ id, title: t.title.slice(0, 300), artist: t.subtitle.replace(/\u00a0/g, ' ').slice(0, 300) }] : []
+	})
+}
+
+export async function playlistSongs(playlistId: string): Promise<PlaylistSong[]> {
+	if (!/^[A-Za-z0-9]{22}$/.test(playlistId)) return []
+	const html = (await page(`https://open.spotify.com/embed/playlist/${playlistId}`)) ?? ''
+	// the page of a Top 50 weighs under 100 kB: anything huge is not parsed
+	return html.length > 2_000_000 ? [] : parseEmbedPlaylist(html)
+}
+
 /** Ascoltatori mensili e ascolti dei brani popolari di un artista (ar-...),
  *  per id del brano. I numeri di Spotify valgono piu' di quelli di kworb,
  *  che si aggiornano una volta al giorno. */

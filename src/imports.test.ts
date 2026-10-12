@@ -19,6 +19,9 @@ test('stessa canzone: versioni, feat. ed elenchi di artisti si riconoscono', () 
 	assert.ok(sameTrack({ title: 'So Good (feat. Kendrick Lamar)', artist: 'Jhené Aiko' }, { title: 'So Good', artist: 'Jhene Aiko' }))
 	assert.ok(sameTrack({ title: 'Sweet Dreams (Are Made of This)', artist: 'Eurythmics, Annie Lennox, Dave Stewart' }, { title: 'Sweet Dreams (Are Made of This) (Remastered)', artist: 'Eurythmics' }))
 	assert.ok(sameTrack({ title: 'September', artist: 'Earth, Wind & Fire' }, { title: 'September', artist: 'Earth, Wind & Fire' }))
+	// Spotify's charts: the guest in the title without brackets
+	assert.ok(sameTrack({ title: 'Ne vale la pena feat. Sayf', artist: '22simba, Sayf' }, { title: 'Ne vale la pena', artist: '22simba' }))
+	assert.ok(!sameTrack({ title: 'Stay with Me', artist: 'Sam Smith' }, { title: 'Stay', artist: 'Sam Smith' }))
 })
 
 test('canzone diversa: meglio non trovata che sbagliata', () => {

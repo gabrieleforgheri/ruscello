@@ -230,6 +230,33 @@ export const PARAMS: Param[] = [
 	},
 	n({ key: 'spotifyLookupsPerHour', section: 'spotify', group: 'Foto', label: 'Artisti cercati in sottofondo al massimo all\'ora', default: 600, min: 0, max: 3600, help: '0 = nessuna ricerca in sottofondo.' }),
 	n({ key: 'spotifyRecheckDays', section: 'spotify', group: 'Foto', label: 'Artista senza foto Spotify: riprova dopo (giorni)', default: 1, min: 1, max: 30 }),
+	{
+		key: 'topCharts', section: 'spotify', group: 'Classifiche', label: 'Classifiche Top 50: paese = id della playlist di Spotify', kind: 'text',
+		default: 'global=37i9dQZEVXbMDoHDwVN2tF, it=37i9dQZEVXbIQnj7RRhdSX, us=37i9dQZEVXbLRQDuF5jeBp, gb=37i9dQZEVXbLnolsZ8PSNw, es=37i9dQZEVXbNFJfN1Vw8d9, fr=37i9dQZEVXbIPWwFssbupI, de=37i9dQZEVXbJiZcmkrIHGU, ar=37i9dQZEVXbMMy2roB9myp, at=37i9dQZEVXbKNHh6NIXu36, au=37i9dQZEVXbJPcfkRz0wJ0, be=37i9dQZEVXbJNSeeHswcKB, bg=37i9dQZEVXbNfM2w2mq1B8, bo=37i9dQZEVXbJqfMFK4d691, br=37i9dQZEVXbMXbN3EUUhlg, by=37i9dQZEVXbIYfjSLbWr4V, ca=37i9dQZEVXbKj23U1GF4IR, cl=37i9dQZEVXbL0GavIqMTeb, co=37i9dQZEVXbOa2lmxNORXQ, cr=37i9dQZEVXbMZAjGMynsQX, cz=37i9dQZEVXbIP3c3fqVrJY, dk=37i9dQZEVXbL3J0k32lWnN, do=37i9dQZEVXbKAbrMR8uuf7, ec=37i9dQZEVXbJlM6nvL1nD1, ee=37i9dQZEVXbLesry2Qw2xS, eg=37i9dQZEVXbLn7RQmT5Xv2, fi=37i9dQZEVXbMxcczTSoGwZ, gr=37i9dQZEVXbJqdarpmTJDL, gt=37i9dQZEVXbLy5tBFyQvd4, hk=37i9dQZEVXbLwpL8TjsxOG, hn=37i9dQZEVXbJp9wcIM9Eo5, hu=37i9dQZEVXbNHwMxAkvmF8, id=37i9dQZEVXbObFQZ3JLcXt, ie=37i9dQZEVXbKM896FDX8L1, il=37i9dQZEVXbJ6IpvItkve3, in=37i9dQZEVXbLZ52XmnySJg, is=37i9dQZEVXbKMzVsSGQ49S, jp=37i9dQZEVXbKXQ4mDTEBXq, kz=37i9dQZEVXbM472oKPNKzS, lt=37i9dQZEVXbMx56Rdq5lwc, lu=37i9dQZEVXbKGcyg6TFGx6, lv=37i9dQZEVXbJWuzDrTxbKS, ma=37i9dQZEVXbJU9eQpX8gPT, mx=37i9dQZEVXbO3qyFxbkOE1, my=37i9dQZEVXbJlfUljuZExa, ng=37i9dQZEVXbKY7jLzlJ11V, ni=37i9dQZEVXbISk8kxnzfCq, nl=37i9dQZEVXbKCF6dqVpDkS, no=37i9dQZEVXbJvfa0Yxg7E7, nz=37i9dQZEVXbM8SIrkERIYl, pa=37i9dQZEVXbKypXHVwk1f0, pk=37i9dQZEVXbJkgIdfsJyTw, py=37i9dQZEVXbNOUPGj7tW6T, se=37i9dQZEVXbLoATJ81JYXz, sv=37i9dQZEVXbLxoIml4MYkT',
+		pattern: '\\s*((?:[a-z]{2}|global)\\s*=\\s*[A-Za-z0-9]{22}\\s*(,\\s*(?:[a-z]{2}|global)\\s*=\\s*[A-Za-z0-9]{22}\\s*)*)?', patternHelp: 'coppie "it=<id di 22 caratteri>" separate da virgole; il paese è il codice di due lettere, o global',
+		help: 'Le playlist "Top 50 - <paese>" di Spotify che yG Music mostra come classifiche, in quest\'ordine. L\'id è l\'ultima parte del link della playlist. Vuoto: nessuna classifica.'
+	},
+	{
+		key: 'topChartsFeatured', section: 'spotify', group: 'Classifiche', label: 'Classifiche in evidenza nella Home', kind: 'text', default: 'global,it,us,gb,es,fr,de',
+		pattern: '\\s*((?:[a-z]{2}|global)\\s*(,\\s*(?:[a-z]{2}|global)\\s*)*)?', patternHelp: 'codici separati da virgole',
+		help: 'Le altre stanno dietro "Mostra tutto".'
+	},
+	n({
+		key: 'topChartsRefreshHours', section: 'spotify', group: 'Classifiche', label: 'Una classifica si rilegge da Spotify dopo (ore)',
+		default: 6, min: 1, max: 168, help: 'Spotify le aggiorna una volta al giorno. Nel frattempo vale l\'ultima letta; rileggerla costa una pagina e la ricerca su Deezer dei soli brani nuovi.'
+	}),
+	n({
+		key: 'topChartsRetryHours', section: 'spotify', group: 'Classifiche', label: 'Brano non trovato su Deezer: riprova dopo (ore)',
+		default: 24, min: 1, max: 720, help: 'Fino ad allora la classifica resta senza quel brano.'
+	}),
+	n({
+		key: 'topChartsWaitSeconds', section: 'spotify', group: 'Classifiche', label: 'Prima apertura di una classifica: attesa al massimo (secondi)',
+		default: 30, min: 0, max: 120, help: 'Una classifica mai letta si prepara in una ventina di secondi; se ce ne sono altre in coda (dopo un aggiornamento del server) oltre questa attesa risulta non ancora disponibile.'
+	}),
+	n({
+		key: 'topChartsPauseMs', section: 'spotify', group: 'Classifiche', label: 'Pausa dopo ogni brano cercato su Deezer (millisecondi)',
+		default: 200, min: 0, max: 5000, help: 'Le classifiche si preparano un brano alla volta, per non togliere richieste a chi sta ascoltando.'
+	}),
 
 	/* ---------- consigli ---------- */
 	n({

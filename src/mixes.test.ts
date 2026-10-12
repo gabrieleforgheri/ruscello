@@ -14,6 +14,8 @@ process.env.RUSCELLO_SECRET ??= 'x'.repeat(64)
 initSecrets(dir)
 initDb(dir)
 const user = createUser('mix', 'segreta', false)
+// no Spotify charts here: mixList would read them from the network (charts.test.ts)
+setSetting('topCharts', '')
 
 const track = (n: number, artist = n % 3, genre?: string): CTrack => ({
 	id: `tr-${n}`, kind: 'track', deezerId: String(n), title: `Brano ${n}`,

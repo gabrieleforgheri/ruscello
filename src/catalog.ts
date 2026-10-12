@@ -1443,9 +1443,10 @@ export async function ensureTracks(ids: string[]) {
 
 export type ForeignTrack = { title: string; artist: string; isrc?: string }
 
-/** "Song - Remastered 2011", "Song (feat. X)", "Song [Live]": la parte che
+/** "Song - Remastered 2011", "Song (feat. X)", "Song [Live]", "Song feat. X": la parte che
  *  conta per dire che e' la stessa canzone. */
-const coreTitle = (t: string) => norm(t.replace(/\s+-\s+.*$/, '').replace(/[([].*$/, '')) || norm(t)
+const plainTitle = (t: string) => t.replace(/\s+-\s+.*$/, '').replace(/[([].*$/, '').replace(/\s+(feat|ft)\.?\s.*$/i, '').trim()
+const coreTitle = (t: string) => norm(plainTitle(t)) || norm(t)
 
 /** Vero se il brano di Deezer e' quello descritto. L'artista della sorgente
  *  puo' essere un elenco ("Eurythmics, Annie Lennox, Dave Stewart"): basta
@@ -1471,7 +1472,9 @@ export async function findTrack(want: ForeignTrack): Promise<CTrack | undefined>
 	}
 	const clean = (s: string) => s.replace(/"/g, ' ').trim()
 	const first = clean(want.artist.split(/,|&| feat\.? /i)[0] ?? want.artist)
-	for (const q of [`artist:"${first}" track:"${clean(want.title.replace(/\s+-\s+.*$/, ''))}"`, `${first} ${clean(want.title)}`]) {
+	// the last one for Spotify's "Song (with X)" and "Song feat. X": Deezer finds nothing with the guests in the title
+	const queries = [`artist:"${first}" track:"${clean(want.title.replace(/\s+-\s+.*$/, ''))}"`, `${first} ${clean(want.title)}`, `${first} ${clean(plainTitle(want.title) || want.title)}`]
+	for (const q of new Set(queries)) {
 		const found = await dz<{ data?: Raw[] }>(`/search/track?limit=5&q=${encodeURIComponent(q)}`)
 		const hit = (found.data ?? []).map((raw) => toTrack(raw)).find((t) => sameTrack(want, t))
 		if (hit) {
