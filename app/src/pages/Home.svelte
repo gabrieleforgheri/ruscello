@@ -189,6 +189,10 @@
 				{/each}
 			</div>
 		{/if}
+		<!-- The order of Spotify's Home (owner 12/10/2026): made for you, jump back in, recently played, the
+		     mixes, more like an artist, recommendations, favourite artists, and only then charts and trends. -->
+		{@render mixShelf(t('Fatti per te'), [...data.mixes.forYou, ...data.mixes.repeat, ...data.mixes.daily])}
+		{#if data.frequent.length}{@render albumShelf(t('Torna ad ascoltare'), data.frequent, 'frequent')}{/if}
 		{#if shownRecent.length}
 			<section>
 				<SectionHeader title={t('Ascoltati di recente')} onall={() => go({ name: 'history' })} />
@@ -199,9 +203,6 @@
 				</Shelf>
 			</section>
 		{/if}
-		{@render mixShelf(t('Fatti per te'), [...data.mixes.forYou, ...data.mixes.repeat, ...data.mixes.daily])}
-			{@render mixShelf(t('Classifiche'), data.mixes.charts.filter((m) => m.featured), () => go({ name: 'albums', id: CHARTS, title: t('Classifiche') }))}
-		{#if data.forYou.length}{@render albumShelf(t('Consigliati per te'), data.forYou as Album[])}{/if}
 		{@render mixShelf(t('Mix dei tuoi artisti'), data.mixes.artist)}
 		{@render mixShelf(t('Mix per genere'), data.mixes.genre)}
 		{#each show('artist') ? data.because : [] as b (b.artist.id)}
@@ -214,7 +215,7 @@
 				</Shelf>
 			</section>
 		{/each}
-		{#if data.frequent.length}{@render albumShelf(t('Torna ad ascoltare'), data.frequent, 'frequent')}{/if}
+		{#if data.forYou.length}{@render albumShelf(t('Consigliati per te'), data.forYou as Album[])}{/if}
 		{#if data.artists.length && show('artist')}
 			<section>
 				<SectionHeader title={t('I tuoi artisti preferiti')} />
@@ -225,6 +226,7 @@
 				</Shelf>
 			</section>
 		{/if}
+		{@render mixShelf(t('Classifiche'), data.mixes.charts.filter((m) => m.featured), () => go({ name: 'albums', id: CHARTS, title: t('Classifiche') }))}
 		{#if data.charts.length}{@render albumShelf(t('Di tendenza'), data.charts)}{/if}
 		{#each show('album') ? data.genres : [] as g (g.genre)}
 			<section>
