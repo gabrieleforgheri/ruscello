@@ -29,6 +29,7 @@
 <script lang="ts">
 	import { getGenres, search, type Genre, type SearchResult } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
+	import { settings } from '../lib/settings.svelte.ts'
 	import { Selection } from '../lib/selection.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
@@ -247,7 +248,7 @@
 				{#if (scope === 'all' || scope === 'song') && result.song.length}
 					{#if scope === 'all'}<h2 class="section">{t('Brani')}</h2>{/if}
 					{#each scope === 'all' ? result.song.slice(0, 4) : result.song as song, i (song.id)}
-						<SongRow {song} onplay={() => (unfocus(), remember({ kind: 'song', value: song }), player.playList(result!.song, i, context))} select={sel.row(i)} />
+						<SongRow {song} onplay={() => (unfocus(), remember({ kind: 'song', value: song }), settings.autoplay ? player.playList([song], 0, context) : player.playList(result!.song, i, context))} select={sel.row(i)} />
 					{/each}
 				{/if}
 				{#if (scope === 'all' || scope === 'artist') && result.artist.length}
