@@ -13,6 +13,7 @@
 	import { layout, togglePanel } from '../lib/layout.svelte.ts'
 	import { thisDevice } from '../lib/connect.svelte.ts'
 	import type { Song } from '../lib/subsonic.ts'
+	import { openSongMenu } from '../lib/menus.ts'
 
 	/** embedded: nel pannello a destra del computer, invece che sopra il player */
 	let { embedded = false }: { embedded?: boolean } = $props()
@@ -72,7 +73,7 @@
 	</header>
 	<div class="scroll">
 		{#if current}
-			<div class="row now">
+			<div class="row now" role="presentation" oncontextmenu={(ev) => (ev.preventDefault(), openSongMenu(ev, current))}>
 				<div class="art"><Cover id={current.coverArt} size={120} /></div>
 				<div class="text">
 					<p class="title ellipsis">{#if player.playing}<Equalizer />{/if}{current.title}</p>
@@ -97,7 +98,7 @@
 				{/if}
 				<li class="swipe" data-row>
 					{#if (dx[e.key] ?? 0) < -4}<span class="hint" style:opacity={Math.min(1, -(dx[e.key] ?? 0) / THRESHOLD)}><Icon name="close" size={20} weight={2.4} /></span>{/if}
-					<div class="row" style:transform={dx[e.key] ? `translateX(${dx[e.key]}px)` : undefined} use:drag={swipe(e.key)}>
+					<div class="row" role="presentation" style:transform={dx[e.key] ? `translateX(${dx[e.key]}px)` : undefined} use:drag={swipe(e.key)} oncontextmenu={(ev) => (ev.preventDefault(), openSongMenu(ev, e.song, { onremoveQueue: () => player.remove(e.key) }))}>
 						<button class="jump" onclick={() => settled() && player.jump(e.key)}>
 							<span class="art"><Cover id={e.song.coverArt} size={120} /></span>
 							<span class="text">

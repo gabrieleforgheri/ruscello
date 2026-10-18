@@ -8,6 +8,7 @@
 	import { go } from '../lib/router.svelte.ts'
 	import { css, tintOf } from '../lib/color.ts'
 	import { lang, t } from '../lib/i18n.ts'
+	import { handleCollectionMenu } from '../lib/menus.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import SongRow from '../components/SongRow.svelte'
 	import PlayButton from '../components/PlayButton.svelte'
@@ -93,7 +94,7 @@
 		<SectionHeader {title} onall={list.length > 6 ? () => go({ name: 'artist-albums', id }) : undefined} />
 		<Shelf items={list.slice(0, 12)}>
 			{#snippet card(a)}
-				<Card cover={a.coverArt} title={a.name} subtitle={a.year ? String(a.year) : ''} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'album', value: a } })} />
+				<Card cover={a.coverArt} title={a.name} subtitle={a.year ? String(a.year) : ''} onclick={() => go({ name: 'album', id: a.id })} onmenu={(e) => handleCollectionMenu(e, { kind: 'album', value: a })} />
 			{/snippet}
 		</Shelf>
 	</section>
@@ -103,7 +104,7 @@
 {#if error}
 	<Failed onretry={load} />
 {:else}
-	<header style:height="{HEADER}px">
+	<header role="presentation" style:height="{HEADER}px" oncontextmenu={(e) => artist && (e.preventDefault(), handleCollectionMenu(e, { kind: 'artist', value: artist }, { onpage: true }))}>
 		<div class="photo" style:background={tint} style:height="{HEADER + stretch}px" style:transform="translateY({-stretch + Math.max(0, scrollY) * 0.4}px)">
 			<!-- after the Spotify answer (≤1.5 s): Deezer's photo first, then the header, flashed -->
 			{#if statsReady && (stats.header ?? stats.avatar ?? photo)}<img src={stats.header ?? stats.avatar ?? photo} alt="" />{/if}
@@ -117,7 +118,7 @@
 	<div class="actions">
 		{#if artist}
 			<button class="pill press-soft" class:on={followed} onclick={() => artist && library.toggle({ kind: 'artist', value: artist })}>{followed ? t('Segui già') : t('Segui')}</button>
-			<button class="icon press" onclick={() => artist && openSheet(CollectionActions, { target: { kind: 'artist', value: artist }, onpage: true })} aria-label={t('Altre opzioni')}><Icon name="more" size={22} /></button>
+			<button class="icon press" onclick={(e) => artist && handleCollectionMenu(e, { kind: 'artist', value: artist }, { onpage: true })} aria-label={t('Altre opzioni')}><Icon name="more" size={22} /></button>
 		{/if}
 		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(false)} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
 		<span class="grow"></span>
@@ -143,7 +144,7 @@
 			<SectionHeader title={t('Appare in')} />
 			<Shelf items={appearsOn.slice(0, 12)}>
 				{#snippet card(a)}
-					<Card cover={a.coverArt} title={a.name} subtitle={a.artist ?? ''} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'album', value: a } })} />
+					<Card cover={a.coverArt} title={a.name} subtitle={a.artist ?? ''} onclick={() => go({ name: 'album', id: a.id })} onmenu={(e) => handleCollectionMenu(e, { kind: 'album', value: a })} />
 				{/snippet}
 			</Shelf>
 		</section>
@@ -153,7 +154,7 @@
 			<SectionHeader title={t('Ai fan piace anche')} />
 			<Shelf items={similar}>
 				{#snippet card(a)}
-					<Card src={a.artistImageUrl} cover={a.artistImageUrl ? undefined : a.id} title={a.name} subtitle={t('Artista')} round onclick={() => go({ name: 'artist', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'artist', value: a } })} />
+					<Card src={a.artistImageUrl} cover={a.artistImageUrl ? undefined : a.id} title={a.name} subtitle={t('Artista')} round onclick={() => go({ name: 'artist', id: a.id })} onmenu={(e) => handleCollectionMenu(e, { kind: 'artist', value: a })} />
 				{/snippet}
 			</Shelf>
 		</section>

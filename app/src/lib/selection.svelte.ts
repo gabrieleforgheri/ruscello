@@ -1,18 +1,9 @@
 import { untrack } from 'svelte'
 import type { Song } from './subsonic.ts'
-import { player } from './player.svelte.ts'
-import { library, isOwn } from './library.svelte.ts'
-import { openContextMenu, type MenuItem } from './contextmenu.svelte.ts'
-import { addToPlaylist, newPlaylist } from './save.ts'
-import { go } from './router.svelte.ts'
-import { toast } from './toast.svelte.ts'
-import { t, tn } from './i18n.ts'
+import { openContextMenu } from './contextmenu.svelte.ts'
+import { tn } from './i18n.ts'
 import { pick, SONGS } from './selection.ts'
-import { share, songRoute } from './share.ts'
-import { radioRoute } from './mixes.ts'
-import { hiddenState, isHiddenIn, isSnoozed, isTasteExcluded, toggleHiddenIn, toggleSnooze, toggleTaste } from './hidden.svelte.ts'
-import { openSheet } from './sheet.svelte.ts'
-import CreditsCard from '../components/CreditsCard.svelte'
+import { songMenuItems } from './menus.ts'
 
 /* The selected rows of a track list on the computer (SongRow `select`), like
  * Spotify desktop: a click selects, a double-click plays; right-click, ⋯ and
@@ -130,40 +121,7 @@ export class Selection {
 		}
 	}
 
-	#items(): (MenuItem | null)[] {
-		const songs = this.#picked()
-		const ids = songs.map((s) => s.id)
-		const one = songs.length === 1 ? songs[0] : undefined
-		const liked = songs.every((s) => library.has(s))
-		const remove = this.removal()
-		const mine = library.playlists.filter(isOwn)
-		return [
-			{ icon: 'list', label: t('Aggiungi alla coda'), run: () => (player.enqueue(songs, 'last'), toast(t('Aggiunto alla coda'))) },
-			{ icon: 'queue', label: t('Riproduci dopo'), run: () => (player.enqueue(songs, 'next'), toast(t('Riproduci dopo'))) },
-			{ icon: liked ? 'heart-fill' : 'heart', accent: liked, label: liked ? t('Rimuovi dai brani che ti piacciono') : t('Aggiungi ai brani che ti piacciono'), run: () => library.setLiked(songs, !liked) },
-			...(remove ? [{ icon: 'minus-circle', label: t('Rimuovi da questa playlist'), run: remove } satisfies MenuItem] : []),
-			{
-				icon: 'plus',
-				label: t('Aggiungi a una playlist'),
-				sub: [{ icon: 'plus', label: t('Nuova playlist'), run: () => newPlaylist(ids) }, ...(mine.length ? [null] : []), ...mine.map((p): MenuItem => ({ icon: 'playlist', label: p.name, run: () => addToPlaylist(p.id, p.name, ids) }))]
-			},
-			...(one ? [null, { icon: 'radio', label: t('Vai alla radio del brano'), run: () => go(radioRoute(one.id)) } satisfies MenuItem] : []),
-			...(one?.artistId || one?.albumId ? [null] : []),
-			...(one?.artistId ? [{ icon: 'artist', label: t("Vai all'artista"), run: () => go({ name: 'artist', id: one.artistId! }) } satisfies MenuItem] : []),
-			...(one?.albumId ? [{ icon: 'album', label: t("Vai all'album"), run: () => go({ name: 'album', id: one.albumId! }) } satisfies MenuItem] : []),
-			...(one ? hideItems(one, this.#list?.()) : []),
-			...(one ? [{ icon: 'note', label: t('Mostra i crediti'), run: () => openSheet(CreditsCard, { song: one, full: true }) } satisfies MenuItem] : []),
-			...(one && songRoute(one) ? [null, { icon: 'share', label: t('Copia il link del brano'), run: () => share(songRoute(one)!, one.title) } satisfies MenuItem] : [])
-		]
+	#items() {
+		return songMenuItems(this.#picked(), { remove: this.removal(), list: this.#list?.() })
 	}
-}
-
-/** "Hide song" (in an album or a playlist not one's own), "Snooze", taste profile: like Spotify. */
-function hideItems(song: Song, list?: { id: string; title: string }): (MenuItem | null)[] {
-	return [
-		null,
-		...(list ? [{ icon: 'minus-circle', label: isHiddenIn(list.id, song.id) ? t('Mostra il brano') : t('Nascondi il brano'), run: () => toggleHiddenIn(list, song) } satisfies MenuItem] : []),
-		{ icon: 'clock', label: isSnoozed(song.id) ? t('Annulla il posticipo') : t('Posticipa per {0} giorni', hiddenState.snoozeDays), run: () => toggleSnooze(song) },
-		{ icon: 'minus-circle', label: isTasteExcluded(song.id) ? t('Includi nel profilo dei gusti') : t('Escludi dal profilo dei gusti'), run: () => toggleTaste(song) }
-	]
 }

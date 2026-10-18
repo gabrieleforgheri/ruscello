@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { albumList, getAlbum, getGenres, getStarred, type Album, type Artist } from '../lib/subsonic.ts'
+	import { albumList, getAlbum, getGenres, getStarred, type Album, type Artist, type Playlist } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { go, type Route } from '../lib/router.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { recents } from '../lib/recents.svelte.ts'
+	import { handleCollectionMenu } from '../lib/menus.ts'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { downloads } from '../lib/offline.svelte.ts'
 	import { online } from '../lib/network.svelte.ts'
@@ -117,8 +118,25 @@
 	// una pillola senza niente sotto: una riga invece della pagina vuota
 	const shelves = $derived(kind === 'playlist' ? [data.mixes.forYou, data.mixes.repeat, data.mixes.charts, data.mixes.daily, data.mixes.artist, data.mixes.genre] : kind === 'album' ? [data.forYou, data.frequent, data.charts, data.genres] : [data.because, data.artists])
 	const nothing = $derived(kind !== 'all' && !shownQuick.length && !shownRecent.length && !shelves.some((x) => x.length))
-	const albumMenu = (a: Album) => openSheet(CollectionActions, { target: { kind: 'album', value: a } })
+	const albumMenu = (a: Album, e?: MouseEvent) => handleCollectionMenu(e, { kind: 'album', value: a })
 	const playAlbum = async (a: Album) => player.playAll((await getAlbum(a.id)).song ?? [], { kind: 'album', title: a.name, id: a.id })
+
+	function handleTileMenu(e: MouseEvent, tile: Tile) {
+		e.preventDefault()
+		if (tile.liked) return handleCollectionMenu(e, { kind: 'liked' })
+		if (tile.album) return handleCollectionMenu(e, { kind: 'album', value: tile.album })
+		if (tile.route.name === 'playlist' && 'id' in tile.route) {
+			const id = tile.route.id
+			const p = library.playlists.find((x) => x.id === id) ?? ({ id, name: tile.title, coverArt: tile.cover } as Playlist)
+			return handleCollectionMenu(e, { kind: 'playlist', value: p })
+		}
+		if (tile.route.name === 'artist' && 'id' in tile.route) {
+			return handleCollectionMenu(e, { kind: 'artist', value: { id: tile.route.id, name: tile.title, artistImageUrl: tile.cover } as Artist })
+		}
+		if (tile.route.name === 'album' && 'id' in tile.route) {
+			return handleCollectionMenu(e, { kind: 'album', value: { id: tile.route.id, name: tile.title, coverArt: tile.cover } as Album })
+		}
+	}
 </script>
 
 {#snippet mixShelf(title: string, mixes: MixCard[], onall?: () => void)}
@@ -127,7 +145,7 @@
 			<SectionHeader {title} {onall} />
 			<Shelf items={mixes}>
 				{#snippet card(m)}
-					<Card cover={m.coverArt} title={mixTitle(m)} subtitle={mixSubtitle(m)} band={mixBand(m)} onclick={() => go({ name: 'playlist', id: m.id })} />
+					<Card cover={m.coverArt} title={mixTitle(m)} subtitle={mixSubtitle(m)} band={mixBand(m)} onclick={() => go({ name: 'playlist', id: m.id })} onmenu={(e) => handleCollectionMenu(e, { kind: 'playlist', value: { id: m.id, name: mixTitle(m), coverArt: m.coverArt } as Playlist })} />
 				{/snippet}
 			</Shelf>
 		</section>
@@ -140,7 +158,7 @@
 		<SectionHeader {title} onall={type ? () => go({ name: 'albums', id: type, title }) : undefined} />
 		<Shelf items={albums}>
 			{#snippet card(a)}
-				<Card cover={a.coverArt} title={a.name} subtitle={a.artist} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => albumMenu(a)} onplay={() => playAlbum(a)} />
+				<Card cover={a.coverArt} title={a.name} subtitle={a.artist} onclick={() => go({ name: 'album', id: a.id })} onmenu={(e) => albumMenu(a, e)} onplay={() => playAlbum(a)} />
 			{/snippet}
 		</Shelf>
 	</section>
@@ -181,7 +199,7 @@
 		{#if shownQuick.length}
 			<div class="quick">
 				{#each shownQuick as tile (tile.key)}
-					<button class="tile press-soft" onclick={() => go(tile.route)} oncontextmenu={(e) => tile.album && (e.preventDefault(), albumMenu(tile.album))}>
+					<button class="tile press-soft" onclick={() => go(tile.route)} oncontextmenu={(e) => handleTileMenu(e, tile)}>
 						{#if tile.liked}<div class="art liked"><Icon name="heart-fill" size={20} /></div>
 						{:else}<div class="art"><Cover id={tile.cover} size={120} round={tile.round} /></div>{/if}
 						<span>{tile.title}</span>
@@ -198,7 +216,7 @@
 				<SectionHeader title={t('Ascoltati di recente')} onall={() => go({ name: 'history' })} />
 				<Shelf items={shownRecent}>
 					{#snippet card(c)}
-						<Card cover={c.cover} title={c.title} subtitle={c.subtitle} round={c.kind === 'artist'} onclick={() => go(c.kind === 'artist' ? { name: 'artist', id: c.id } : c.kind === 'playlist' ? { name: 'playlist', id: c.id } : { name: 'album', id: c.id })} />
+						<Card cover={c.cover} title={c.title} subtitle={c.subtitle} round={c.kind === 'artist'} onclick={() => go(c.kind === 'artist' ? { name: 'artist', id: c.id } : c.kind === 'playlist' ? { name: 'playlist', id: c.id } : { name: 'album', id: c.id })} onmenu={(e) => handleCollectionMenu(e, c.kind === 'artist' ? { kind: 'artist', value: { id: c.id, name: c.title, artistImageUrl: c.cover } as Artist } : c.kind === 'playlist' ? { kind: 'playlist', value: { id: c.id, name: c.title, coverArt: c.cover } as Playlist } : { kind: 'album', value: { id: c.id, name: c.title, coverArt: c.cover } as Album })} />
 					{/snippet}
 				</Shelf>
 			</section>
@@ -210,7 +228,7 @@
 				<SectionHeader title={t('Se ti piace {0}', b.artist.name)} />
 				<Shelf items={b.artists}>
 					{#snippet card(a)}
-						<Card src={a.artistImageUrl} cover={a.artistImageUrl ? undefined : a.id} title={a.name} subtitle={t('Artista')} round onclick={() => go({ name: 'artist', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'artist', value: a } })} />
+						<Card src={a.artistImageUrl} cover={a.artistImageUrl ? undefined : a.id} title={a.name} subtitle={t('Artista')} round onclick={() => go({ name: 'artist', id: a.id })} onmenu={(e) => handleCollectionMenu(e, { kind: 'artist', value: a })} />
 					{/snippet}
 				</Shelf>
 			</section>
@@ -221,7 +239,7 @@
 				<SectionHeader title={t('I tuoi artisti preferiti')} />
 				<Shelf items={data.artists}>
 					{#snippet card(a)}
-						<Card src={a.artistImageUrl} cover={a.artistImageUrl ? undefined : a.id} title={a.name} subtitle={t('Artista')} round onclick={() => go({ name: 'artist', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'artist', value: a } })} />
+						<Card src={a.artistImageUrl} cover={a.artistImageUrl ? undefined : a.id} title={a.name} subtitle={t('Artista')} round onclick={() => go({ name: 'artist', id: a.id })} onmenu={(e) => handleCollectionMenu(e, { kind: 'artist', value: a })} />
 					{/snippet}
 				</Shelf>
 			</section>
@@ -233,7 +251,7 @@
 				<SectionHeader title={t('Il meglio di {0}', g.genre)} onall={() => go({ name: 'genre', id: g.genre })} />
 				<Shelf items={g.albums}>
 					{#snippet card(a)}
-						<Card cover={a.coverArt} title={a.name} subtitle={a.artist} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => albumMenu(a)} onplay={() => playAlbum(a)} />
+						<Card cover={a.coverArt} title={a.name} subtitle={a.artist} onclick={() => go({ name: 'album', id: a.id })} onmenu={(e) => albumMenu(a, e)} onplay={() => playAlbum(a)} />
 					{/snippet}
 				</Shelf>
 			</section>

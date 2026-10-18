@@ -48,6 +48,7 @@
 	import CollectionActions from '../components/CollectionActions.svelte'
 	import SongActions from '../components/SongActions.svelte'
 	import Failed from '../components/Failed.svelte'
+	import { handleCollectionMenu, openSongMenu, openCollectionMenu } from '../lib/menus.ts'
 
 	/* Cerca (SearchView.swift): a riposo i generi da sfogliare; toccando il
 	 * campo si passa alla ricerca, con le ricerche recenti finche' non si
@@ -97,7 +98,14 @@
 	const unfocus = () => (document.activeElement as HTMLElement | null)?.blur()
 	const open = (item: Recent) => (unfocus(), openRecent(item))
 	// Riproduci dopo, Aggiungi alla coda e il resto: il menu del brano, dell'album o dell'artista
-	const menu = (item: Recent) => (unfocus(), item.kind === 'song' ? openSheet(SongActions, { song: item.value }) : openSheet(CollectionActions, { target: item }))
+	const menu = (item: Recent, e?: MouseEvent) => {
+		unfocus()
+		if (e && layout.desktop) {
+			if (item.kind === 'song') return openSongMenu(e, item.value)
+			return openCollectionMenu(e, item)
+		}
+		item.kind === 'song' ? openSheet(SongActions, { song: item.value }) : openSheet(CollectionActions, { target: item })
+	}
 
 	function start() {
 		searching = true
@@ -139,7 +147,7 @@
 </script>
 
 {#snippet line(item: Recent, removable: boolean)}
-	<div class="line" oncontextmenu={(e) => (e.preventDefault(), menu(item))} role="presentation">
+	<div class="line" oncontextmenu={(e) => (e.preventDefault(), menu(item, e))} role="presentation">
 		<!-- un brano e' una riga brano vera: si scorre per metterlo in coda -->
 		{#if item.kind === 'song'}<div class="song"><SongRow song={item.value} onplay={() => open(item)} /></div>
 		{:else}
@@ -154,7 +162,7 @@
 				</p>
 			</div>
 		</button>
-		<button class="dots" onclick={() => menu(item)} aria-label={t('Altre opzioni per {0}', item.value.name)}><Icon name="more" size={18} /></button>
+		<button class="dots" onclick={(e) => menu(item, e)} aria-label={t('Altre opzioni per {0}', item.value.name)}><Icon name="more" size={18} /></button>
 		{/if}
 		{#if removable}
 			<button class="x" onclick={() => forget(item.value.id)} aria-label={t('Rimuovi {0} dalle ricerche recenti', item.kind === 'song' ? item.value.title : item.value.name)}><Icon name="close" size={16} /></button>
@@ -224,7 +232,7 @@
 					{@const m = mixes.top}
 					<h2 class="section">{t('Risultato principale')}</h2>
 					<div class="top-card">
-						<button class="top-open press-soft" onclick={() => (unfocus(), go({ name: 'playlist', id: m.id }))} oncontextmenu={(e) => (e.preventDefault(), unfocus(), openSheet(CollectionActions, { target: { kind: 'playlist', value: { id: m.id, name: mixTitle(m), coverArt: m.coverArt } } }))}>
+						<button class="top-open press-soft" onclick={() => (unfocus(), go({ name: 'playlist', id: m.id }))} oncontextmenu={(e) => (e.preventDefault(), unfocus(), handleCollectionMenu(e, { kind: 'playlist', value: { id: m.id, name: mixTitle(m), coverArt: m.coverArt } as Playlist }))}>
 							<div class="top-art"><Cover id={m.coverArt} size={200} band={mixBand(m)} /></div>
 							<p class="top-title ellipsis">{mixTitle(m)}</p>
 							<p class="sub">{t('Playlist • {0}', 'yG Music')}</p>
@@ -233,7 +241,7 @@
 				{:else if scope === 'all' && top}
 					<h2 class="section">{t('Risultato principale')}</h2>
 					<div class="top-card">
-						<button class="top-open press-soft" onclick={() => open(top)} oncontextmenu={(e) => (e.preventDefault(), menu(top))}>
+						<button class="top-open press-soft" onclick={() => open(top)} oncontextmenu={(e) => (e.preventDefault(), unfocus(), menu(top, e))}>
 							<div class="top-art" class:round={top.kind === 'artist'}>
 								<Cover id={top.kind === 'artist' ? (top.value.artistImageUrl ? undefined : top.value.id) : top.value.coverArt} src={top.kind === 'artist' ? top.value.artistImageUrl : undefined} size={200} round={top.kind === 'artist'} />
 							</div>
@@ -267,7 +275,7 @@
 					{#if scope === 'all'}<h2 class="section">{t('Playlist')}</h2>{/if}
 					{#each scope === 'all' ? playlists.slice(0, 4) : playlists as p (p.id)}
 						<div class="line">
-							<button class="open" onclick={() => (unfocus(), go({ name: 'playlist', id: p.id }))} oncontextmenu={(e) => (e.preventDefault(), unfocus(), openSheet(CollectionActions, { target: { kind: 'playlist', value: { id: p.id, name: p.name, coverArt: p.coverArt } } }))}>
+							<button class="open" onclick={() => (unfocus(), go({ name: 'playlist', id: p.id }))} oncontextmenu={(e) => (e.preventDefault(), unfocus(), handleCollectionMenu(e, { kind: 'playlist', value: { id: p.id, name: p.name, coverArt: p.coverArt } as Playlist }))}>
 								<div class="art"><Cover id={p.coverArt} size={120} placeholder="playlist" /></div>
 								<div class="text">
 									<p class="ellipsis">{p.name}</p>

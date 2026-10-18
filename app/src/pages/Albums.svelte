@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { albumList, type Album } from '../lib/subsonic.ts'
+	import { albumList, type Album, type Playlist } from '../lib/subsonic.ts'
 	import { go } from '../lib/router.svelte.ts'
-	import { openSheet } from '../lib/sheet.svelte.ts'
+	import { handleCollectionMenu } from '../lib/menus.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import Card from '../components/Card.svelte'
-	import CollectionActions from '../components/CollectionActions.svelte'
 	import { CHARTS, getMixes, mixBand, mixSubtitle, mixTitle, type MixCard } from '../lib/mixes.ts'
 
 	/* "Mostra tutto" di una fila della Home (AlbumCollectionView.swift): albums, or every
@@ -22,10 +21,10 @@
 <h1>{title}</h1>
 <div class="grid">
 	{#each charts as m (m.id)}
-		<Card cover={m.coverArt} title={mixTitle(m)} subtitle={mixSubtitle(m)} band={mixBand(m)} size="100%" onclick={() => go({ name: 'playlist', id: m.id })} />
+		<Card cover={m.coverArt} title={mixTitle(m)} subtitle={mixSubtitle(m)} band={mixBand(m)} size="100%" onclick={() => go({ name: 'playlist', id: m.id })} onmenu={(e) => handleCollectionMenu(e, { kind: 'playlist', value: { id: m.id, name: mixTitle(m), coverArt: m.coverArt } as Playlist })} />
 	{/each}
 	{#each albums as a (a.id)}
-		<Card cover={a.coverArt} title={a.name} subtitle={a.artist} size="100%" onclick={() => go({ name: 'album', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'album', value: a } })} />
+		<Card cover={a.coverArt} title={a.name} subtitle={a.artist} size="100%" onclick={() => go({ name: 'album', id: a.id })} onmenu={(e) => handleCollectionMenu(e, { kind: 'album', value: a })} />
 	{/each}
 </div>
 

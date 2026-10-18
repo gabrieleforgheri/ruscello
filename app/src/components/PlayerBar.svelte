@@ -14,6 +14,7 @@
 	import DeviceSheet from './DeviceSheet.svelte'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { connect } from '../lib/connect.svelte.ts'
+	import { openSongMenu } from '../lib/menus.ts'
 
 	/* La barra dei comandi in basso, sul computer, come Spotify desktop: a
 	 * sinistra il brano (la copertina apre e chiude il pannello "in
@@ -67,7 +68,7 @@
 <svelte:document onfullscreenchange={() => !document.fullscreenElement && full && screens.player && popOverlay()} />
 
 <footer class="bar">
-	<div class="now">
+	<div class="now" role="presentation" oncontextmenu={(e) => song && (e.preventDefault(), openSongMenu(e, song))}>
 		{#if song}
 			<button class="art" onclick={() => togglePanel('now')} title={layout.panel === 'now' ? t('Nascondi la vista In riproduzione') : t('Mostra la vista In riproduzione')}><Cover id={song.coverArt} size={120} /></button>
 			<div class="what">

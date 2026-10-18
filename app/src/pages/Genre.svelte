@@ -1,15 +1,14 @@
 <script lang="ts">
-	import { songsByGenre, type Album, type Song } from '../lib/subsonic.ts'
+	import { songsByGenre, type Album, type Playlist, type Song } from '../lib/subsonic.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { Selection } from '../lib/selection.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
-	import { openSheet } from '../lib/sheet.svelte.ts'
+	import { handleCollectionMenu } from '../lib/menus.ts'
 	import { t } from '../lib/i18n.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import SongRow from '../components/SongRow.svelte'
 	import PlayButton from '../components/PlayButton.svelte'
 	import Card from '../components/Card.svelte'
-	import CollectionActions from '../components/CollectionActions.svelte'
 
 	/* A genre, like Spotify (owner, 08/10/2026): Deezer's editorial playlists of the genre first,
 	 * then its popular songs. Not the genre album chart: Deezer gives 2-8 albums there. */
@@ -37,7 +36,7 @@
 	<h2>{t('Playlist')}</h2>
 	<div class="grid">
 		{#each playlists as p (p.id)}
-			<Card cover={p.coverArt} title={p.name} subtitle={p.artist} size="100%" onclick={() => go({ name: 'playlist', id: p.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'playlist', value: { id: p.id, name: p.name, coverArt: p.coverArt } } })} />
+			<Card cover={p.coverArt} title={p.name} subtitle={p.artist} size="100%" onclick={() => go({ name: 'playlist', id: p.id })} onmenu={(e) => handleCollectionMenu(e, { kind: 'playlist', value: { id: p.id, name: p.name, coverArt: p.coverArt } as Playlist })} />
 		{/each}
 	</div>
 {/if}

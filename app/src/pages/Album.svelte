@@ -7,6 +7,7 @@
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
 	import { css, tintOf } from '../lib/color.ts'
+	import { handleCollectionMenu } from '../lib/menus.ts'
 	import { t, lang } from '../lib/i18n.ts'
 	import { totalDuration } from '../lib/format.ts'
 	import TopBar from '../components/TopBar.svelte'
@@ -76,7 +77,7 @@
 {#if error}
 	<Failed onretry={load} />
 {:else}
-	<Hero cover={album?.coverArt} title={album?.name} {tint} {scrollY}>
+	<Hero cover={album?.coverArt} title={album?.name} {tint} {scrollY} oncontextmenu={(e) => album && (e.preventDefault(), handleCollectionMenu(e, { kind: 'album', value: album }, { onpage: true }))}>
 		<div class="info">
 			<h1>{album?.name ?? ''}</h1>
 			{#if album?.artist}
@@ -93,7 +94,7 @@
 			<Icon name={saved ? 'saved-circle' : 'add-circle'} size={26} weight={1.6} />
 		</button>
 		<DownloadButton {id} onclick={() => album && downloads.toggle({ kind: 'album', value: album }, songs)} />
-		<button class="icon press" onclick={() => album && openSheet(CollectionActions, { target: { kind: 'album', value: album }, onpage: true })} aria-label={t("Altre opzioni per l'album")}>
+		<button class="icon press" onclick={(e) => album && handleCollectionMenu(e, { kind: 'album', value: album }, { onpage: true })} aria-label={t("Altre opzioni per l'album")}>
 			<Icon name="more" size={22} />
 		</button>
 		<span class="grow"></span>
@@ -119,7 +120,7 @@
 			<SectionHeader title={t('Altro di {0}', album.artist)} />
 			<Shelf items={more}>
 				{#snippet card(a)}
-					<Card cover={a.coverArt} title={a.name} subtitle={a.year ? String(a.year) : ''} onclick={() => go({ name: 'album', id: a.id })} onmenu={() => openSheet(CollectionActions, { target: { kind: 'album', value: a } })} />
+					<Card cover={a.coverArt} title={a.name} subtitle={a.year ? String(a.year) : ''} onclick={() => go({ name: 'album', id: a.id })} onmenu={(e) => handleCollectionMenu(e, { kind: 'album', value: a })} />
 				{/snippet}
 			</Shelf>
 		</section>

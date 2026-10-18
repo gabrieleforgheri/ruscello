@@ -17,6 +17,7 @@
 	import { layout } from '../lib/layout.svelte.ts'
 	import { clock } from '../lib/format.ts'
 	import { go } from '../lib/router.svelte.ts'
+	import { openSongMenu } from '../lib/menus.ts'
 
 	/* Una riga brano (SongRow.swift). Scorrendola a destra va in fondo alla
 	 * coda, a sinistra subito dopo il brano in corso (SwipeToQueue.swift). */
@@ -54,7 +55,10 @@
 		 *  a click selects, a double-click or the play in place of the number plays */
 		select?: { on: boolean; click: (e: MouseEvent) => void; menu: (e: MouseEvent) => void; drag: (e: DragEvent) => void }
 	} = $props()
-	const menu = () => openSheet(SongActions, { song, playlist, list })
+	const menu = (e?: MouseEvent) => {
+		if (layout.desktop && e) return openSongMenu(e, song, { playlist, list })
+		openSheet(SongActions, { song, playlist, list })
+	}
 	const off = $derived(blocked(song) || isHiddenIn(list?.id, song.id))
 
 	const current = $derived(player.current?.id === song.id)
@@ -89,7 +93,7 @@
 		onclick={(e) => (select ? select.click(e) : onplay())}
 		ondblclick={(e) => select && !(e.target as Element).closest('button') && onplay()}
 		onkeydown={(e) => e.key === 'Enter' && onplay()}
-		oncontextmenu={(e) => (e.preventDefault(), select ? select.menu(e) : menu())}
+		oncontextmenu={(e) => (e.preventDefault(), select ? select.menu(e) : menu(e))}
 		ondragstart={(e) => select?.drag(e)}
 	>
 		<span class="num">
@@ -121,7 +125,7 @@
 			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={17} weight={1.7} />
 		</button>
 		<span class="dur">{song.duration ? clock(song.duration) : ''}</span>
-		<button class="icon dmore" onclick={(e) => (e.stopPropagation(), select ? select.menu(e) : menu())} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={16} /></button>
+		<button class="icon dmore" onclick={(e) => (e.stopPropagation(), select ? select.menu(e) : menu(e))} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={16} /></button>
 		{/if}
 	</div>
 {:else}
@@ -137,6 +141,7 @@
 		style:transform={dx ? `translateX(${dx}px)` : undefined}
 		onclick={onplay}
 		onkeydown={(e) => e.key === 'Enter' && onplay()}
+		oncontextmenu={(e) => (e.preventDefault(), menu(e))}
 		use:drag={{
 			axis: 'x',
 			// il bordo sinistro e' del gesto indietro
