@@ -23,6 +23,7 @@
 	import Failed from '../components/Failed.svelte'
 	import DownloadButton from '../components/DownloadButton.svelte'
 	import { layout } from '../lib/layout.svelte.ts'
+	import { handleCollectionMenu } from '../lib/menus.ts'
 	import { getMix, getRecommended, isMix, mixBand, type MixCard } from '../lib/mixes.ts'
 	import { pagePicks } from '../lib/picks.svelte.ts'
 	import { addSuggestion, hideSuggestion, interleave } from '../lib/smart.ts'
@@ -212,7 +213,7 @@
 	<!-- a chart never opened before is still being built (the server gives up waiting after a while) -->
 	<Failed onretry={load} text={id.startsWith('mx-top-') ? t('Classifica non ancora disponibile') : undefined} />
 {:else}
-	<Hero cover={playlist?.coverArt} title={playlist?.name} {tint} {scrollY} placeholder="playlist" band={mix && mixBand(mix)}>
+	<Hero cover={playlist?.coverArt} title={playlist?.name} {tint} {scrollY} placeholder="playlist" band={mix && mixBand(mix)} oncontextmenu={(e) => playlist && (e.preventDefault(), handleCollectionMenu(e, { kind: 'playlist', value: playlist }, { onchange: load, onpage: true }))}>
 		<div class="info">
 			{#if layout.desktop && playlist}<p class="kind">{playlist.public ? t('Playlist pubblica') : t('Playlist')}</p>{/if}
 			<h1>{playlist?.name ?? ''}</h1>
@@ -232,7 +233,7 @@
 			</button>
 		{/if}
 		{#if !mix}<DownloadButton {id} onclick={() => playlist && downloads.toggle({ kind: 'playlist', value: playlist }, songs)} />{/if}
-		<button class="icon press" onclick={() => playlist && openSheet(CollectionActions, { target: { kind: 'playlist', value: playlist, onchange: load }, onpage: true })} aria-label={t('Altre opzioni per la playlist')}>
+		<button class="icon press" onclick={(e) => playlist && handleCollectionMenu(e, { kind: 'playlist', value: playlist }, { onchange: load, onpage: true })} aria-label={t('Altre opzioni per la playlist')}>
 			<Icon name="more" size={22} />
 		</button>
 		<span class="grow"></span>

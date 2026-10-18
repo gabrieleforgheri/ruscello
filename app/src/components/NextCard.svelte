@@ -2,6 +2,7 @@
 	import { player } from '../lib/player.svelte.ts'
 	import { togglePanel, layout } from '../lib/layout.svelte.ts'
 	import { t } from '../lib/i18n.ts'
+	import { openSongMenu } from '../lib/menus.ts'
 	import Cover from './Cover.svelte'
 
 	/* "Next in queue" as in Spotify desktop, in the right panel and the
@@ -19,7 +20,7 @@
 			<span>{t('Prossimo in coda')}</span>
 			<button onclick={openQueue}>{t('Apri la coda')}</button>
 		</div>
-		<button class="next" onclick={() => player.next()}>
+		<button class="next" onclick={() => player.next()} oncontextmenu={(e) => (e.preventDefault(), openSongMenu(e, next))}>
 			<span class="art"><Cover id={next.coverArt} size={120} /></span>
 			<span class="text"><span class="ellipsis nt">{next.title}</span><span class="ellipsis sub">{next.artist}</span></span>
 		</button>

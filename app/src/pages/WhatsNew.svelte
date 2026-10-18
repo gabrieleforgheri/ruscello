@@ -2,11 +2,10 @@
 	import { news, loadNews, markSeen } from '../lib/news.svelte.ts'
 	import { releaseGroup } from '../lib/subsonic.ts'
 	import { go } from '../lib/router.svelte.ts'
-	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { t, lang } from '../lib/i18n.ts'
+	import { handleCollectionMenu } from '../lib/menus.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import Cover from '../components/Cover.svelte'
-	import CollectionActions from '../components/CollectionActions.svelte'
 
 	/* "What's New", like Spotify: the latest releases of the artists you follow. */
 	let { scrollY }: { scrollY: number } = $props()
@@ -28,7 +27,7 @@
 	<div class="loading"><span class="spinner"></span></div>
 {/if}
 {#each news.albums as a (a.id)}
-	<button class="row" onclick={() => go({ name: 'album', id: a.id })} oncontextmenu={(e) => (e.preventDefault(), openSheet(CollectionActions, { target: { kind: 'album', value: a } }))}>
+	<button class="row" onclick={() => go({ name: 'album', id: a.id })} oncontextmenu={(e) => (e.preventDefault(), handleCollectionMenu(e, { kind: 'album', value: a }))}>
 		<div class="art"><Cover id={a.coverArt} size={160} /></div>
 		<div class="text">
 			<p class="name ellipsis">{a.name}</p>

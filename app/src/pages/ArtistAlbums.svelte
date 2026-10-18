@@ -2,11 +2,10 @@
 	import { getArtist, releaseGroup, type Artist } from '../lib/subsonic.ts'
 	import Chip from '../components/Chip.svelte'
 	import { go } from '../lib/router.svelte.ts'
-	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { t } from '../lib/i18n.ts'
+	import { handleCollectionMenu } from '../lib/menus.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import Cover from '../components/Cover.svelte'
-	import CollectionActions from '../components/CollectionActions.svelte'
 
 	/* "Mostra tutto" della discografia: l'elenco completo, dal piu' recente. */
 	let { id }: { id: string } = $props()
@@ -30,7 +29,7 @@
 </div>
 <div class="list">
 	{#each albums as a (a.id)}
-		<button class="row" onclick={() => go({ name: 'album', id: a.id })} oncontextmenu={(e) => (e.preventDefault(), openSheet(CollectionActions, { target: { kind: 'album', value: a } }))}>
+		<button class="row" onclick={() => go({ name: 'album', id: a.id })} oncontextmenu={(e) => (e.preventDefault(), handleCollectionMenu(e, { kind: 'album', value: a }))}>
 			<div class="art"><Cover id={a.coverArt} size={160} /></div>
 			<div class="text">
 				<p class="name ellipsis">{a.name}</p>

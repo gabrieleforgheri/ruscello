@@ -125,7 +125,7 @@
 			run: async () => downloads.toggle(target, await songsOf(songsTarget))
 		})
 		const create: MenuItem = { icon: 'plus', label: t('Crea playlist'), run: () => openSheet(CreateSheet, {}) }
-		if (item.kind === 'liked') return openContextMenu(e, [pin])
+		if (item.kind === 'liked') return openContextMenu(e, [...queue, pin, shareItem])
 		if (item.kind === 'artist') {
 			const a = item.value
 			return openContextMenu(e, [

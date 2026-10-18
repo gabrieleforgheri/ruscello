@@ -16,7 +16,7 @@
 		onmenu,
 		onplay,
 		band
-	}: { cover?: string; src?: string; title: string; subtitle?: string; round?: boolean; size?: string; placeholder?: IconName; onclick: () => void; onmenu?: () => void; onplay?: () => void; band?: { text: string; color: string } } = $props()
+	}: { cover?: string; src?: string; title: string; subtitle?: string; round?: boolean; size?: string; placeholder?: IconName; onclick: () => void; onmenu?: (e?: MouseEvent) => void; onplay?: () => void; band?: { text: string; color: string } } = $props()
 
 	// una pressione lunga apre il menu, come il menu contestuale di iOS
 	let timer: ReturnType<typeof setTimeout> | undefined
@@ -37,7 +37,7 @@
 	onpointerup={up}
 	onpointerleave={up}
 	onpointercancel={up}
-	oncontextmenu={(e) => onmenu && (e.preventDefault(), onmenu())}
+	oncontextmenu={(e) => onmenu && (e.preventDefault(), onmenu(e))}
 >
 	<div class="art">
 		<Cover id={cover} {src} {round} {band} placeholder={placeholder ?? (round ? 'artist' : 'note')} />

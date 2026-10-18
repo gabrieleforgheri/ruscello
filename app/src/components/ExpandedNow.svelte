@@ -5,12 +5,12 @@
 	import { artistCard, type ArtistCard } from '../lib/artistcard.ts'
 	import { layout } from '../lib/layout.svelte.ts'
 	import { go } from '../lib/router.svelte.ts'
-	import { openSheet } from '../lib/sheet.svelte.ts'
+	import { openSongMenu, handleCollectionMenu } from '../lib/menus.ts'
+	import type { Artist } from '../lib/subsonic.ts'
 	import { t } from '../lib/i18n.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
 	import LyricsFull from './LyricsFull.svelte'
-	import SongActions from './SongActions.svelte'
 	import CreditsCard from './CreditsCard.svelte'
 	import NextCard from './NextCard.svelte'
 
@@ -76,7 +76,7 @@
 				</button>
 			{/each}
 			<span class="sep"></span>
-			<button class="icon" onclick={() => openSheet(SongActions, { song })} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={18} /></button>
+			<button class="icon" onclick={(e) => openSongMenu(e, song)} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={18} /></button>
 			<button class="icon" onclick={toggleFull} title={full ? t('Esci da schermo intero') : t('Schermo intero')}><Icon name={full ? 'collapse' : 'fullscreen'} size={18} /></button>
 			<button class="icon" onclick={close} title={t('Riduci')}><Icon name="collapse" size={18} /></button>
 		</div>
@@ -84,11 +84,11 @@
 			<div class="lyrics"><LyricsFull {tint} embedded big /></div>
 		{:else}
 			<div class="body">
-				<div class="stage">
+				<div class="stage" role="presentation" oncontextmenu={(e) => (e.preventDefault(), openSongMenu(e, song))}>
 					{#if view === 'canvas' && nowCanvas.url}
 						{#key nowCanvas.url}<video class="canvas" src={nowCanvas.url} use:followPlayer muted loop playsinline></video>{/key}
 					{:else if view === 'artist'}
-						<button class="artist" onclick={() => { close(); go({ name: 'artist', id: song.artistId! }) }} style:background-image={artist?.photo ? `url("${artist.photo}")` : undefined}>
+						<button class="artist" onclick={() => { close(); go({ name: 'artist', id: song.artistId! }) }} oncontextmenu={(e) => (e.preventDefault(), e.stopPropagation(), handleCollectionMenu(e, { kind: 'artist', value: { id: song.artistId!, name: artist?.name ?? song.artist, artistImageUrl: artist?.photo } as Artist }))} style:background-image={artist?.photo ? `url("${artist.photo}")` : undefined}>
 							<span class="aname">{artist?.name ?? song.artist}</span>
 						</button>
 					{:else}

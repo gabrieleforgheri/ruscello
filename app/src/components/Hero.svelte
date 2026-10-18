@@ -8,14 +8,14 @@
 	 * come Spotify desktop; sul telefono il titolo va sotto. */
 	/* On desktop the title shrinks with the middle panel's width and its own
 	 * length (`title`), at most two lines, like Spotify. */
-	let { cover, src, tint, scrollY, placeholder = 'note', band, title = '', children }: { cover?: string; src?: string; tint: string; scrollY: number; placeholder?: 'note' | 'playlist'; band?: { text: string; color: string }; title?: string; children?: Snippet } = $props()
+	let { cover, src, tint, scrollY, placeholder = 'note', band, title = '', children, oncontextmenu }: { cover?: string; src?: string; tint: string; scrollY: number; placeholder?: 'note' | 'playlist'; band?: { text: string; color: string }; title?: string; children?: Snippet; oncontextmenu?: (e: MouseEvent) => void } = $props()
 	const setTint = getContext<((c: string) => void) | undefined>('tinta-pagina')
 	$effect(() => setTint?.(tint))
 	const shrink = $derived(Math.min(1, Math.max(0, scrollY / 280)))
 </script>
 
 <div class="bg" style:--tint={tint} style:height="max(0px, calc(72vh - {scrollY * 0.5}px))"></div>
-<div class="hero">
+<div class="hero" role="presentation" oncontextmenu={(e) => oncontextmenu?.(e)}>
 	<div class="art" style:transform="translateY({scrollY * 0.5}px) scale({1 - shrink * 0.35})" style:opacity={1 - shrink}>
 		<Cover id={cover} {src} size={600} eager {placeholder} {band} />
 	</div>

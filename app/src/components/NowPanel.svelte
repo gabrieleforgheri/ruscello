@@ -4,8 +4,8 @@
 	import { player, contextRoute } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { layout, togglePanel } from '../lib/layout.svelte.ts'
-	import { openSheet } from '../lib/sheet.svelte.ts'
-	import SongActions from './SongActions.svelte'
+	import { openSongMenu, handleCollectionMenu } from '../lib/menus.ts'
+	import type { Artist } from '../lib/subsonic.ts'
 	import { go } from '../lib/router.svelte.ts'
 	import { artistCard, type ArtistCard } from '../lib/artistcard.ts'
 	import CreditsCard from './CreditsCard.svelte'
@@ -46,7 +46,7 @@
 </script>
 
 {#snippet titleRow()}
-	<div class="title-row">
+	<div class="title-row" role="presentation" oncontextmenu={(e) => (e.preventDefault(), openSongMenu(e, song))}>
 		<div class="what">
 			<button class="title ellipsis" onclick={() => song.albumId && go({ name: 'album', id: song.albumId })}>{song.title}</button>
 			<button class="artist ellipsis" onclick={() => song.artistId && go({ name: 'artist', id: song.artistId })}>{#if player.suggested}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={10} /></span>{/if}{song.artist}</button>
@@ -67,23 +67,23 @@
 		<!-- come Spotify: chiudi il pannello, la sorgente, altro, allarga a tutta la finestra -->
 		<button class="icon" onclick={() => togglePanel('now')} title={t('Chiudi')}><Icon name="panel-close" size={18} /></button>
 		<button class="ctx ellipsis" onclick={openContext}>{player.context?.title || song.album}</button>
-		<button class="icon" onclick={() => openSheet(SongActions, { song })} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={16} /></button>
+		<button class="icon" onclick={(e) => openSongMenu(e, song)} title={t('Altre opzioni per {0}', song.title)}><Icon name="more" size={16} /></button>
 		<button class="icon" onclick={() => (layout.expanded = true)} title={t('Allarga')}><Icon name="expand" size={16} /></button>
 	</div>
 	<div class="scroll" onscroll={(e) => (scrolled = e.currentTarget.scrollTop > 8)}>
 		{#if nowCanvas.url}
-			<div class="canvas" class:on={canvasOn}>
+			<div class="canvas" role="presentation" class:on={canvasOn} oncontextmenu={(e) => (e.preventDefault(), openSongMenu(e, song))}>
 				<video src={nowCanvas.url} use:followPlayer muted loop playsinline onloadeddata={() => (canvasOn = true)}></video>
 				{#if canvasOn}{@render titleRow()}{/if}
 			</div>
 		{/if}
 		{#if !canvasOn}
-			<div class="cover"><Cover id={song.coverArt} size={600} radius="8px" /></div>
+			<div class="cover" role="presentation" oncontextmenu={(e) => (e.preventDefault(), openSongMenu(e, song))}><Cover id={song.coverArt} size={600} radius="8px" /></div>
 			{@render titleRow()}
 		{/if}
 		<LyricsCard {tint} onopen={() => togglePanel('lyrics')} />
 		{#if artist}
-			<button class="card about" onclick={() => go({ name: 'artist', id: artist!.id })}>
+			<button class="card about" onclick={() => go({ name: 'artist', id: artist!.id })} oncontextmenu={(e) => (e.preventDefault(), handleCollectionMenu(e, { kind: 'artist', value: { id: artist!.id, name: artist!.name, artistImageUrl: artist!.photo } as Artist }))}>
 				<div class="photo" style:background-image={artist.photo ? `url("${artist.photo}")` : undefined}><span>{t("Informazioni sull'artista")}</span></div>
 				<div class="pad">
 					<p class="name">{artist.name}</p>
