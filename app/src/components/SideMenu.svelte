@@ -32,7 +32,7 @@
 			use:drag={{ axis: 'x', canStart: (d) => d < 0, move: (d) => (dx = Math.min(0, d)), end: (d, v) => ((dx = 0), (d < -80 || v < -0.5) && closeMenu()) }}
 		>
 			<div class="who">
-				<Avatar name={me.name} size={52} />
+				<Avatar name={me.name} avatar={me.avatar} size={52} />
 				<div><p class="name ellipsis">{me.name}</p><p class="host">music.yrb4g.com</p></div>
 			</div>
 			{#each ITEMS as [icon, label, action]}
