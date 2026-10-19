@@ -157,10 +157,19 @@ test('API di yG Music: solo con la sessione e dallo stesso sito', async () => {
 	assert.equal((await get('/app/api/io', { cookie })).status, 401, 'senza Sec-Fetch-Site niente')
 	assert.equal((await get('/app/api/io', { 'sec-fetch-site': 'same-origin' })).status, 401, 'senza cookie niente')
 	const io = await (await get('/app/api/io', { cookie, 'sec-fetch-site': 'same-origin' })).json()
-	assert.deepEqual(io, { username: 'api', admin: false, connect: true, explicit: true, searchTypingMs: 400, likedGenresMin: 30, likedGenresMax: 15 })
+	assert.deepEqual(io, { username: 'api', avatar: null, admin: false, connect: true, explicit: true, searchTypingMs: 400, likedGenresMin: 30, likedGenresMax: 15 })
 	const stats = (await (await get('/app/api/statistiche?range=7d', { cookie, 'sec-fetch-site': 'same-origin' })).json()) as { overview: { listens: number }; people?: unknown }
 	assert.equal(stats.overview.listens, 0)
 	assert.equal(stats.people, undefined, 'niente dati degli altri utenti')
+})
+
+test('SSO con foto profilo: salvata in users e risposta da /app/api/io', async () => {
+	const avatarUrl = 'https://lh3.googleusercontent.com/a/foto-utente-123'
+	const res = await login({ email: 'foto@e.invalid', preferred_username: 'foto', groups: ['svc-musica'], picture: avatarUrl })
+	const cookie = cookieOf(res)
+	assert.equal(getUser('foto')?.avatar, avatarUrl)
+	const io = await (await get('/app/api/io', { cookie, 'sec-fetch-site': 'same-origin' })).json()
+	assert.equal((io as { avatar?: string | null }).avatar, avatarUrl)
 })
 
 test('copertina di una playlist: solo il proprietario, solo immagini vere', async () => {

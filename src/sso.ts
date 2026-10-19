@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { Router, type Request, type Response } from 'express'
 import { authorizeUrl, cookies, exchangeCode, OidcError, oidcConfig, origin, seal, sealed } from './oidc.ts'
-import { createAppPassword, createWebSession, deleteAppPassword, deleteWebSession, getUser, listAppPasswords, param, webSessionUser, type User } from './db.ts'
+import { createAppPassword, createWebSession, deleteAppPassword, deleteWebSession, getUser, listAppPasswords, param, setUserAvatar, webSessionUser, type User } from './db.ts'
 import { userForIdentity } from './portale.ts'
 
 /* yG Music (app.ts, /app/) si apre col login di yrb4g.com, senza password
@@ -143,6 +143,10 @@ export function webAuthRouter(): Router {
 			if (!claims.groups?.includes(cfg.group))
 				return page(res, 403, 'La musica non è attiva per te', 'Il tuo account yrb4g.com non ha ancora la musica. Chiedi all\'amministratore di attivarla.', [[HOME, 'Torna a yrb4g.com']])
 			const user = userForIdentity(claims.email ?? '', claims.preferred_username ?? '')
+			const picture = typeof claims.picture === 'string' && /^https:\/\/\S{1,500}$/.test(claims.picture) ? claims.picture : null
+			if (user.avatar !== picture) {
+				setUserAvatar(user.id, picture)
+			}
 			if (flow.app) {
 				// Asked, never silent: any app can start this flow on a phone where
 				// the yrb4g.com login is already open (see the KB).

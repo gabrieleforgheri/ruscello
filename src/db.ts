@@ -13,6 +13,8 @@ export type User = {
 	created_at: number
 	/** L'identita' SSO collegata. Nullo finche' nessuno l'ha mappata. */
 	email: string | null
+	/** L'URL della foto profilo dall'SSO. Nullo se non impostata. */
+	avatar?: string | null
 }
 
 export type AppPassword = {
@@ -261,6 +263,8 @@ function migrate() {
 	if (!colonne.some((c) => c.name === 'email'))
 		db.exec('ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE')
 	db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)')
+	if (!colonne.some((c) => c.name === 'avatar'))
+		db.exec('ALTER TABLE users ADD COLUMN avatar TEXT')
 
 	// La prova gratuita e chi ha aggiunto l'account, per gli avvisi (avvisi.ts).
 	const suAccount = db.prepare('PRAGMA table_info(accounts)').all() as { name: string }[]
@@ -401,6 +405,11 @@ export function getUserByEmail(email: string): User | undefined {
 /** Collega un utente musica a un'identita' SSO. `null` scollega. */
 export function setUserEmail(id: number, email: string | null) {
 	getDb().prepare('UPDATE users SET email = ? WHERE id = ?').run(email, id)
+}
+
+/** Aggiorna la foto profilo dell'utente (URL dall'SSO). `null` la rimuove. */
+export function setUserAvatar(id: number, avatar: string | null) {
+	getDb().prepare('UPDATE users SET avatar = ? WHERE id = ?').run(avatar, id)
 }
 
 export function deleteUser(id: number) {

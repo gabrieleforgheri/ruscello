@@ -105,6 +105,7 @@ export type Claims = {
 	preferred_username?: string
 	email?: string
 	groups?: string[]
+	picture?: string
 }
 
 /** Un token rifiutato per quello che dice (emittente, scadenza, nonce), non
