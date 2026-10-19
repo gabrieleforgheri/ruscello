@@ -166,7 +166,7 @@
 {/snippet}
 
 <div class="top" style:--bg="rgb(18 18 18 / {Math.min(1, scrollY / 60)})">
-	<button class="me press" onclick={openMenu} aria-label={t('Profilo e impostazioni')}><Avatar name={me.name} size={32} /></button>
+	<button class="me press" onclick={openMenu} aria-label={t('Profilo e impostazioni')}><Avatar name={me.name} avatar={me.avatar} size={32} /></button>
 	<div class="chips">
 		{#each KINDS as [value, label] (value)}
 			<Chip selected={kind === value} onclick={() => (kind = value)}>{label}</Chip>

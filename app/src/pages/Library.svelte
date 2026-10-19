@@ -205,7 +205,7 @@
 {:else}
 <div class="head" class:shadow={scrollY > 4}>
 	<div class="title-row">
-		{#if !side}<button class="me press" onclick={openMenu} aria-label={t('Profilo e impostazioni')}><Avatar name={me.name} size={32} /></button>{/if}
+		{#if !side}<button class="me press" onclick={openMenu} aria-label={t('Profilo e impostazioni')}><Avatar name={me.name} avatar={me.avatar} size={32} /></button>{/if}
 		<h1>{t('La tua libreria')}</h1>
 		<button class="icon press" onclick={() => openSheet(CreateSheet, {})} aria-label={t('Crea')}><Icon name="plus" size={24} /></button>
 	</div>

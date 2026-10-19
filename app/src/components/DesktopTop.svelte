@@ -90,7 +90,7 @@
 	{/if}
 	<button class="bell" class:on={nav.tab === 'home' && top('home').route.name === 'news'} onclick={() => go({ name: 'news' })} title={t('Novità')}><Icon name="bell" size={20} weight={1.8} />{#if hasNews()}<i class="dot"></i>{/if}</button>
 	<div class="account">
-		<button class="me" class:open={menu.open} onclick={() => (menu.open ? closeMenu() : openMenu())} title={me.name} aria-expanded={menu.open} aria-haspopup="menu"><Avatar name={me.name} size={32} /></button>
+		<button class="me" class:open={menu.open} onclick={() => (menu.open ? closeMenu() : openMenu())} title={me.name} aria-expanded={menu.open} aria-haspopup="menu"><Avatar name={me.name} avatar={me.avatar} size={32} /></button>
 		{#if menu.open}
 			<button class="veil" onclick={closeMenu} aria-label={t('Chiudi')} tabindex="-1"></button>
 			<div class="menu" role="menu">

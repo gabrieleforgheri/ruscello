@@ -79,6 +79,7 @@ function apiRouter() {
 	api.get('/io', (req, res) => {
 		res.json({
 			username: req.user!.username,
+			avatar: req.user!.avatar ?? null,
 			admin: req.user!.is_admin === 1,
 			connect: connectEnabled(req.user!.id),
 			explicit: library.explicitAllowed(req.user!.id),

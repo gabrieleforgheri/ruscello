@@ -20,7 +20,7 @@
 </script>
 
 <aside class="side">
-	<button class="me" onclick={openMenu}><Avatar name={me.name} size={30} /><span class="ellipsis">{me.name}</span></button>
+	<button class="me" onclick={openMenu}><Avatar name={me.name} avatar={me.avatar} size={30} /><span class="ellipsis">{me.name}</span></button>
 	{#each TABS as [tab, label, icon, iconOn]}
 		<button class="tab" class:on={nav.tab === tab} onclick={() => selectTab(tab)}>
 			<Icon name={nav.tab === tab ? iconOn : icon} size={24} weight={nav.tab === tab ? 2.6 : 1.8} />{label}
