@@ -3,7 +3,8 @@
 	/* La barra del tempo del player: si trascina, e mentre la si tiene il
 	 * tempo mostrato segue il dito invece del brano. */
 	/** inline: i tempi ai lati della barra, come nella barra dei comandi del computer */
-	let { time, duration, onseek, inline = false }: { time: number; duration: number; onseek: (s: number) => void; inline?: boolean } = $props()
+	/** loading: the song is loading, the pulse from the centre (.loading-pulse in app.css) */
+	let { time, duration, onseek, inline = false, loading = false }: { time: number; duration: number; onseek: (s: number) => void; inline?: boolean; loading?: boolean } = $props()
 	let dragging = $state<number>()
 	let bar: HTMLElement
 	const shown = $derived(dragging ?? time)
@@ -42,7 +43,7 @@
 		if (e.key === 'ArrowLeft') onseek(Math.max(0, time - 5))
 	}}
 >
-	<div class="track" bind:this={bar}>
+	<div class="track" class:loading-pulse={loading} bind:this={bar}>
 		<div class="fill" style:width="{ratio * 100}%"></div>
 		<div class="knob" style:left="{ratio * 100}%"></div>
 	</div>

@@ -53,7 +53,7 @@
 		<button class="icon" onclick={(e) => (e.stopPropagation(), player.toggle())} aria-label={player.playing ? t('Metti in pausa') : t('Riproduci')}>
 			<Icon name={player.playing ? 'pause' : 'play'} size={22} />
 		</button>
-		<div class="track"><div class="fill" style:transform="scaleX({progress})"></div></div>
+		<div class="track" class:loading-pulse={player.buffering}><div class="fill" style:transform="scaleX({progress})"></div></div>
 	</div>
 {/if}
 

@@ -93,7 +93,7 @@
 				<Icon name="repeat" size={17} />{#if player.repeat === 'one'}<b class="one">1</b>{/if}{#if player.repeat !== 'off'}<i class="dot"></i>{/if}
 			</button>
 		</div>
-		<Scrubber inline time={player.time} duration={song ? player.duration : 0} onseek={(s) => player.seek(s)} />
+		<Scrubber inline loading={player.buffering} time={player.time} duration={song ? player.duration : 0} onseek={(s) => player.seek(s)} />
 	</div>
 
 	<div class="right">

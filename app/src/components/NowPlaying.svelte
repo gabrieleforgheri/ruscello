@@ -153,7 +153,7 @@
 						</button>
 						{/if}
 					</div>
-					<Scrubber time={player.time} duration={player.duration} onseek={(s) => player.seek(s)} />
+					<Scrubber loading={player.buffering} time={player.time} duration={player.duration} onseek={(s) => player.seek(s)} />
 					<div class="transport">
 						<button class="t press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle()} aria-label={t('Riproduzione casuale')}>
 							<Icon name={player.smart ? 'shuffle-smart' : 'shuffle'} size={22} />{#if player.q.shuffle}<i class="dot"></i>{/if}

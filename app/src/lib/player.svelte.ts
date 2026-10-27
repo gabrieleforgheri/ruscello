@@ -8,6 +8,7 @@ import { toast } from './toast.svelte.ts'
 import { aheadCount, qualityParams, settings, streamQuality } from './settings.svelte.ts'
 import { normalizeFactor } from './normalize.ts'
 import { prefetch } from './prefetch.ts'
+import { downloads } from './offline.svelte.ts'
 import type { Route } from './router.svelte.ts'
 
 /* Il motore audio. Un solo <audio> per tutta la vita dell'app: su iPhone e'
@@ -27,6 +28,9 @@ const SAVED = 'yg-music:sessione'
 /** Il file di un brano, nella qualita' della rete in uso. Se il brano e'
  *  scaricato lo stesso indirizzo lo serve il service worker dal telefono
  *  (public/sw.js), anche senza rete. */
+/** The server answers: a song that does not load is the song, not the network. */
+const serverUp = () => (navigator.onLine ? fetch('/rest/ping', { cache: 'no-store' }).then((r) => r.ok, () => false) : Promise.resolve(false))
+
 const sourceFor = (song: Song): string => streamUrl(song.id, qualityParams(streamQuality())) + (isPrivate() ? '&privata=1' : '')
 
 class Player {
@@ -35,8 +39,6 @@ class Player {
 	repeat = $state<Q.Repeat>('off')
 	playing = $state(false)
 	buffering = $state(false)
-	/** Brani di fila che non si sono letti (vedi l'evento error). */
-	private failures = 0
 	time = $state(0)
 	duration = $state(0)
 	sleep = $state<Sleep>()
@@ -95,7 +97,6 @@ class Player {
 		// playbackState e position() tengono allineati tasto e barra della schermata di blocco:
 		// Chrome fa avanzare la barra da sola dall'ultima posizione data, pause comprese
 		a.addEventListener('playing', () => {
-			this.failures = 0
 			this.playing = true
 			this.buffering = false
 			if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'
@@ -127,19 +128,8 @@ class Player {
 			this.report('stopped')
 			this.ended()
 		})
-		// un brano che non si legge non deve fermare la coda (offline si arriva
-		// cosi' ai brani scaricati), ma dopo un giro intero di errori ci si ferma:
-		// senza rete e con "ripeti tutto" la coda girava all'infinito.
-		// Online, two failures in a row mean the server is not serving tracks:
-		// skipping further just burned through the whole queue
 		a.addEventListener('error', () => {
-			const trying = this.buffering
-			this.buffering = false
-			if (!trying) return
-			const limit = navigator.onLine ? Math.min(2, this.q.list.length) : this.q.list.length
-			if (++this.failures < limit) return this.next()
-			this.failures = 0
-			this.playing = false
+			if (this.buffering) void this.unreadable(a.error?.code === MediaError.MEDIA_ERR_NETWORK)
 		})
 		a.addEventListener('webkitplaybacktargetavailabilitychanged', ((e: Event & { availability: string }) => {
 			this.airplay = e.availability === 'available'
@@ -216,17 +206,21 @@ class Player {
 		return this.context?.kind === context.kind && this.context.id === context.id
 	}
 
-	private load(autoplay: boolean, at = 0): void {
+	/** `retry`: the same song trying again after a network error, not a new listen. */
+	private load(autoplay: boolean, at = 0, retry = false): void {
 		const song = this.current
 		if (!song) return
 		// explicit songs off for the account: on to the next one that may play, like Spotify
-		// and the songs hidden in this album or playlist ("Hide song")
-		const skip = (s: Song) => blocked(s) || isHiddenIn(this.context?.id, s.id)
+		// and the songs hidden in this album or playlist ("Hide song"); with no network,
+		// like Spotify, only the downloaded ones: the others are not even tried
+		// ponytail: not the songs ahead (prefetch.ts), their cache is async; a set of their ids if they matter
+		const skip = (s: Song) => blocked(s) || isHiddenIn(this.context?.id, s.id) || (!navigator.onLine && !downloads.ids.has(s.id))
 		if (autoplay && skip(song)) {
 			const i = this.q.list.findIndex((e, j) => j > this.q.index && !skip(e.song))
 			if (i < 0) {
 				this.audio.pause()
 				this.playing = false
+				if (!navigator.onLine) toast(t('Non sei in linea'))
 				return
 			}
 			this.q = { ...this.q, index: i }
@@ -242,8 +236,36 @@ class Player {
 		// il punto si puo' impostare solo quando il file dice quanto e' lungo
 		if (at) a.addEventListener('loadedmetadata', () => (a.currentTime = at), { once: true })
 		if (autoplay) this.play()
+		if (retry) return
 		this.announce(song, autoplay)
 		this.save(true)
+	}
+
+	/** The song could not be read. Like Spotify it never moves on by itself (with weak
+	 *  Wi-Fi or while switching Wi-Fi/data the queue ran through one song a second): with
+	 *  the network coming and going it stays loading and starts again from where it was;
+	 *  with no network, or a real server error, it stops there with a notice.
+	 *  Same rules as PlayerEngine.unreadable in the native app. */
+	private async unreadable(network: boolean) {
+		const key = Q.current(this.q)?.key
+		const stillHere = () => Q.current(this.q)?.key === key && this.playing && !!this.audio.error
+		if (!network && (await serverUp())) return this.halt(t('Non è stato possibile riprodurre il brano'))
+		// ponytail: 5 tries 2 s apart to decide there is no network; if a Wi-Fi/data switch
+		// lasts longer and it stops for nothing, this is the number to raise
+		for (let i = 0; i < 5; i++) {
+			await new Promise((r) => setTimeout(r, 2000))
+			if (!stillHere()) return
+			if (await serverUp()) return this.load(true, this.time, true)
+		}
+		if (stillHere()) this.halt(t('Non sei in linea'))
+	}
+
+	/** Stopped on the current song, with the reason; Play tries it again. */
+	private halt(message: string) {
+		this.buffering = false
+		this.playing = false
+		if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'
+		toast(message)
 	}
 
 	play() {

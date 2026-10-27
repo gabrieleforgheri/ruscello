@@ -43,6 +43,19 @@ export async function hideSuggestion(song: Song, context: Context) {
  *  si e' potuto salvare. */
 export async function addSuggestion(song: Song, context: Context): Promise<Song[] | undefined> {
 	if (!context.id) return
+	// with a slow network the "+" tapped again before the answer put the song in the playlist again
+	const busy = `${context.id}/${song.id}`
+	if (adding.has(busy)) return
+	adding.add(busy)
+	try {
+		return await add(song, context as Context & { id: string })
+	} finally {
+		adding.delete(busy)
+	}
+}
+const adding = new Set<string>()
+
+async function add(song: Song, context: Context & { id: string }): Promise<Song[] | undefined> {
 	const own = context.kind === 'playlist' && !context.id.startsWith('dp-')
 	try {
 		if (own) await api('updatePlaylist', { playlistId: context.id, songIdToAdd: song.id })
