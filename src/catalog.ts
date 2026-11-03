@@ -84,7 +84,7 @@ export type CTrack = {
 	isrc?: string
 	explicit?: boolean
 	popularity?: number
-	/** Deezer's ReplayGain (dB), only from /track/{id} and the gateway: volume normalization */
+	/** Deezer's `gain`: the track's loudness in dB (not a ReplayGain, see `E.song`), only from /track/{id} and the gateway: volume normalization */
 	gain?: number
 	/** Tutti gli artisti, principale compreso, con i loro id: se manca c'e'
 	 *  solo `artist`. Vedi `withArtists`. */

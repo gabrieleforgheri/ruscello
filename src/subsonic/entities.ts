@@ -98,8 +98,10 @@ export function song(track: CTrack, ctx: Ctx) {
 		starred: starredAt(ctx, track.id),
 		userRating: ctx.rated.get(track.id),
 		explicitStatus: track.explicit ? 'explicit' : undefined,
-		// OpenSubsonic; yG Music normalizes the volume with it
-		...(track.gain !== undefined ? { replayGain: { trackGain: track.gain } } : {}),
+		// OpenSubsonic; yG Music normalizes the volume with it. Deezer's `gain` is the track's
+		// loudness (Metallica's Death Magnetic -5, Miles Davis' So What -19), not a gain: the
+		// ReplayGain is what takes it to the -18 reference, so a quiet track is not turned down
+		...(track.gain !== undefined ? { replayGain: { trackGain: Math.round((-18 - track.gain) * 100) / 100 } } : {}),
 		sortName: track.title
 	}
 }
