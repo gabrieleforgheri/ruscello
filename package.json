@@ -29,5 +29,13 @@
   "allowScripts": {
     "blowfish-cbc@1.0.1": true,
     "protobufjs": false
+  },
+  "overrides": {
+    "lucida": {
+      "image-size": "^2.0.3"
+    },
+    "librespot": {
+      "undici": "^6.29.1"
+    }
   }
 }
