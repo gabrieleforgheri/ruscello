@@ -5,6 +5,7 @@
 	import { go } from '../lib/router.svelte.ts'
 	import { t } from '../lib/i18n.ts'
 	import Icon, { type IconName } from './Icon.svelte'
+	import JamPanel from './JamPanel.svelte'
 
 	/* "Connetti a un dispositivo", come Spotify Connect: questo dispositivo e
 	 * gli altri aperti con lo stesso account; quello che suona e' verde. Un
@@ -31,6 +32,7 @@
 </script>
 
 <div class="sheet-head"><h3>{t('Connetti a un dispositivo')}</h3></div>
+<JamPanel />
 <div class="list">
 	<button class="row" class:on={hereActive} onclick={() => pick(thisDevice.id)}>
 		<Icon name={hereActive ? 'volume' : icon(thisDevice.kind)} size={24} weight={1.6} />

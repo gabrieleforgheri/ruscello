@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { jam } from '../lib/jam.svelte.ts'
 	import { saveSong } from '../lib/save.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { open } from '../lib/screens.svelte.ts'
 	import { css, darkened, tintOf } from '../lib/color.ts'
 	import { drag } from '../lib/gestures.ts'
-	import { t } from '../lib/i18n.ts'
+	import { t, tn } from '../lib/i18n.ts'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
 	import { connect } from '../lib/connect.svelte.ts'
@@ -41,12 +42,11 @@
 		<div class="text">
 			<p class="title ellipsis">{song.title}</p>
 			<!-- come Spotify: se suona su un altro dispositivo, il suo nome in verde al posto dell'artista -->
-			{#if player.remote}<p class="artist ellipsis remote"><Icon name="volume" size={12} />{player.remote.name}</p>
+			{#if jam.view}<p class="artist ellipsis remote"><Icon name="jam" size={12} />{jam.mode === 'host' ? 'Jam' : t('Jam di {0}', jam.view.host.name)} · {tn(jam.view.people.length, '1 persona', '{0} persone')}</p>
+			{:else if player.remote}<p class="artist ellipsis remote"><Icon name="volume" size={12} />{player.remote.name}</p>
 			{:else if song.artist}<p class="artist ellipsis">{song.artist}</p>{/if}
 		</div>
-		{#if connect.enabled || player.airplay}
-			<button class="icon" class:on={!!player.remote} onclick={(e) => (e.stopPropagation(), openSheet(DeviceSheet, {}))} aria-label={t('Connetti a un dispositivo')}><Icon name="devices" size={20} weight={1.7} /></button>
-		{/if}
+		<button class="icon" class:on={!!player.remote || !!jam.id} onclick={(e) => (e.stopPropagation(), openSheet(DeviceSheet, {}))} aria-label={t('Connetti a un dispositivo')}><Icon name="devices" size={20} weight={1.7} /></button>
 		<button class="icon" class:on={liked} onclick={(e) => (e.stopPropagation(), saveSong(song))} aria-label={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
 			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={22} weight={1.6} />
 		</button>

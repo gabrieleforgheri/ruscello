@@ -27,5 +27,6 @@ export default defineConfig({
 	define: { __VERSION__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ')) },
 	plugins: [svelte(), serviceWorker()],
 	server: { proxy: { '/rest': ruscello, '/auth': ruscello, '/brand': ruscello, '/app/api': ruscello } },
-	build: { target: 'safari16', assetsInlineLimit: 0 }
+	// ospite.html: the Jam page for guests without an account (src/guest.ts)
+	build: { target: 'safari16', assetsInlineLimit: 0, rollupOptions: { input: { main: 'index.html', ospite: 'ospite.html' } } }
 })

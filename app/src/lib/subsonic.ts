@@ -24,6 +24,8 @@ export type Song = {
 	lyricsMatch?: boolean
 	/** not Subsonic: in a Blend, who brought the song (their faces on the row) */
 	blendBy?: { name: string; avatar: string | null }[]
+	/** not Subsonic: in a Jam, who added the song (their face in the queue) */
+	jamBy?: { id: string; name: string; avatar: string | null }
 }
 
 export type Album = {

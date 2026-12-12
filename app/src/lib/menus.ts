@@ -1,3 +1,5 @@
+import { jam, startJam } from './jam.svelte.ts'
+import JamInvite from '../components/JamInvite.svelte'
 import { api, getPlaylist, type Album, type Artist, type Playlist, type Song } from './subsonic.ts'
 import { songsOf, type Collection } from './collection.ts'
 import { player } from './player.svelte.ts'
@@ -81,6 +83,8 @@ export function songMenuItems(songs: Song[], opts?: SongMenuOptions): (MenuItem 
 			]
 		},
 		...(one ? [null, { icon: 'radio', label: t('Vai alla radio del brano'), run: () => go(radioRoute(one.id)) } satisfies MenuItem] : []),
+		// like Spotify on the computer: "Start a Jam" from a song's menu, with that song playing
+		...(one && !jam.id ? [{ icon: 'jam', label: t('Avvia una Jam'), run: async () => { if (await startJam()) (player.playList([one], 0), openSheet(JamInvite, {})) } } satisfies MenuItem] : []),
 		...(one?.artistId || one?.albumId ? [null] : []),
 		...(one?.artistId ? [{ icon: 'artist', label: t("Vai all'artista"), run: () => go({ name: 'artist', id: one.artistId! }) } satisfies MenuItem] : []),
 		...(one?.albumId ? [{ icon: 'album', label: t("Vai all'album"), run: () => go({ name: 'album', id: one.albumId! }) } satisfies MenuItem] : []),

@@ -25,6 +25,7 @@ export type Route =
 	| { name: 'history' }
 	| { name: 'news' }
 	| { name: 'blend'; token: string }
+	| { name: 'jam'; id: string }
 
 export type Page = { key: number; route: Route; state: 'enter' | 'idle' | 'leave' }
 
@@ -51,6 +52,7 @@ export function pathOf(route: Route): string {
 		case 'history': return '/app/ascoltati'
 		case 'news': return '/app/novita'
 		case 'blend': return `/app/blend/${e(route.token)}`
+		case 'jam': return `/app/jam/${e(route.id)}`
 	}
 }
 
@@ -73,6 +75,7 @@ export function parse(path: string, search = ''): { tab: Tab; routes: Route[] } 
 	else if (a === 'ascoltati') routes.push({ name: 'history' })
 	else if (a === 'novita') routes.push({ name: 'news' })
 	else if (a === 'blend' && b) routes.push({ name: 'blend', token: b })
+	else if (a === 'jam' && b) routes.push({ name: 'jam', id: b })
 	return { tab, routes }
 }
 

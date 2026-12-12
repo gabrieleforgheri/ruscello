@@ -417,6 +417,12 @@ export const PARAMS: Param[] = [
 	n({ key: 'blendSize', section: 'consigli', group: 'Blend', label: 'Brani di una Blend', default: 50, min: 10, max: 200, help: 'Prima i brani che piacciono a tutti e due, poi uno a testa, e qualche novità. Si rifà una volta al giorno, uguale per i due.' }),
 	n({ key: 'blendFreshPercent', section: 'consigli', group: 'Blend', label: 'Novità in una Blend (%)', default: 20, min: 0, max: 100, help: 'Brani che nessuno dei due ha mai ascoltato, simili ai preferiti di entrambi.' }),
 	n({ key: 'blendInviteDays', section: 'consigli', group: 'Blend', label: "Giorni di validità di un link d'invito", default: 7, min: 1, max: 365, help: 'Poi il link non apre più niente e chi invita ne riceve uno nuovo.' }),
+	n({ key: 'jamMaxHours', section: 'consigli', group: 'Jam', label: 'Durata massima di una Jam (ore)', default: 24, min: 1, max: 72, help: 'Poi la Jam finisce per tutti e il suo link non apre più niente (owner 12/12/2026: nessuna porta aperta sul catalogo).' }),
+	n({ key: 'jamHostGraceMinutes', section: 'consigli', group: 'Jam', label: "Minuti di attesa se l'app di chi ospita si chiude", default: 5, min: 1, max: 60, help: 'Se in questo tempo non torna (una ricarica, una galleria), la Jam finisce.' }),
+	n({ key: 'jamMaxPeople', section: 'consigli', group: 'Jam', label: 'Persone in una Jam, al massimo', default: 32, min: 2, max: 100, help: 'Chi ospita compreso, come Spotify.' }),
+	n({ key: 'jamQueueShown', section: 'consigli', group: 'Jam', label: 'Brani della coda mostrati a chi partecipa', default: 50, min: 5, max: 200 }),
+	n({ key: 'jamGuestSearchesPerMinute', section: 'consigli', group: 'Jam', label: 'Ricerche e aggiunte al minuto degli ospiti senza account, per Jam', default: 60, min: 1, max: 600, help: 'Tutti gli ospiti di una Jam insieme: uscire e rientrare non dà ricerche nuove.' }),
+	n({ key: 'jamGuestGraceMinutes', section: 'consigli', group: 'Jam', label: "Minuti prima di togliere un ospite che non è più collegato", default: 10, min: 1, max: 120, help: 'Un ospite senza account che chiude la pagina (o non la apre mai) libera il suo posto dopo questo tempo.' }),
 	n({ key: 'blendMax', section: 'consigli', group: 'Blend', label: 'Blend e inviti per utente, al massimo', default: 20, min: 1, max: 200 })
 ]
 

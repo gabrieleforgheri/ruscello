@@ -54,6 +54,10 @@ class Player {
 	remote = $state<{ id: string; name: string; kind: string }>()
 	/** Lo imposta connect.svelte.ts: manda un comando al dispositivo remoto. */
 	sendRemote?: (command: string, value?: unknown) => void
+	/** In a Jam as a guest (jam.svelte.ts): songs played or queued go to the Jam instead */
+	jamTake?: (songs: Song[]) => boolean
+	/** In a Jam as a guest: transport commands go to the Jam; true = handled there */
+	jamControl?: (name: string, value?: number) => boolean
 	/** Crescono a ogni salto nel brano e a ogni play o pausa dell'audio:
 	 *  Connect lo dice agli altri (playing da solo non basta: in copia di un
 	 *  altro dispositivo e' gia' vero quando qui si riprende la musica). */
@@ -181,6 +185,7 @@ class Player {
 	 *  riproduzione iOS la concede solo cosi'. */
 	playList(songs: Song[], start = 0, context?: Context) {
 		if (!songs.length) return
+		if (this.jamTake?.(songs.slice(start, start + 1))) return
 		this.context = context
 		this.q = { ...Q.start(songs, start, this.q.shuffle), smart: this.q.smart }
 		if (this.smart) this.suggest()
@@ -191,6 +196,7 @@ class Player {
 	/** Il bottone shuffle delle intestazioni: tutto mescolato, dal primo. */
 	playShuffled(songs: Song[], context?: Context) {
 		if (!songs.length) return
+		if (this.jamTake?.(songs.slice(0, 1))) return
 		this.context = context
 		this.q = { ...Q.startShuffled(songs), smart: this.q.smart }
 		if (this.smart) this.suggest()
@@ -292,6 +298,7 @@ class Player {
 	}
 
 	toggle() {
+		if (this.jamControl?.(this.playing ? 'pause' : 'play')) return
 		if (this.remote) return this.sendRemote?.(this.playing ? 'pause' : 'play')
 		if (this.audio.paused) this.play()
 		else (this.audio.pause(), this.fading && this.endFade())
@@ -328,12 +335,14 @@ class Player {
 	/** Il tasto avanti ignora "ripeti brano" e passa comunque al dopo. */
 	next() {
 		if (this.fading) this.endFade()
+		if (this.jamControl?.('next')) return
 		if (this.remote) return this.sendRemote?.('next')
 		this.advance(1, this.repeat === 'one' ? 'all' : this.repeat)
 	}
 
 	/** Come Spotify: oltre i 3 secondi riparte il brano, prima torna a quello di prima. */
 	previous() {
+		if (this.jamControl?.('previous')) return
 		if (this.remote) return this.sendRemote?.('previous')
 		if (this.audio.currentTime > 3) this.seek(0)
 		else this.advance(-1, this.repeat)
@@ -352,6 +361,7 @@ class Player {
 	}
 
 	jump(key: number) {
+		if (this.jamControl?.('jump', key)) return
 		const i = this.q.list.findIndex((e) => e.key === key)
 		if (i < 0) return
 		this.q = { ...this.q, index: i }
@@ -360,6 +370,7 @@ class Player {
 	}
 
 	seek(seconds: number) {
+		if (this.jamControl?.('seek', seconds)) return
 		if (this.remote) {
 			this.remoteClock = { ...this.remoteClock, position: seconds, at: Date.now() }
 			this.time = seconds
@@ -524,6 +535,7 @@ class Player {
 	}
 
 	enqueue(songs: Song[], where: 'next' | 'last') {
+		if (this.jamTake?.(songs)) return
 		const wasEmpty = !this.current
 		this.q = Q.enqueue(this.q, songs, where)
 		if (this.remote) return this.sendSession(wasEmpty)

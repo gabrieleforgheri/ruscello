@@ -13,6 +13,7 @@ import { param } from './db.ts'
 import * as mixes from './mixes.ts'
 import * as wrapped from './wrapped.ts'
 import * as blends from './blends.ts'
+import * as jam from './jam.ts'
 import * as catalog from './catalog.ts'
 import * as library from './library.ts'
 import * as E from './subsonic/entities.ts'
@@ -38,6 +39,12 @@ export function jsonBody(limit: string): express.RequestHandler {
 	return (req, res, next) => (req.path.startsWith('/app/api/connect/') ? next() : json(req, res, next))
 }
 
+// Smart Shuffle e mix (mixes.ts). I brani come quelli di Subsonic, per il player.
+const songs = async (userId: number, tracks: catalog.CTrack[]) => {
+	const ctx = E.makeCtx(userId)
+	return (await catalog.withArtists(tracks)).map((t) => E.song(t, ctx))
+}
+
 export function appRouter(dir: string): Router | undefined {
 	if (!existsSync(join(dir, 'index.html'))) return undefined
 	const router = express.Router()
@@ -45,7 +52,10 @@ export function appRouter(dir: string): Router | undefined {
 
 	// I file di Vite hanno l'impronta nel nome: si tengono un anno.
 	router.use('/assets', express.static(join(dir, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }))
+	// Jam guests without an account (jam.ts): their own few routes, no session
+	router.use('/jam-ospiti', jam.guestRouter(songs))
 	router.use('/api', apiRouter())
+	const guestHtml = existsSync(join(dir, 'ospite.html')) ? readFileSync(join(dir, 'ospite.html'), 'utf8') : undefined
 	// Il resto dei file (manifest, font) e' pubblico come il codice: il
 	// browser scarica il manifest senza cookie. Dietro al login ci sono i dati.
 	router.use(express.static(dir, { index: false }))
@@ -53,6 +63,11 @@ export function appRouter(dir: string): Router | undefined {
 	// Ogni altro percorso e' una pagina dell'app (il router e' nel client).
 	router.get('/{*pagina}', (req, res) => {
 		// senza sessione si passa dal login di yrb4g.com e si torna qui
+		// a Jam link opened without an account: the guest page, in person only
+		if (!pageSession(req) && guestHtml && /^\/jam\/[\w-]{16}$/.test(req.path)) {
+			res.type('html').set('Cache-Control', 'no-cache').send(guestHtml)
+			return
+		}
 		if (!pageSession(req)) {
 			res.redirect(`/auth/login?torna=${encodeURIComponent(req.originalUrl)}`)
 			return
@@ -108,11 +123,7 @@ function apiRouter() {
 		res.json(await home(req.user!.id, seeds))
 	})
 
-	// Smart Shuffle e mix (mixes.ts). I brani come quelli di Subsonic, per il player.
-	const songs = async (userId: number, tracks: catalog.CTrack[]) => {
-		const ctx = E.makeCtx(userId)
-		return (await catalog.withArtists(tracks)).map((t) => E.song(t, ctx))
-	}
+	jam.memberRoutes(api, songs)
 	// "Recently played": the user's own listens as songs, each with when (listens.history)
 	api.get('/ascoltati', async (req, res) => {
 		const rows = history(req.user!.id)

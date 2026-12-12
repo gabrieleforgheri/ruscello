@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resumeJam } from './lib/jam.svelte.ts'
 	import { nav } from './lib/router.svelte.ts'
 	import { player } from './lib/player.svelte.ts'
 	import { library } from './lib/library.svelte.ts'
@@ -40,6 +41,7 @@
 	 * alto, la libreria a sinistra, il pannello a destra e i comandi in basso.
 	 * Sopra ancora il player grande, la coda, i menu. */
 	library.refresh().catch(() => {})
+	void resumeJam()
 	// un "mi piace" dato dal computer si vede anche sul telefono, tornando all'app
 	document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && library.refresh().catch(() => {}))
 

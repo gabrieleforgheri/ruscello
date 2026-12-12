@@ -76,7 +76,8 @@
 
 <!-- scaricato (freccia verde), in download (cerchio che gira) o in attesa (freccia grigia), come Spotify -->
 {#snippet faces()}
-	{#if song.blendBy?.length}<span class="faces" title={song.blendBy.map((p) => p.name).join(' + ')}>{#each song.blendBy as p (p.name)}{#if p.avatar}<img src={p.avatar} alt="" />{:else}<i>{p.name.slice(0, 1).toUpperCase()}</i>{/if}{/each}</span>{/if}
+	{@const by = song.blendBy ?? (song.jamBy ? [song.jamBy] : [])}
+	{#if by.length}<span class="faces" title={by.map((p) => p.name).join(' + ')}>{#each by as p (p.name)}{#if p.avatar}<img src={p.avatar} alt="" />{:else}<i>{p.name.slice(0, 1).toUpperCase()}</i>{/if}{/each}</span>{/if}
 {/snippet}
 
 {#snippet dlBadge()}
@@ -206,7 +207,7 @@
 
 <style>
 	.faces { display: inline-flex; vertical-align: -3px; margin-right: 5px; }
-	.faces img, .faces i { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; background: var(--surface-highlight); font: 700 9px/16px inherit; font-style: normal; text-align: center; color: var(--text-1); box-shadow: 0 0 0 1.5px var(--bg, #121212); }
+	.faces img, .faces i { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; background: var(--surface-highlight); font-weight: 700; font-size: 9px; line-height: 16px; font-style: normal; text-align: center; color: var(--text-1); box-shadow: 0 0 0 1.5px var(--bg, #121212); }
 	.faces > * + * { margin-left: -5px; }
 	.blocked { opacity: 0.4; }
 	.wrap { position: relative; overflow: hidden; }

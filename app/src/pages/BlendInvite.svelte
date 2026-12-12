@@ -50,7 +50,7 @@
 <style>
 	.page { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 40px 24px; text-align: center; }
 	.faces { display: flex; margin-bottom: 12px; }
-	.faces img, .faces i { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; background: var(--surface-highlight); display: grid; place-items: center; font: 800 36px/1 inherit; font-style: normal; box-shadow: 0 0 0 4px var(--bg, #121212); }
+	.faces img, .faces i { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; background: var(--surface-highlight); display: grid; place-items: center; font-weight: 800; font-size: 36px; line-height: 1; font-style: normal; box-shadow: 0 0 0 4px var(--bg, #121212); }
 	.faces > * + * { margin-left: -24px; }
 	h1 { margin: 0; font-size: 26px; }
 	p { margin: 0; color: var(--text-2); max-width: 340px; }

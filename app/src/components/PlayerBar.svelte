@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { jam } from '../lib/jam.svelte.ts'
 	import { saveSong } from '../lib/save.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
 	import { layout, togglePanel } from '../lib/layout.svelte.ts'
 	import { open, screens } from '../lib/screens.svelte.ts'
 	import { go, popOverlay } from '../lib/router.svelte.ts'
-	import { t } from '../lib/i18n.ts'
+	import { t, tn } from '../lib/i18n.ts'
 	import { mount, unmount } from 'svelte'
 	import Cover from './Cover.svelte'
 	import Icon from './Icon.svelte'
@@ -99,7 +100,7 @@
 	<div class="right">
 		<button class="icon" class:on={layout.panel === 'lyrics'} disabled={!song} onclick={() => togglePanel('lyrics')} title={t('Testo')}><Icon name="mic" size={17} />{#if layout.panel === 'lyrics'}<i class="dot"></i>{/if}</button>
 		<button class="icon" class:on={layout.panel === 'queue'} onclick={() => togglePanel('queue')} title={t('Coda')}><Icon name="queue" size={17} />{#if layout.panel === 'queue'}<i class="dot"></i>{/if}</button>
-		{#if connect.enabled || player.airplay}<button class="icon" class:on={!!player.remote} onclick={() => openSheet(DeviceSheet, {})} title={t('Connetti a un dispositivo')}><Icon name="devices" size={18} weight={1.7} /></button>{/if}
+		<button class="icon" class:on={!!player.remote || !!jam.id} onclick={() => openSheet(DeviceSheet, {})} title={t('Connetti a un dispositivo')}><Icon name="devices" size={18} weight={1.7} /></button>
 		<button class="icon" onclick={() => player.toggleMute()} title={vol ? t('Silenzia') : t('Riattiva audio')}><Icon name={!vol ? 'mute' : vol < 0.5 ? 'volume-low' : 'volume'} size={17} /></button>
 		<div
 			class="vol"
@@ -122,7 +123,9 @@
 	</div>
 </footer>
 <!-- come Spotify desktop: la striscia verde quando la musica suona su un altro dispositivo -->
-{#if player.remote}
+{#if jam.view}
+	<button class="elsewhere" onclick={() => openSheet(DeviceSheet, {})}><Icon name="jam" size={14} />{jam.mode === 'host' ? t('Stai ospitando una Jam') : t('Jam di {0}', jam.view.host.name)} · {tn(jam.view.people.length, '1 persona', '{0} persone')}</button>
+{:else if player.remote}
 	<button class="elsewhere" onclick={() => openSheet(DeviceSheet, {})}><Icon name="volume" size={14} />{t('In riproduzione su {0}', player.remote.name)}</button>
 {/if}
 

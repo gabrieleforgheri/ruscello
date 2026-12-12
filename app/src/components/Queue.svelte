@@ -56,6 +56,7 @@
 	<p class="sub ellipsis">
 		{#if suggested}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
 		{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
+		{#if song.jamBy}<span class="by" title={t('Aggiunto da {0}', song.jamBy.name)}>{#if song.jamBy.avatar}<img src={song.jamBy.avatar} alt="" />{:else}<i>{song.jamBy.name.slice(0, 1).toUpperCase()}</i>{/if}</span>{/if}
 		{song.artist}
 	</p>
 {/snippet}
@@ -124,6 +125,8 @@
 </div>
 
 <style>
+	.by { display: inline-flex; vertical-align: -3px; margin-right: 5px; }
+	.by img, .by i { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; background: var(--accent); color: #000; font-weight: 700; font-size: 9px; line-height: 16px; font-style: normal; text-align: center; }
 	.queue { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--base); padding-top: var(--safe-top); animation: up 0.35s var(--ease); }
 	@keyframes up { from { transform: translateY(100%); } }
 	.embedded { position: relative; inset: auto; z-index: auto; height: 100%; padding-top: 0; animation: none; background: var(--base); border-radius: 8px; overflow: hidden; }

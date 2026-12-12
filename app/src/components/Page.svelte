@@ -18,6 +18,7 @@
 	import History from '../pages/History.svelte'
 	import WhatsNew from '../pages/WhatsNew.svelte'
 	import BlendInvite from '../pages/BlendInvite.svelte'
+	import JamJoin from '../pages/JamJoin.svelte'
 
 	/* Una pagina della pila: il suo scorrimento e, dentro, la schermata. */
 	let { route, active }: { route: Route; active: boolean } = $props()
@@ -48,6 +49,7 @@
 	{:else if route.name === 'history'}<History {scrollY} />
 	{:else if route.name === 'news'}<WhatsNew {scrollY} />
 	{:else if route.name === 'blend'}<BlendInvite token={route.token} />
+	{:else if route.name === 'jam'}<JamJoin id={route.id} />
 	{/if}
 </div>
 
