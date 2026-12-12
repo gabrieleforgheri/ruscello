@@ -77,8 +77,11 @@ export type Playlist = {
 }
 
 export type Genre = { value: string; songCount?: number; albumCount?: number }
-export type LyricLine = { start?: number; value: string }
-export type Lyrics = { synced?: boolean; line?: LyricLine[] }
+export type LyricLine = { start?: number; end?: number; value: string }
+/** OpenSubsonic songLyrics v2: a word's times in ms */
+export type Cue = { start: number; end?: number; value: string; byteStart: number; byteEnd: number }
+export type CueLine = { index: number; cue: Cue[] }
+export type Lyrics = { synced?: boolean; line?: LyricLine[]; cueLine?: CueLine[] }
 
 const COMMON = { f: 'json', v: '1.16.1', c: 'yG Music' }
 type Params = Record<string, string | number | boolean | undefined | (string | number)[]>
@@ -159,7 +162,7 @@ export const search = (query: string, size = 20) =>
 
 /** Testi sincronizzati (OpenSubsonic); se non ci sono, quelli semplici. */
 export async function lyrics(id: string): Promise<Lyrics | undefined> {
-	const r = await api<{ lyricsList?: { structuredLyrics?: Lyrics[] } }>('getLyricsBySongId', { id })
+	const r = await api<{ lyricsList?: { structuredLyrics?: Lyrics[] } }>('getLyricsBySongId', { id, enhanced: true })
 	const all = r.lyricsList?.structuredLyrics ?? []
 	return all.find((l) => l.synced && l.line?.some((x) => x.start !== undefined)) ?? all[0]
 }

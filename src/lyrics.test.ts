@@ -4,7 +4,9 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initDb } from './db.ts'
-import { lyricsFor, parseLrc } from './lyrics.ts'
+import { setSetting } from './db.ts'
+import { fromLrcmux, lyricsFor, parseLrc, wordLine } from './lyrics.ts'
+import { cueLines } from './subsonic/index.ts'
 
 test('un .lrc diventa righe con i tempi, le intestazioni si buttano', () => {
 	const lines = parseLrc(['[ar:Queen]', '[length:05:54]', '[00:07.13]Caught in a landslide', '[01:02.5]No escape', ''].join('\n'))
@@ -45,6 +47,63 @@ test('a failed lookup is not remembered as "no lyrics"', async () => {
 		const before = calls
 		assert.equal((await lyricsFor(track)).synced, true)
 		assert.equal(calls, before)
+	} finally {
+		globalThis.fetch = real
+	}
+})
+
+test('words become a line joined by single spaces', () => {
+	const line = wordLine([
+		{ text: 'Ti ', startMs: 100, endMs: 300 },
+		{ text: ' ', startMs: 300, endMs: 310 },
+		{ text: 'più', startMs: 310, endMs: 900 }
+	])!
+	assert.equal(line.text, 'Ti più')
+	assert.equal(line.startTimeMs, 100)
+	assert.equal(line.endTimeMs, 900)
+	assert.equal(line.words!.length, 2)
+})
+
+test('cueLine byte ranges are inclusive UTF-8 offsets into the line', () => {
+	const line = wordLine([
+		{ text: 'più', startMs: 0, endMs: 10 },
+		{ text: 'più', startMs: 10, endMs: 20 },
+		{ text: 'su', startMs: 20, endMs: 30 }
+	])!
+	const [cl] = cueLines([{ text: 'intro' }, line])
+	assert.equal(cl!.index, 1)
+	const bytes = Buffer.from(cl!.value)
+	for (const c of cl!.cue) assert.equal(bytes.subarray(c.byteStart, c.byteEnd + 1).toString(), c.value)
+	assert.deepEqual(cl!.cue.map((c) => c.byteStart), [0, 5, 10])
+})
+
+test('lrcmux timings from another recording are refused', async () => {
+	initDb(mkdtempSync(join(tmpdir(), 'ruscello-lrcmux-')))
+	const track = { deezerId: '1', title: 'Canzone', artist: 'Artista', duration: 200, isrc: 'ITAAA0000001' }
+	const real = globalThis.fetch
+	let asked = ''
+	let hit: unknown
+	globalThis.fetch = (async (url: string) => {
+		asked = url
+		return Response.json(hit)
+	}) as typeof fetch
+	const lines = (end: number) => [{ text: 'Ciao mondo', start: 1000, end, words: [{ text: 'Ciao ', start: 1000, end: 1500 }, { text: 'mondo', start: 1500, end }] }]
+	try {
+		hit = { track: { duration: 200 }, meta: { level: 'word' }, lines: [{ text: { x: 1 }, start: 0, end: 1 }, { text: 'a', start: 0, end: 1, words: [{ text: 'b', start: { y: 1 }, end: 2 }] }, ...lines(2000)] }
+		assert.deepEqual((await fromLrcmux(track))?.lines.map((l) => l.text), ['Ciao mondo'], 'only strings and numbers pass')
+		hit = { track: { duration: 201 }, meta: { level: 'word' }, lines: lines(2000) }
+		const ok = await fromLrcmux(track)
+		assert.ok(asked.includes('isrc=ITAAA0000001'))
+		assert.deepEqual(ok?.lines[0]?.words?.map((w) => w.text), ['Ciao', 'mondo'])
+		hit = { track: { duration: 230 }, meta: { level: 'word' }, lines: lines(2000) }
+		assert.equal(await fromLrcmux(track), undefined, 'a recording 30 s longer')
+		hit = { track: { duration: 200 }, meta: { level: 'word' }, lines: lines(260_000) }
+		assert.equal(await fromLrcmux(track), undefined, 'words past the end of our track')
+		hit = { track: { duration: 200 }, meta: { level: 'line' }, lines: lines(2000) }
+		assert.equal(await fromLrcmux(track), undefined, 'line-level only')
+		setSetting('lrcmux', 'no')
+		hit = { track: { duration: 200 }, meta: { level: 'word' }, lines: lines(2000) }
+		assert.equal(await fromLrcmux(track), undefined, 'turned off in the settings')
 	} finally {
 		globalThis.fetch = real
 	}

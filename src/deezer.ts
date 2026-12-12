@@ -1,7 +1,7 @@
 import Deezer from 'lucida/streamers/deezer'
 import { DeezerFormat } from 'lucida/streamers/deezer/parse.js'
 import type { Track, TrackGetByUrlResponse } from 'lucida/types'
-import { accountArl, listAccounts, updateAccountStatus, getSetting, type Account } from './db.ts'
+import { accountArl, listAccounts, updateAccountStatus, getSetting, param, type Account } from './db.ts'
 import { isQuality, type Quality } from './quality.ts'
 import { checkExit } from './uscita.ts'
 
@@ -16,6 +16,10 @@ type Pooled = {
 	 *  senza questa copia, dopo una richiesta a 320 il FLAC sparirebbe per
 	 *  sempre e nessuno potrebbe piu' chiedere il lossless. */
 	formats: Set<DeezerFormat>
+	premium: boolean
+	/** token for Deezer's GraphQL API (pipe), with its expiry in ms; one login at a time */
+	jwt?: { value: string; exp: number }
+	jwtLogin?: Promise<string>
 }
 
 const pool = new Map<number, Pooled>()
@@ -37,7 +41,8 @@ export async function reloadPool() {
 			client: new Deezer({ arl: accountArl(account) }),
 			loggedIn: false,
 			failures: 0,
-			formats: new Set()
+			formats: new Set(),
+			premium: false
 		})
 	}
 	await Promise.all([...pool.values()].map((p) => ensureLogin(p).catch(() => {})))
@@ -51,6 +56,7 @@ async function ensureLogin(p: Pooled) {
 	p.loggedIn = true
 	p.failures = 0
 	p.formats = new Set(p.client.availableFormats)
+	p.premium = !!info.premium
 	updateAccountStatus(p.id, info.premium ? 'ok (premium)' : 'ok (free)', info.country ?? null, !!info.premium)
 	return p
 }
@@ -150,6 +156,44 @@ async function gw<T>(client: Deezer, method: string, body: unknown): Promise<T |
 	})}`
 	const res = await fetch(url, { method: 'POST', headers: client.headers, body: JSON.stringify(body) })
 	return ((await res.json()) as { results?: T })?.results
+}
+
+export type DeezerWordLine = { start: number; end: number; words: { start: number; end: number; word: string }[] }
+
+const WORDS = 'query W($id: String!) { track(trackId: $id) { lyrics { synchronizedWordByWordLines { start end words { start end word } } } } }'
+
+function pipeJwt(p: Pooled): Promise<string> {
+	if (p.jwt && p.jwt.exp - Date.now() > 60_000) return Promise.resolve(p.jwt.value)
+	p.jwtLogin ??= pipeLogin(p).finally(() => (p.jwtLogin = undefined))
+	return p.jwtLogin
+}
+
+async function pipeLogin(p: Pooled): Promise<string> {
+	// the account's cookies (arl, sid) from lucida's login
+	const res = await fetch('https://auth.deezer.com/login/arl?jo=p&rto=c&i=c', { method: 'POST', headers: p.client.headers, signal: AbortSignal.timeout(param('wordLyricsTimeoutMs')) })
+	const { jwt } = (await res.json()) as { jwt?: string }
+	if (!jwt) throw new Error(`deezer jwt ${res.status}`)
+	p.jwt = { value: jwt, exp: JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).exp * 1000 }
+	return jwt
+}
+
+/** Word-timed lyrics live in Deezer's GraphQL API (pipe), and only for premium
+ *  accounts: a free one gets "not available with your offer", so without one
+ *  nothing is asked. Akamai drops pipe requests without a browser's headers:
+ *  lucida's are sent. */
+export async function wordLyrics(deezerId: string): Promise<DeezerWordLine[] | undefined> {
+	const p = [...pool.values()].find((x) => x.loggedIn && x.premium)
+	if (!p) return undefined
+	const res = await fetch('https://pipe.deezer.com/api', {
+		method: 'POST',
+		headers: { ...p.client.headers, 'Content-Type': 'application/json', Authorization: `Bearer ${await pipeJwt(p)}` },
+		body: JSON.stringify({ query: WORDS, variables: { id: String(deezerId) } }),
+		signal: AbortSignal.timeout(param('wordLyricsTimeoutMs'))
+	})
+	if (!res.ok) throw new Error(`deezer pipe ${res.status}`)
+	const body = (await res.json()) as { data?: { track?: { lyrics?: { synchronizedWordByWordLines?: DeezerWordLine[] | null } | null } } }
+	const lines = body.data?.track?.lyrics?.synchronizedWordByWordLines
+	return lines?.length ? lines : undefined
 }
 
 async function trackData(client: Deezer, deezerId: string | number) {

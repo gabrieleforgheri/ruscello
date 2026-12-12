@@ -173,7 +173,15 @@ export const PARAMS: Param[] = [
 
 	/* ---------- testi ---------- */
 	n({ key: 'lrclibTimeoutMs', section: 'testi', group: 'LRCLIB', label: 'Attesa massima (ms)', default: 4000, min: 100 }),
-	n({ key: 'lyricsDriftSeconds', section: 'testi', group: 'LRCLIB', label: 'Differenza di durata ammessa (secondi)', default: 4, min: 0, help: 'Oltre, è un\'altra incisione e i tempi vanno alla deriva.' }),
+	n({ key: 'lyricsDriftSeconds', section: 'testi', group: 'LRCLIB', label: 'Differenza di durata ammessa (secondi)', default: 4, min: 0, help: 'Oltre, è un\'altra incisione e i tempi vanno alla deriva. Vale anche per lrcmux.' }),
+	n({ key: 'wordLyricsWaitMs', section: 'testi', group: 'Parola per parola', label: 'Attesa prima di rispondere (ms)', default: 1500, min: 0, help: 'Oltre, si risponde col testo riga per riga e le parole arrivano dopo, quando le fonti rispondono.' }),
+	n({ key: 'wordLyricsTimeoutMs', section: 'testi', group: 'Parola per parola', label: 'Attesa massima delle fonti (ms)', default: 15000, min: 100, help: 'Per Deezer (solo account premium) e per lrcmux, che la prima volta che vede un brano ci mette circa 9 secondi.' }),
+	n({ key: 'wordLyricsRetryMs', section: 'testi', group: 'Parola per parola', label: 'yG Music richiede il testo dopo (ms)', default: 11000, min: 1000, help: 'Una volta sola, se aveva ricevuto il testo riga per riga, per prendere le parole arrivate nel frattempo.' }),
+	{
+		key: 'lrcmux', section: 'testi', group: 'Parola per parola', label: 'Chiedi a lrcmux.dev', default: 'si', kind: 'select',
+		options: [['si', 'Sì'], ['no', 'No']],
+		help: 'Aggregatore pubblico (Deezer, KuGou), dopo Deezer. Vede quali brani si ascoltano, come LRCLIB.'
+	},
 
 	/* ---------- avvisi ---------- */
 	{

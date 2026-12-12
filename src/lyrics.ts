@@ -5,11 +5,14 @@
  *  LRCLIB, un archivio pubblico di file .lrc: niente chiave, niente
  *  registrazione. Fra i due vince sempre chi ha i tempi. */
 
-import { param } from './db.ts'
-import { fetchTrack } from './deezer.ts'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { getSetting, param } from './db.ts'
+import { fetchTrack, wordLyrics } from './deezer.ts'
 import { baseTitle } from './rank.ts'
 
-export type Line = { text: string; startTimeMs?: number }
+export type Word = { text: string; startMs: number; endMs: number }
+/** endTimeMs and words only from a word-timed source (Deezer premium, lrcmux). */
+export type Line = { text: string; startTimeMs?: number; endTimeMs?: number; words?: Word[] }
 export type Lrc = { lines: Line[]; synced: boolean }
 
 const EMPTY: Lrc = { lines: [], synced: false }
@@ -93,6 +96,61 @@ async function fromLrclib(track: Track): Promise<Lrc | undefined> {
 	return near.find((l) => l?.synced)
 }
 
+/* ---------- parola per parola ---------- */
+
+/** Both sources send words with or without a trailing space: trimmed, and the
+ *  line is them joined by one space.
+ *  ponytail: a space between every word, wrong for scripts without spaces (CJK). */
+export function wordLine(words: Word[]): Line | undefined {
+	// both sources are outside data: only strings and real numbers reach the responses
+	const ws = words
+		.filter((w) => typeof w.text === 'string' && Number.isFinite(w.startMs) && Number.isFinite(w.endMs))
+		.map((w) => ({ text: w.text.trim(), startMs: w.startMs, endMs: w.endMs }))
+		.filter((w) => w.text)
+	if (!ws.length) return undefined
+	return { text: ws.map((w) => w.text).join(' '), startTimeMs: ws[0]!.startMs, endTimeMs: ws.at(-1)!.endMs, words: ws }
+}
+
+async function fromDeezerWords(deezerId: string): Promise<Lrc | undefined> {
+	const lines = (await wordLyrics(deezerId))
+		?.map((l) => (Array.isArray(l.words) ? wordLine(l.words.map((w) => ({ text: w.word, startMs: w.start, endMs: w.end }))) : undefined))
+		.filter((l) => l !== undefined)
+	return lines?.length ? made(lines) : undefined
+}
+
+type LrcmuxLine = { text: string; start: number; end: number; words?: { text: string; start: number; end: number }[] | null }
+type LrcmuxHit = { track?: { duration?: number }; meta?: { level?: string }; lines?: LrcmuxLine[] }
+
+/** lrcmux.dev, a public aggregator (Deezer, KuGou), asked by ISRC. Its timings
+ *  must belong to our recording: the track it found lasts as ours and the last
+ *  word ends before ours does, else the words drift (as with LRCLIB). */
+export async function fromLrcmux(track: Track): Promise<Lrc | undefined> {
+	if (getSetting('lrcmux') !== 'si') return undefined
+	const query = new URLSearchParams(
+		Object.entries({ isrc: track.isrc, artist: track.artist, title: track.title, album: track.album, duration: track.duration ? String(track.duration) : undefined, level: 'word', strict: 'true', format: 'json' }).filter(([, v]) => v) as [string, string][]
+	)
+	const res = await fetch(`https://api.lrcmux.dev/get?${query}`, { headers: { 'User-Agent': 'ruscello' }, signal: AbortSignal.timeout(param('wordLyricsTimeoutMs')) })
+	if (res.status === 404) return undefined
+	if (!res.ok) throw new Error(`lrcmux ${res.status}`)
+	const hit = (await res.json()) as LrcmuxHit
+	if (hit.meta?.level !== 'word' || !Array.isArray(hit.lines) || !hit.lines.length) return undefined
+	const lines = hit.lines
+		.map((l) =>
+			Array.isArray(l.words) && l.words.length
+				? wordLine(l.words.map((w) => ({ text: w.text, startMs: w.start, endMs: w.end })))
+				: typeof l.text === 'string' && Number.isFinite(l.start) && Number.isFinite(l.end)
+					? { text: l.text, startTimeMs: l.start, endTimeMs: l.end }
+					: undefined
+		)
+		.filter((l) => l !== undefined)
+	const drift = param('lyricsDriftSeconds')
+	if (track.duration) {
+		if (Math.abs((hit.track?.duration ?? 0) - track.duration) > drift) return undefined
+		if ((lines.at(-1)?.endTimeMs ?? 0) > (track.duration + drift) * 1000) return undefined
+	}
+	return lines.some((l) => l.words) ? made(lines) : undefined
+}
+
 /* ---------- Deezer ---------- */
 
 async function fromDeezer(deezerId: string): Promise<Lrc | undefined> {
@@ -101,10 +159,32 @@ async function fromDeezer(deezerId: string): Promise<Lrc | undefined> {
 	return lines.length ? made(lines) : undefined
 }
 
-type Track = { deezerId: string; title: string; artist: string; album?: string; duration?: number }
+type Track = { deezerId: string; title: string; artist: string; album?: string; duration?: number; isrc?: string }
 
-/** Il testo migliore che si trova: sincronizzato se esiste da qualche parte,
- *  altrimenti piatto, altrimenti niente. */
+/** Il testo migliore che si trova: parola per parola (Deezer premium, poi
+ *  lrcmux), altrimenti sincronizzato se esiste da qualche parte, altrimenti
+ *  piatto, altrimenti niente. */
+/** One word lookup per track at a time: many clients asking together, or asking
+ *  again while it runs, share it instead of hitting the premium account again. */
+const looking = new Map<string, Promise<Lrc | undefined>>()
+
+function wordsFor(track: Track): Promise<Lrc | undefined> {
+	let p = looking.get(track.deezerId)
+	if (!p) {
+		p = fromDeezerWords(track.deezerId)
+			.catch(() => undefined)
+			.then(async (w) => w ?? (await fromLrcmux(track).catch(() => undefined)))
+			.finally(() => looking.delete(track.deezerId))
+		looking.set(track.deezerId, p)
+	}
+	return p
+}
+
+function remember(deezerId: string, lrc: Lrc) {
+	memo.set(deezerId, { at: Date.now(), lrc })
+	if (memo.size > param('lyricsMemoMax')) memo.delete(memo.keys().next().value!)
+}
+
 export async function lyricsFor(track: Track): Promise<Lrc> {
 	const hit = memo.get(track.deezerId)
 	if (hit && Date.now() - hit.at < param('lyricsMemoMinutes') * 60_000) return hit.lrc
@@ -115,13 +195,17 @@ export async function lyricsFor(track: Track): Promise<Lrc> {
 		failed = true
 		return undefined
 	}
+	// the word sources run alongside Deezer's lines; lrcmux takes ~9 s on a song it has
+	// not seen yet, so the answer waits only wordLyricsWaitMs and the words, when they
+	// come, replace the remembered lines (yG Music asks again)
+	const wordsLater = wordsFor(track)
 	const deezer = await fromDeezer(track.deezerId).catch(miss)
+	let late = false
+	const words = await Promise.race([wordsLater, sleep(param('wordLyricsWaitMs')).then(() => void (late = true))])
+	if (late) void wordsLater.then((w) => w && remember(track.deezerId, w))
 	// LRCLIB si interroga solo se Deezer non ha i tempi: quasi sempre li ha, e
 	// sono quelli dell'incisione che stiamo per suonare
-	const lrc = deezer?.synced ? deezer : ((await fromLrclib(track).catch(miss)) ?? deezer ?? EMPTY)
-	if (!failed || lrc.synced) {
-		memo.set(track.deezerId, { at: Date.now(), lrc })
-		if (memo.size > param('lyricsMemoMax')) memo.delete(memo.keys().next().value!)
-	}
+	const lrc = words ?? (deezer?.synced ? deezer : ((await fromLrclib(track).catch(miss)) ?? deezer ?? EMPTY))
+	if (!failed || lrc.synced) remember(track.deezerId, lrc)
 	return lrc
 }

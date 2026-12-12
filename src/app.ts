@@ -86,7 +86,8 @@ function apiRouter() {
 			// the search pause is a server setting: it is Deezer's quota it protects
 			searchTypingMs: param('searchTypingMs'),
 			likedGenresMin: param('likedGenresMin'),
-			likedGenresMax: param('likedGenresMax')
+			likedGenresMax: param('likedGenresMax'),
+			wordLyricsRetryMs: param('wordLyricsRetryMs')
 		})
 	})
 

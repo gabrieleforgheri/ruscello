@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { nowLyrics } from '../lib/lyrics.svelte.ts'
-	import { activeLine, isSynced } from '../lib/lyrics.ts'
+	import { activeLine, fill, isSynced, pieces } from '../lib/lyrics.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { popOverlay } from '../lib/router.svelte.ts'
 	import { t } from '../lib/i18n.ts'
@@ -18,6 +18,26 @@
 	const lines = $derived(nowLyrics.value?.line ?? [])
 	const synced = $derived(isSynced(nowLyrics.value))
 	const at = $derived(synced ? activeLine(lines, player.time) : -1)
+	// word-timed lines (Deezer premium, lrcmux): each word lights up as it is sung
+	const words = $derived(new Map((nowLyrics.value?.cueLine ?? []).filter((c) => lines[c.index]).map((c) => [c.index, pieces(lines[c.index]!, c.cue)])))
+	// player.time moves about four times a second: between two updates the clock
+	// runs on by itself, so the words fill smoothly
+	let ms = $state(0)
+	let clock = { t: 0, at: 0 }
+	$effect(() => {
+		clock = { t: player.time, at: performance.now() }
+	})
+	$effect(() => {
+		if (!words.has(at)) return
+		if (!player.playing) return void (ms = player.time * 1000)
+		let frame = 0
+		const tick = () => {
+			ms = (clock.t + Math.min(0.5, (performance.now() - clock.at) / 1000)) * 1000
+			frame = requestAnimationFrame(tick)
+		}
+		tick()
+		return () => cancelAnimationFrame(frame)
+	})
 	let box = $state<HTMLElement>()
 	// si smette di seguire solo quando e' il dito a scorrere
 	let follow = $state(true)
@@ -44,7 +64,7 @@
 	<div class="lines" role="presentation" bind:this={box} ontouchmove={() => (follow = false)} onwheel={() => (follow = false)}>
 		{#each lines as line, i}
 			<button class="line" class:sung={synced && i <= at} class:now={i === at} disabled={!synced} onclick={() => line.start !== undefined && (player.seek(line.start / 1000), (follow = true))}>
-				{line.value || '♪'}
+				{#if words.has(i)}{#each words.get(i)! as p}{#if p.start === undefined}{p.text}{:else}<span class="w" style:--p={i === at ? fill(p, ms) : undefined}>{p.text}</span>{/if}{/each}{:else}{line.value || '♪'}{/if}
 			</button>
 		{/each}
 		{#if !synced && lines.length}<p class="plain">{t('Questo testo non è sincronizzato col brano.')}</p>{/if}
@@ -83,6 +103,9 @@
 	.line { display: block; width: 100%; text-align: left; font-size: 25px; font-weight: 700; line-height: 1.3; padding: 6px 0; color: rgb(0 0 0 / 0.38); transition: color 0.3s; }
 	.line.sung { color: rgb(0 0 0 / 0.88); }
 	.line.now { color: #fff; }
+	/* Apple Music style: the line being sung is dim, and each word fills with white
+	 * from the left as it is sung, with a soft edge, rising slightly */
+	.line.now .w { color: transparent; background: linear-gradient(90deg, #fff calc(var(--p, 0) * (100% + 0.6em) - 0.6em), rgb(255 255 255 / 0.4) calc(var(--p, 0) * (100% + 0.6em))); -webkit-background-clip: text; background-clip: text; position: relative; top: calc(var(--p, 0) * -2px); }
 	.line:disabled { color: rgb(0 0 0 / 0.88); cursor: default; }
 	.plain { font-size: 13px; color: rgb(0 0 0 / 0.55); margin-top: 24px; }
 	.resume { position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 120px); transform: translateX(-50%); background: #000; color: #fff; font-size: 13px; font-weight: 700; padding: 10px 16px; border-radius: 999px; }

@@ -12,7 +12,7 @@ import * as cache from '../cache.ts'
 import * as download from '../download.ts'
 import { defaultQuality, fetchStream } from '../deezer.ts'
 import { cutBytes, cutFlac, cutSize, type Read } from '../flaccut.ts'
-import { lyricsFor, type Lrc } from '../lyrics.ts'
+import { lyricsFor, type Line, type Lrc } from '../lyrics.ts'
 import { requestedQuality, type Quality } from '../quality.ts'
 import { getSetting, param } from '../db.ts'
 import * as playlists from '../playlists.ts'
@@ -75,7 +75,7 @@ export function subsonicRouter(): Router {
 	on('getOpenSubsonicExtensions', (req, res) =>
 		send(req, res, {
 			openSubsonicExtensions: [
-				{ name: 'songLyrics', versions: [1] },
+				{ name: 'songLyrics', versions: [1, 2] },
 				{ name: 'formPost', versions: [1] }
 			]
 		})
@@ -880,6 +880,8 @@ async function lyricsById(req: Request, res: Response) {
 		send(req, res, { lyricsList: {} })
 		return
 	}
+	// songLyrics v2: line ends and word timings only when asked, else the v1 answer
+	const enhanced = bool(req, 'enhanced') && lrc.synced
 	send(req, res, {
 		lyricsList: {
 			structuredLyrics: [
@@ -889,10 +891,27 @@ async function lyricsById(req: Request, res: Response) {
 					lang: 'xxx',
 					offset: 0,
 					synced: lrc.synced,
-					line: lrc.lines.map((l) => ({ start: l.startTimeMs, value: l.text }))
+					...(enhanced && { kind: 'main' }),
+					line: lrc.lines.map((l) => ({ start: l.startTimeMs, ...(enhanced && l.startTimeMs !== undefined && l.endTimeMs !== undefined && { end: l.endTimeMs }), value: l.text })),
+					...(enhanced && lrc.lines.some((l) => l.words) && { cueLine: cueLines(lrc.lines) })
 				}
 			]
 		}
+	})
+}
+
+/** OpenSubsonic cueLine: each word with its inclusive UTF-8 byte range in the line. */
+export function cueLines(lines: Line[]) {
+	return lines.flatMap((l, index) => {
+		if (!l.words) return []
+		let from = 0
+		const cue = l.words.map((w) => {
+			const at = l.text.indexOf(w.text, from)
+			from = at + w.text.length
+			const byteStart = Buffer.byteLength(l.text.slice(0, at))
+			return { start: w.startMs, end: w.endMs, value: w.text, byteStart, byteEnd: byteStart + Buffer.byteLength(w.text) - 1 }
+		})
+		return [{ index, start: l.startTimeMs, end: l.endTimeMs, value: l.text, cue }]
 	})
 }
 
