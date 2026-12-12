@@ -255,7 +255,8 @@ CREATE TABLE IF NOT EXISTS download_log (
   bytes INTEGER NOT NULL,
   ms INTEGER NOT NULL,
   restarts INTEGER NOT NULL,
-  ok INTEGER NOT NULL
+  ok INTEGER NOT NULL,
+  duration INTEGER
 );
 CREATE INDEX IF NOT EXISTS download_log_at ON download_log (at);
 CREATE TABLE IF NOT EXISTS hidden (
@@ -300,6 +301,10 @@ function migrate() {
 	const suAccount = db.prepare('PRAGMA table_info(accounts)').all() as { name: string }[]
 	for (const [nome, tipo] of [['trial_start', 'TEXT'], ['trial_months', 'INTEGER'], ['added_by', 'TEXT'], ['added_email', 'TEXT'], ['added_at', 'INTEGER']])
 		if (!suAccount.some((c) => c.name === nome)) db.exec(`ALTER TABLE accounts ADD COLUMN ${nome} ${tipo}`)
+
+	// the song's length, to tell a download slower than the song
+	const dlCols = db.prepare('PRAGMA table_info(download_log)').all() as { name: string }[]
+	if (!dlCols.some((c) => c.name === 'duration')) db.exec('ALTER TABLE download_log ADD COLUMN duration INTEGER')
 
 	// La password di oggi diventa una app password chiamata "prima del
 	// portale": nessun client si accorge di niente, e ognuno la revoca quando

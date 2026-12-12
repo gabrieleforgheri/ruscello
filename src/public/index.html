@@ -234,6 +234,33 @@ function trafficTable(rows) {
 		<p class="muted small" style="margin:8px 0 0">Contate dall'ultimo avvio, al massimo le ultime 24 ore. "api" sono ricerca e metadati, "gw" il sito di Deezer (account, dimensioni dei file), "audio" i brani scaricati.</p>`
 }
 
+// downloads from Deezer: the last 24 hours, by account and exit, the last ones (src/download.ts)
+function downloadsSection(d) {
+	if (!d) return ''
+	const speed = (bytes, ms) => ms > 0 ? `${((bytes * 8) / ms / 1000).toFixed(1)} Mbit/s` : '—'
+	const via = (v) => v === 'vpn' ? 'VPN' : v === 'casa' ? 'casa' : v === 'diretta' ? 'diretta' : '—'
+	const groups = (rows, label, name) => rows.length ? `<table><thead><tr><th>${label}</th><th class="num">Download</th><th class="num">Lenti</th><th class="num">Velocità media</th></tr></thead><tbody>
+		${rows.map((g) => `<tr><td>${esc(name(g))}</td><td class="num">${g.n}</td><td class="num${g.slow ? ' bad' : ''}">${g.slow}</td><td class="num">${speed(g.bytes, g.ms)}</td></tr>`).join('')}</tbody></table>` : ''
+	const recent = d.recent.length ? `<div class="scroll"><table><thead><tr><th>Quando</th><th>Brano</th><th>Qualità</th><th>Account</th><th>Uscita</th><th class="num">Tempo</th><th class="num">Velocità</th><th class="num">Ripartenze</th></tr></thead><tbody>
+		${d.recent.map((r) => {
+			const slow = r.duration && r.ms > r.duration * 1000
+			return `<tr><td>${ago(r.at)}</td><td>${r.title ? `${esc(r.title)} <span class="muted small">${esc(r.artist ?? '')}</span>` : `<code>${esc(r.track)}</code>`}</td><td>${r.quality === 'flac' ? 'FLAC' : r.quality === 'mp3_320' ? 'MP3 320' : 'MP3 128'}</td><td>${esc(r.account ?? '—')}</td><td>${via(r.via)}</td>
+				<td class="num${slow ? ' bad' : ''}">${(r.ms / 1000).toFixed(1)} s${r.duration ? ` <span class="muted small">su ${Math.floor(r.duration / 60)}:${String(r.duration % 60).padStart(2, '0')}</span>` : ''}</td><td class="num">${speed(r.bytes, r.ms)}</td><td class="num">${r.restarts || ''}${r.ok ? '' : ' <span class="bad">fallito</span>'}</td></tr>`
+		}).join('')}</tbody></table></div>` : '<p class="muted">Nessun download registrato.</p>'
+	return `<section><h2>Download da Deezer</h2>
+		${d.mp3Until ? `<p class="bad">Deezer è lento: i brani nuovi si scaricano in MP3 320 invece di FLAC fino alle ${new Date(d.mp3Until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.</p>` : ''}
+		<div class="tiles">
+			<div class="tile"><b>${num(d.day.n)}</b><span>ultime 24 ore</span></div>
+			<div class="tile"><b class="${d.day.slow ? 'bad' : ''}">${num(d.day.slow)}</b><span>più lenti del brano</span></div>
+			<div class="tile"><b>${num(d.day.restarted)}</b><span>ripartiti</span></div>
+			<div class="tile"><b class="${d.day.failed ? 'bad' : ''}">${num(d.day.failed)}</b><span>falliti</span></div>
+		</div>
+		<div class="cols" style="margin-top:12px">${groups(d.accounts, 'Account', (g) => g.name ?? '—')}${groups(d.vias, 'Uscita', (g) => via(g.key))}</div>
+		<h3 style="margin:16px 0 8px">Ultimi download</h3>${recent}
+		<p class="muted small" style="margin:8px 0 0">Lento: ci ha messo più di quanto dura il brano, cioè si sarebbe fermato a caricare. Uno lento riparte da solo e, se resta lento, si passa all'MP3: <a class="accent" href="#/impostazioni/rete">impostazioni</a>.</p>
+	</section>`
+}
+
 async function home() {
 	const [status, live, week] = await Promise.all([api('/status'), api('/stats/live'), api('/stats/server?range=7d')])
 	users = live.users
@@ -258,6 +285,7 @@ async function home() {
 			<p class="muted small" style="margin:8px 0 0">Controlli esterni di ${ago(status.checkedAt)}, ripetuti al massimo una volta al minuto.</p>
 		</section>
 		<section><h2>Ascoltatori attuali</h2>${liveCards(live.playing)}</section>
+		${downloadsSection(status.downloads)}
 		<div class="cols">
 			<section><h2>Ascolti</h2>
 				<div class="tiles">

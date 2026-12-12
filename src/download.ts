@@ -87,9 +87,10 @@ export function begin(deezerId: string, asked: Quality): Promise<Download> {
 
 		const file = createWriteStream(tmp)
 		let restarts = 0
+		const duration = catalog.cached<catalog.CTrack>(`tr-${deezerId}`, true)?.duration
 		const log = (ok: boolean) => {
 			const ms = Date.now() - t0
-			logDownload({ at: t0, track: deezerId, quality: dl.quality, account: source.accountId, via: exitVia(), bytes: dl.written, ms, restarts, ok })
+			logDownload({ at: t0, track: deezerId, quality: dl.quality, account: source.accountId, via: exitVia(), bytes: dl.written, ms, restarts, ok, duration })
 			console.log(`[download] ${deezerId} ${dl.quality} ${(dl.written / 1e6).toFixed(1)} MB in ${(ms / 1000).toFixed(1)} s (${((dl.written * 8) / Math.max(ms, 1) / 1000).toFixed(1)} Mbit/s), account ${source.accountId}, ${exitVia()}${restarts ? `, ${restarts} restarts` : ''}${ok ? '' : ', failed'}`)
 		}
 
@@ -107,6 +108,8 @@ export function begin(deezerId: string, asked: Quality): Promise<Download> {
 
 		/** Bytes of `s` into the file, past the first `skip` (already written by the one before). */
 		const attach = (s: DeezerStream, skip: number) => {
+			// lucida's stream is the decryption piped from the response: destroying it leaves the response open
+			s.stream.on('unpipe', (src: Readable) => src.destroy())
 			s.stream.on('data', (chunk: Buffer) => {
 				if (source !== s) return
 				let c = chunk
@@ -128,7 +131,6 @@ export function begin(deezerId: string, asked: Quality): Promise<Download> {
 		attach(source, 0)
 
 		// the watchdog: the bytes since the last (re)start against what the song needs
-		const duration = catalog.cached<catalog.CTrack>(`tr-${deezerId}`, true)?.duration
 		let since = { at: Date.now(), bytes: 0 }
 		let busy = false
 		const watch = setInterval(async () => {
@@ -192,12 +194,12 @@ export function begin(deezerId: string, asked: Quality): Promise<Download> {
 	return job
 }
 
-type Logged = { at: number; track: string; quality: Quality; account: number; via: string; bytes: number; ms: number; restarts: number; ok: boolean }
+type Logged = { at: number; track: string; quality: Quality; account: number; via: string; bytes: number; ms: number; restarts: number; ok: boolean; duration?: number }
 /** One row per download, kept `downloadLogDays`: which account and exit, how fast. */
 function logDownload(r: Logged) {
 	try {
 		const db = getDb()
-		db.prepare('INSERT INTO download_log (at, track, quality, account_id, via, bytes, ms, restarts, ok) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(r.at, r.track, r.quality, r.account, r.via, r.bytes, r.ms, r.restarts, r.ok ? 1 : 0)
+		db.prepare('INSERT INTO download_log (at, track, quality, account_id, via, bytes, ms, restarts, ok, duration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(r.at, r.track, r.quality, r.account, r.via, r.bytes, r.ms, r.restarts, r.ok ? 1 : 0, r.duration ?? null)
 		if (Math.random() < 0.02) db.prepare('DELETE FROM download_log WHERE at < ?').run(Date.now() - param('downloadLogDays') * 86_400_000)
 	} catch {
 		// a log that cannot be written never stops the music
@@ -222,5 +224,29 @@ export async function* read(dl: Download, start: number, end: number): AsyncGene
 		} else {
 			await dl.wait()
 		}
+	}
+}
+
+/** What the dashboard home shows about downloads: the last 24 hours, by account and exit, the
+ *  last ones, and whether MP3 320 is standing in for FLAC. A download is slow when it took longer
+ *  than the song lasts. */
+export function downloadReport(now = Date.now()) {
+	const db = getDb()
+	const since = now - 86_400_000
+	const slow = 'duration IS NOT NULL AND ms > duration * 1000'
+	const day = db.prepare(`SELECT count(*) AS n, coalesce(sum(${slow}), 0) AS slow, coalesce(sum(restarts > 0), 0) AS restarted, coalesce(sum(ok = 0), 0) AS failed FROM download_log WHERE at >= ?`).get(since) as { n: number; slow: number; restarted: number; failed: number }
+	const group = (col: string) =>
+		db.prepare(`SELECT ${col} AS key, count(*) AS n, coalesce(sum(${slow}), 0) AS slow, sum(bytes) AS bytes, sum(ms) AS ms FROM download_log WHERE at >= ? AND ok = 1 GROUP BY ${col} ORDER BY n DESC`).all(since) as { key: string | number | null; n: number; slow: number; bytes: number; ms: number }[]
+	const names = new Map(db.prepare('SELECT id, name FROM accounts').all().map((a) => [(a as { id: number }).id, (a as { name: string }).name]))
+	const recent = (db.prepare('SELECT at, track, quality, account_id, via, bytes, ms, restarts, ok, duration FROM download_log ORDER BY at DESC LIMIT 20').all() as { at: number; track: string; quality: string; account_id: number | null; via: string | null; bytes: number; ms: number; restarts: number; ok: number; duration: number | null }[]).map((r) => {
+		const t = catalog.cached<catalog.CTrack>(`tr-${r.track}`, true)
+		return { ...r, title: t?.title ?? null, artist: t?.artist ?? null, account: r.account_id === null ? null : (names.get(r.account_id) ?? null) }
+	})
+	return {
+		day,
+		accounts: group('account_id').map((g) => ({ ...g, name: g.key === null ? null : (names.get(Number(g.key)) ?? null) })),
+		vias: group('via'),
+		recent,
+		mp3Until: slowUntil > now ? slowUntil : null
 	}
 }

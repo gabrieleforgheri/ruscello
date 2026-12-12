@@ -1,4 +1,5 @@
 import { deezerTraffic, exitStatus } from './uscita.ts'
+import { downloadReport } from './download.ts'
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { readFileSync } from 'node:fs'
 import {
@@ -112,6 +113,7 @@ export function adminRouter(): Router {
 				deezer: { ...out.deezer, via: exit.via },
 				vpn: exit.vpn ?? null,
 				traffic: deezerTraffic(),
+				downloads: downloadReport(),
 				public: out.public ? { url: process.env.PUBLIC_URL, ...out.public } : null,
 				checkedAt: out.at
 			})
