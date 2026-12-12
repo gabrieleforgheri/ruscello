@@ -201,6 +201,7 @@
 		<!-- Wrapped in its weeks, like Spotify's card on the Home (owner 12/12/2026) -->
 		{#if kind === 'all' && (wrapped.data || wrapped.building)}
 			<section class="wrapped-card">
+				<span class="blob b1" aria-hidden="true"></span><span class="blob b2" aria-hidden="true"></span><span class="blob b3" aria-hidden="true"></span>
 				<h2>{t('Il tuo Wrapped {0}', wrapped.data?.year ?? new Date().getFullYear())}</h2>
 				<p>{wrapped.data ? t('Tuffati nel tuo anno di ascolti.') : t('Stiamo preparando il tuo Wrapped…')}</p>
 				{#if wrapped.data}<button class="go press" onclick={openWrapped}>{t('Andiamo')}</button>{/if}
@@ -288,9 +289,18 @@
 	.none { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px var(--pad); color: var(--text-2); text-align: center; }
 	.none span { font-size: 13px; }
 	@container (min-width: 820px) { .quick { grid-template-columns: repeat(4, 1fr); } }
-	.wrapped-card { position: relative; overflow: hidden; margin: 4px 0 20px; padding: 34px 20px 26px; border-radius: 10px; text-align: center; border: 1px solid rgb(198 240 74 / 0.35);
-		background: repeating-radial-gradient(ellipse 60% 40% at 50% 120%, transparent 0 14%, rgb(91 75 255 / 0.9) 18%, rgb(198 240 74 / 0.8) 21%, transparent 26%), #121212; }
-	.wrapped-card h2 { margin: 0; font-family: 'Archivo Expanded', sans-serif; font-stretch: 125%; font-weight: 800; font-size: 24px; color: #a6a0ff; letter-spacing: -0.02em; }
-	.wrapped-card p { margin: 6px 0 16px; color: #fff; opacity: 0.85; font-size: 14px; }
+	/* Spotify-like aurora: blurred colour blobs drifting under a dark veil, white text on top */
+	.wrapped-card { position: relative; isolation: isolate; overflow: hidden; margin: 4px 0 20px; padding: 34px 20px 26px; border-radius: 12px; text-align: center; background: #14111f; }
+	.wrapped-card::after { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at center, rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.15) 70%); }
+	.blob { position: absolute; z-index: -2; width: 60%; aspect-ratio: 1; border-radius: 50%; filter: blur(48px); opacity: 0.85; will-change: transform; }
+	.b1 { background: #5b4bff; left: -10%; top: -40%; animation: drift1 14s ease-in-out infinite alternate; }
+	.b2 { background: #c6f04a; right: -15%; bottom: -55%; opacity: 0.6; animation: drift2 17s ease-in-out infinite alternate; }
+	.b3 { background: #ff4fa3; left: 35%; top: 10%; width: 40%; opacity: 0.55; animation: drift3 12s ease-in-out infinite alternate; }
+	@keyframes drift1 { to { transform: translate(45%, 35%) scale(1.15); } }
+	@keyframes drift2 { to { transform: translate(-50%, -30%) scale(0.9); } }
+	@keyframes drift3 { to { transform: translate(-60%, 25%) scale(1.3); } }
+	@media (prefers-reduced-motion: reduce) { .blob { animation: none; } }
+	.wrapped-card h2 { margin: 0; font-family: 'Archivo Expanded', sans-serif; font-stretch: 125%; font-weight: 800; font-size: 24px; color: #fff; letter-spacing: -0.02em; text-shadow: 0 2px 16px rgb(0 0 0 / 0.35); }
+	.wrapped-card p { margin: 6px 0 16px; color: #fff; font-size: 14px; text-shadow: 0 1px 8px rgb(0 0 0 / 0.4); }
 	.wrapped-card .go { padding: 10px 22px; border-radius: 999px; background: #fff; color: #000; font-weight: 800; }
 </style>
