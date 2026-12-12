@@ -1,3 +1,4 @@
+import { daylistCover } from './daylist-cover.ts'
 /* Il client Subsonic dell'app. Niente credenziali: l'app sta sulla stessa
  * origine di Ruscello e vale il cookie della sessione (src/sso.ts), che il
  * server accetta solo con Sec-Fetch-Site: same-origin, cioe' da qui. */
@@ -119,7 +120,7 @@ export async function api<T = Record<string, unknown>>(method: string, params: P
 	return body as T
 }
 
-export const coverUrl = (id: string | undefined, size = 300) => (id ? `/rest/getCoverArt?${query({ id, size })}` : '')
+export const coverUrl = (id: string | undefined, size = 300) => (id?.startsWith('dl:') ? daylistCover(id.slice(3)) : id ? `/rest/getCoverArt?${query({ id, size })}` : '')
 export const streamUrl = (id: string, quality: { format?: string; maxBitRate?: number } = {}) => `/rest/stream?${query({ id, ...quality })}`
 /** The same file saved before it plays (songs ahead, downloads): the server does not take it as playing. */
 export const aheadUrl = (id: string, quality: { format?: string; maxBitRate?: number } = {}) => `${streamUrl(id, quality)}&ahead=1`

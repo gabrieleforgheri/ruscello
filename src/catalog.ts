@@ -87,6 +87,8 @@ export type CTrack = {
 	popularity?: number
 	/** Deezer's `gain`: the track's loudness in dB (not a ReplayGain, see `E.song`), only from /track/{id} and the gateway: volume normalization */
 	gain?: number
+	/** Deezer's tempo, only from /track/{id} and the gateway; 0 when Deezer does not know it: the daylist's mood */
+	bpm?: number
 	/** Tutti gli artisti, principale compreso, con i loro id: se manca c'e'
 	 *  solo `artist`. Vedi `withArtists`. */
 	artists?: { id: string; name: string }[]
@@ -312,6 +314,7 @@ export function toTrack(raw: Raw, parentAlbum?: Raw, parentArtist?: Raw): CTrack
 		explicit: !!raw.explicit_lyrics,
 		popularity: raw.rank,
 		gain: Number.isFinite(raw.gain) ? raw.gain : undefined,
+		bpm: Number.isFinite(raw.bpm) ? raw.bpm : undefined,
 		// /track/{id} li porta tutti; tracklist e ricerca no
 		artists: Array.isArray(raw.contributors)
 			? raw.contributors.map((c: Raw) => ({ id: artistId(c.id), name: String(c.name) }))
@@ -400,7 +403,7 @@ export function cached<T extends CEntity>(id: string, allowStale = false): T | u
 export async function getTrackFull(id: string): Promise<CTrack | undefined> {
 	const hit = await getTrack(id)
 	const parsed = parseId(id)
-	if (!hit || hit.gain !== undefined || parsed?.kind !== 'track') return hit
+	if (!hit || (hit.gain !== undefined && hit.bpm !== undefined) || parsed?.kind !== 'track') return hit
 	const track = toTrack(await dz<Raw>(`/track/${parsed.deezerId}`))
 	remember(track)
 	return track
@@ -1460,6 +1463,7 @@ export function fromGw(raw: Raw): CTrack {
 		explicit: raw.EXPLICIT_LYRICS === '1' || raw.EXPLICIT_LYRICS === 1,
 		popularity: Number(raw.RANK) || undefined,
 		gain: raw.GAIN !== undefined && raw.GAIN !== '' && Number.isFinite(Number(raw.GAIN)) ? Number(raw.GAIN) : undefined,
+		bpm: raw.BPM !== undefined && raw.BPM !== '' && Number.isFinite(Number(raw.BPM)) ? Number(raw.BPM) : undefined,
 		artists: Array.isArray(raw.ARTISTS) ? raw.ARTISTS.map((a: Raw) => ({ id: artistId(a.ART_ID), name: String(a.ART_NAME) })) : undefined
 	}
 }

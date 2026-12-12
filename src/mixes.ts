@@ -250,7 +250,9 @@ async function radio(id: string, now: number) {
 
 /* ---------- mix ---------- */
 
-export type MixKind = 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind' | 'chart' | 'blend'
+export type MixKind = 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind' | 'chart' | 'blend' | 'daylist'
+/** The daylist's one id (src/daylist.ts): it changes during the day, not its id. */
+export const DAYLIST = 'mx-daylist'
 /** Un mix come lo vede la Home: `name` e' il numero, l'artista o il genere,
  *  il titolo lo compone l'app nella sua lingua. `artists` i nomi principali,
  *  `coverArt` l'artista principale (la sua foto, da getCoverArt). */
@@ -365,7 +367,7 @@ export const savedMixes = (userId: number): string[] => JSON.parse(getUserPref(u
 /** Saves only a mix the user has today, a valid radio or a chart of the setting, at most `savedMixesMax`; false otherwise. */
 export async function saveMix(userId: number, id: string, on: boolean, now = Date.now()): Promise<boolean> {
 	const rest = savedMixes(userId).filter((m) => m !== id)
-	if (on && !radioKey(id) && !isWeekly(id) && !charts.chartCode(id) && !(await mixesOf(userId, now)).some((m) => m.id === id)) return false
+	if (on && id !== DAYLIST && !radioKey(id) && !isWeekly(id) && !charts.chartCode(id) && !(await mixesOf(userId, now)).some((m) => m.id === id)) return false
 	setUserPref(userId, SAVED, JSON.stringify(on ? [id, ...rest].slice(0, param('savedMixesMax')) : rest))
 	return true
 }

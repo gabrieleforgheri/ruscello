@@ -2,16 +2,19 @@ import { lang, t } from './i18n.ts'
 import { me } from './me.svelte.ts'
 import type { Playlist, Song } from './subsonic.ts'
 import { hasWords, norm, words } from './sorting.ts'
+export { daylistCover } from './daylist-cover.ts'
 
 /* I mix della Home (Daily Mix, per artista, per genere), fatti dal server
  * (src/mixes.ts) una volta al giorno. Si aprono nella pagina playlist, in
  * sola lettura: il loro id comincia per "mx-". */
 
-export type MixCard = { id: string; kind: 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind' | 'chart' | 'blend'; name: string; artists: string[]; coverArt: string; featured?: boolean }
+export type MixCard = { id: string; kind: 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind' | 'chart' | 'blend' | 'daylist'; name: string; artists: string[]; coverArt: string; featured?: boolean; daylist?: Daylist }
+/** The daylist's words (src/daylist.ts): the title is made here, in the phone's language. */
+export type Daylist = { part: 'earlyMorning' | 'morning' | 'afternoon' | 'evening' | 'night' | 'lateNight'; weekday: number; genres: string[]; mood?: 'upbeat' | 'chill'; decade?: number }
 /** `repeat` (On Repeat, Repeat Rewind), `charts` (Spotify's Top 50, every country) and `savedMore`
  *  (the saved ones of those kinds) are keys of their own: the native 2.0.2 cannot read new kinds. */
-export type Mixes = { forYou: MixCard[]; repeat: MixCard[]; charts: MixCard[]; daily: MixCard[]; artist: MixCard[]; genre: MixCard[]; saved: MixCard[]; savedMore: MixCard[]; blends: MixCard[] }
-export const NO_MIXES: Mixes = { forYou: [], repeat: [], charts: [], daily: [], artist: [], genre: [], saved: [], savedMore: [], blends: [] }
+export type Mixes = { forYou: MixCard[]; repeat: MixCard[]; charts: MixCard[]; daily: MixCard[]; artist: MixCard[]; genre: MixCard[]; saved: MixCard[]; savedMore: MixCard[]; blends: MixCard[]; daylist: MixCard | null }
+export const NO_MIXES: Mixes = { forYou: [], repeat: [], charts: [], daily: [], artist: [], genre: [], saved: [], savedMore: [], blends: [], daylist: null }
 
 export const isMix = (id: string) => id.startsWith('mx-')
 /** The "Show all" page of the charts shelf: the `albums` route with this as its type (Albums.svelte). */
@@ -29,7 +32,21 @@ function country(code: string, language: 'it' | 'en' = lang) {
 	}
 }
 
-export function mixTitle(m: Pick<MixCard, 'kind' | 'name'>) {
+const PART_WORDS = { earlyMorning: 'mattina presto|daylist', morning: 'mattina|daylist', afternoon: 'pomeriggio|daylist', evening: 'sera|daylist', night: 'notte|daylist', lateNight: 'notte fonda|daylist' }
+const WEEKDAY_WORDS = ['lunedì|daylist', 'martedì|daylist', 'mercoledì|daylist', 'giovedì|daylist', 'venerdì|daylist', 'sabato|daylist', 'domenica|daylist']
+/** "{weekday} {time of day}", like Spotify's daylist: "lunedì pomeriggio". */
+export const daylistWhen = (d: Daylist) => `${t(WEEKDAY_WORDS[d.weekday] ?? '')} ${t(PART_WORDS[d.part])}`
+/** The daylist's title, Spotify's way: genres, mood, decade, weekday, time of day, lower case. */
+export function daylistTitle(d: Daylist) {
+	const mood = d.mood === 'upbeat' ? t('carico|daylist') : d.mood === 'chill' ? t('tranquillo|daylist') : ''
+	const decade = d.decade ? (d.decade >= 2000 ? t('anni {0}|daylist', d.decade) : t("anni '{0}|daylist", String(d.decade).slice(2))) : ''
+	return [...d.genres, mood, decade, daylistWhen(d)].filter(Boolean).join(' ').toLowerCase()
+}
+/** The daylist's cover id: drawn by coverUrl, not asked to the server. */
+const daylistArt = (m: MixCard): MixCard => (m.kind === 'daylist' && m.daylist ? { ...m, coverArt: `dl:${m.daylist.part}` } : m)
+
+export function mixTitle(m: Pick<MixCard, 'kind' | 'name' | 'daylist'>) {
+	if (m.kind === 'daylist') return m.daylist ? daylistTitle(m.daylist) : 'daylist'
 	if (m.kind === 'blend') return t('{0} + {1}', me.name, m.name)
 	if (m.kind === 'repeat') return 'On Repeat'
 	if (m.kind === 'rewind') return 'Repeat Rewind'
@@ -48,8 +65,9 @@ export function mixTitle(m: Pick<MixCard, 'kind' | 'name'>) {
  *  main result, when the query is a whole title or has at least two words. */
 export function findMixes(all: Mixes, query: string): { list: MixCard[]; top?: MixCard } {
 	const seen = new Set<string>()
-	const cards = [...all.forYou, ...all.repeat, ...all.blends, ...all.daily, ...all.artist, ...all.genre, ...all.charts, ...all.saved, ...all.savedMore].filter((m) => !seen.has(m.id) && seen.add(m.id))
-	const text = (m: MixCard) => `${mixTitle(m)} ${m.kind === 'chart' && m.name !== 'global' ? country(m.name, lang === 'it' ? 'en' : 'it') : ''}`
+	const cards = [...(all.daylist ? [all.daylist] : []), ...all.forYou, ...all.repeat, ...all.blends, ...all.daily, ...all.artist, ...all.genre, ...all.charts, ...all.saved, ...all.savedMore].filter((m) => !seen.has(m.id) && seen.add(m.id))
+	// "daylist" finds it, like on Spotify
+	const text = (m: MixCard) => `${mixTitle(m)} ${m.kind === 'daylist' ? 'daylist' : ''} ${m.kind === 'chart' && m.name !== 'global' ? country(m.name, lang === 'it' ? 'en' : 'it') : ''}`
 	const list = cards.filter((m) => hasWords(text(m), query))
 	const exact = list.find((m) => norm(mixTitle(m)) === norm(query.trim()))
 	return { list, top: exact ?? (words(query).length >= 2 ? list[0] : undefined) }
@@ -65,7 +83,7 @@ export function mixColor(id: string) {
 	return COLORS[Math.abs(h) % COLORS.length]!
 }
 
-export const mixBand = (m: Pick<MixCard, 'id' | 'kind' | 'name'>) => ({ text: mixTitle(m), color: mixColor(m.id) })
+export const mixBand = (m: Pick<MixCard, 'id' | 'kind' | 'name' | 'daylist'>) => (m.kind === 'daylist' ? undefined : { text: mixTitle(m), color: mixColor(m.id) })
 
 const get = <T>(path: string) =>
 	fetch(`/app/api${path}`, { credentials: 'same-origin' }).then((r) => {
@@ -74,18 +92,27 @@ const get = <T>(path: string) =>
 	})
 
 // an older server (or a saved answer) can miss the newer keys
-export const getMixes = () => get<Partial<Mixes>>('/mix').then((m): Mixes => ({ ...NO_MIXES, ...m }))
+export const getMixes = () =>
+	get<Partial<Mixes> & { savedDaylist?: boolean }>('/mix').then((m): Mixes => {
+		const daylist = m.daylist ? daylistArt(m.daylist) : null
+		return { ...NO_MIXES, ...m, daylist, saved: [...(daylist && m.savedDaylist ? [daylist] : []), ...(m.saved ?? [])] }
+	})
 
 /** "Recommended" under an own playlist; `page` = how many times Refresh was pressed. */
 export const getRecommended = (id: string, page: number) => get<{ song: Song[] }>(`/consigliati/${encodeURIComponent(id)}?pagina=${page}`).then((r) => r.song)
 
 /** Un mix come una playlist, per la pagina playlist. */
 export async function getMix(id: string): Promise<Playlist & { mix: MixCard; saved: boolean }> {
-	const m = await get<MixCard & { songs: Song[]; saved: boolean; match?: number }>(`/mix/${encodeURIComponent(id)}`)
+	const m = daylistArt(await get<MixCard & { songs: Song[]; saved: boolean; match?: number }>(`/mix/${encodeURIComponent(id)}`)) as MixCard & { songs: Song[]; saved: boolean; match?: number }
 	return {
 		id,
 		name: mixTitle(m),
-		comment: m.kind === 'blend' ? t('Gusti in comune al {0}%', m.match ?? 0) : mixSubtitle(m),
+		comment:
+			m.kind === 'blend'
+				? t('Gusti in comune al {0}%', m.match ?? 0)
+				: m.kind === 'daylist' && m.daylist
+					? t('{0}: quello che ascolti di solito a quest’ora, con {1} e altri. Cambia più volte al giorno.', daylistWhen(m.daylist), m.artists.join(', '))
+					: mixSubtitle(m),
 		coverArt: m.coverArt,
 		songCount: m.songs.length,
 		duration: m.songs.reduce((n, s) => n + (s.duration ?? 0), 0),

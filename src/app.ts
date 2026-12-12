@@ -14,6 +14,7 @@ import * as mixes from './mixes.ts'
 import * as wrapped from './wrapped.ts'
 import * as blends from './blends.ts'
 import * as jam from './jam.ts'
+import { daylist, daylistCard } from './daylist.ts'
 import * as catalog from './catalog.ts'
 import * as library from './library.ts'
 import * as E from './subsonic/entities.ts'
@@ -187,7 +188,10 @@ function apiRouter() {
 		res.status(204).end()
 	})
 	api.get('/mix', async (req, res) => {
-		res.json({ ...(await mixes.mixList(req.user!.id)), blends: blends.blendCards(req.user!.id) })
+		const [list, day] = await Promise.all([mixes.mixList(req.user!.id), daylistCard(req.user!.id).catch(() => undefined)])
+		// the daylist in a key of its own: the iPhone app 2.0.2 fails on a kind it does not know in its lists
+		const saved = day && mixes.savedMixes(req.user!.id).includes(day.id)
+		res.json({ ...list, blends: blends.blendCards(req.user!.id), daylist: day ?? null, ...(saved ? { savedDaylist: true } : {}) })
 	})
 	// Blend (blends.ts): an invite link, its page, accepting, leaving
 	api.post('/blend/invito', (req, res) => {
@@ -216,7 +220,7 @@ function apiRouter() {
 			// not Subsonic: who brought each song, for the faces on the rows
 			return void res.json({ ...b, songs: list.map((x, i) => ({ ...x, blendBy: b.songs[i]!.by })), saved: true })
 		}
-		const found = await mixes.mix(req.user!.id, req.params.id)
+		const found = req.params.id === mixes.DAYLIST ? await daylist(req.user!.id) : await mixes.mix(req.user!.id, req.params.id)
 		if (!found) return void res.status(404).json({ error: 'mix' })
 		res.json({ ...found, songs: await songs(req.user!.id, found.songs), saved: mixes.savedMixes(req.user!.id).includes(found.id) })
 	})

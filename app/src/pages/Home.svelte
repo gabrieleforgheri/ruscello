@@ -118,7 +118,7 @@
 	const shownQuick = $derived(quick.filter((x) => show(kindOf(x.route))))
 	const shownRecent = $derived(recentCards.filter((c) => show(c.kind === 'liked' ? 'playlist' : c.kind)))
 	// una pillola senza niente sotto: una riga invece della pagina vuota
-	const shelves = $derived(kind === 'playlist' ? [data.mixes.forYou, data.mixes.blends, data.mixes.repeat, data.mixes.charts, data.mixes.daily, data.mixes.artist, data.mixes.genre] : kind === 'album' ? [data.forYou, data.frequent, data.charts, data.genres] : [data.because, data.artists])
+	const shelves = $derived(kind === 'playlist' ? [data.mixes.daylist ? [data.mixes.daylist] : [], data.mixes.forYou, data.mixes.blends, data.mixes.repeat, data.mixes.charts, data.mixes.daily, data.mixes.artist, data.mixes.genre] : kind === 'album' ? [data.forYou, data.frequent, data.charts, data.genres] : [data.because, data.artists])
 	const nothing = $derived(kind !== 'all' && !shownQuick.length && !shownRecent.length && !shelves.some((x) => x.length))
 	const albumMenu = (a: Album, e?: MouseEvent) => handleCollectionMenu(e, { kind: 'album', value: a })
 	const playAlbum = async (a: Album) => player.playAll((await getAlbum(a.id)).song ?? [], { kind: 'album', title: a.name, id: a.id })
@@ -230,7 +230,7 @@
 		{/if}
 		<!-- The order of Spotify's Home (owner 12/10/2026): made for you, jump back in, recently played, the
 		     mixes, more like an artist, recommendations, favourite artists, and only then charts and trends. -->
-		{@render mixShelf(t('Fatti per te'), [...data.mixes.forYou, ...data.mixes.blends, ...data.mixes.repeat, ...data.mixes.daily])}
+		{@render mixShelf(t('Fatti per te'), [...(data.mixes.daylist ? [data.mixes.daylist] : []), ...data.mixes.forYou, ...data.mixes.blends, ...data.mixes.repeat, ...data.mixes.daily])}
 		{#if data.frequent.length}{@render albumShelf(t('Torna ad ascoltare'), data.frequent, 'frequent')}{/if}
 		{#if shownRecent.length}
 			<section>
