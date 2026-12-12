@@ -134,6 +134,16 @@ CREATE TABLE IF NOT EXISTS spotify_artists (
   checked_at INTEGER NOT NULL
 );
 
+-- Blend (blends.ts): two users' tastes in one list, like Spotify's. token is the invite
+-- link until the guest accepts (then NULL); guest NULL = invite not accepted yet.
+CREATE TABLE IF NOT EXISTS blends (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner INTEGER NOT NULL,
+  guest INTEGER,
+  token TEXT UNIQUE,
+  created_at INTEGER NOT NULL
+);
+
 -- Spotify's genres of a Spotify artist (spotify.artistGenres, for Wrapped): a JSON array,
 -- asked again after spotifyRecheckDays.
 CREATE TABLE IF NOT EXISTS spotify_genres (

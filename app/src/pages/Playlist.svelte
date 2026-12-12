@@ -24,7 +24,7 @@
 	import DownloadButton from '../components/DownloadButton.svelte'
 	import { layout } from '../lib/layout.svelte.ts'
 	import { handleCollectionMenu } from '../lib/menus.ts'
-	import { getMix, getRecommended, isMix, mixBand, type MixCard } from '../lib/mixes.ts'
+	import { getMix, getRecommended, isMix, leaveBlend, mixBand, type MixCard } from '../lib/mixes.ts'
 	import { pagePicks } from '../lib/picks.svelte.ts'
 	import { addSuggestion, hideSuggestion, interleave } from '../lib/smart.ts'
 	import { Selection, dragged } from '../lib/selection.svelte.ts'
@@ -227,7 +227,11 @@
 		</div>
 	</Hero>
 	<div class="actions">
-		{#if !own && !theirs}
+		{#if mix?.kind === 'blend'}
+			<button class="icon press" onclick={async () => { await leaveBlend(id); await library.refresh(); history.back() }} aria-label={t('Esci dalla Blend')} title={t('Esci dalla Blend')}>
+				<Icon name="close" size={22} weight={1.8} />
+			</button>
+		{:else if !own && !theirs}
 			<button class="icon press" class:on={saved} onclick={async () => playlist && (mix ? library.toggleMix(playlist) : (await library.toggle({ kind: 'album', value: { id, name: playlist.name } }), library.refreshPlaylists()))} aria-label={saved ? t('Rimuovi dalla libreria') : t('Salva nella libreria')}>
 				<Icon name={saved ? 'saved-circle' : 'add-circle'} size={26} weight={1.6} />
 			</button>

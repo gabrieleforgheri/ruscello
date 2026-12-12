@@ -1,10 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte'
-	import { wrapped, playSnippet, muteSnippet, type Era } from '../lib/wrapped.svelte.ts'
+	import { wrapped, playSnippet, muteSnippet, ensureTopSongs, type Era } from '../lib/wrapped.svelte.ts'
 	import { shareStory, type Story } from '../lib/wrapped-share.ts'
 	import { popOverlay } from '../lib/router.svelte.ts'
-	import { api } from '../lib/subsonic.ts'
-	import { library } from '../lib/library.svelte.ts'
 	import { me } from '../lib/me.svelte.ts'
 	import { toast } from '../lib/toast.svelte.ts'
 	import { t, lang } from '../lib/i18n.ts'
@@ -39,8 +37,9 @@
 		'whew',
 		'summary'
 	]
-	/** how long a story stays before the next; 0 = it waits for a tap or a swipe */
-	const LENGTH: Partial<Record<Id, number>> = { intro: 4000, opened: 5000, minutes: 8000, genreCount: 5000, chemistry: 5000, whew: 5000, summary: 0 }
+	/** how long a story stays, in stories (`storyMs`, a setting); 0 = it waits for a tap or a swipe */
+	const STORY = w.storyMs ?? 10_000
+	const LENGTH: Partial<Record<Id, number>> = { minutes: 1.3, opened: 0.8, genreCount: 0.8, chemistry: 0.8, whew: 0.8, summary: 0 }
 
 	let index = $state(0)
 	let progress = $state(0)
@@ -49,7 +48,7 @@
 	let genreSong = $state(0)
 	let more = $state(false)
 	let added = $state(false)
-	let hint = $state(true)
+	let hint = $state(false)
 	let scroller: HTMLDivElement
 
 	const current = $derived(stories[index]!)
@@ -78,7 +77,7 @@
 
 	// the bar at the bottom fills, then the next story comes up
 	$effect(() => {
-		const length = LENGTH[current] ?? 7000
+		const length = (LENGTH[current] ?? 1) * STORY
 		progress = 0
 		if (waits) return
 		const start = performance.now()
@@ -111,9 +110,27 @@
 			else if (e.key === 'ArrowUp') (e.preventDefault(), go(index - 1))
 		}
 		addEventListener('keydown', key)
-		const off = setTimeout(() => (hint = false), 3500)
+		// the first story is to be read first: "swipe up" only after a while (owner 12/12)
+		const off = setTimeout(() => (hint = index === 0), Math.min(5000, STORY / 2))
 		return () => (removeEventListener('keydown', key), clearTimeout(off))
 	})
+
+	/** A number that counts up to its value each time its story comes, like Spotify's. */
+	function count(node: HTMLElement, p: { to: number; on: boolean }) {
+		let raf = 0
+		const run = ({ to, on }: { to: number; on: boolean }) => {
+			cancelAnimationFrame(raf)
+			if (!on || matchMedia('(prefers-reduced-motion: reduce)').matches) return void (node.textContent = n(to))
+			const start = performance.now()
+			raf = requestAnimationFrame(function tick(now) {
+				const k = Math.min(1, (now - start) / 1600)
+				node.textContent = n(Math.round(to * (1 - (1 - k) ** 3)))
+				if (k < 1) raf = requestAnimationFrame(tick)
+			})
+		}
+		run(p)
+		return { update: run, destroy: () => cancelAnimationFrame(raf) }
+	}
 
 	/* ---------- words ---------- */
 
@@ -154,13 +171,8 @@
 
 	async function addPlaylist() {
 		if (added) return
-		const name = t('I tuoi brani top {0}', w.year)
-		await api('createPlaylist', { name, songId: w.playlist }).then(
-			async () => {
-				added = true
-				toast(t('Aggiunta alla tua libreria'))
-				await library.refreshPlaylists()
-			},
+		await ensureTopSongs().then(
+			() => ((added = true), toast(t('Aggiunta alla tua libreria'))),
 			() => toast(t('Non è stato possibile creare la playlist'))
 		)
 	}
@@ -232,7 +244,7 @@
 					{:else if id === 'opened'}
 						<div class="arcs"></div>
 						<div class="center">
-							<p class="stat lav">{n(Math.max(w.opened, 1))}</p>
+							<p class="stat lav" use:count={{ to: Math.max(w.opened, 1), on: i === index }}></p>
 							<p>{w.opened === 1 ? t('persona ha aperto il suo Wrapped.') : t('persone hanno aperto il loro Wrapped.')}</p>
 							<p class="dim">{t('Tocca a te.')}</p>
 						</div>
@@ -244,7 +256,7 @@
 								<p class="dim">{t('Abbiamo tenuto il conto.')}</p>
 							{:else}
 								<p class="kicker">{adjective(w.minutes)}</p>
-								<p class="huge">{n(w.minutes)}</p>
+								<p class="huge" use:count={{ to: w.minutes, on: i === index }}></p>
 								<p class="kicker big">{t('minuti ascoltati')}</p>
 							{/if}
 						</div>
@@ -253,7 +265,7 @@
 						<div class="center lav">
 							{#if w.age.last && !answered}
 								<h2>{t("La tua età d'ascolto l'anno scorso era")}</h2>
-								<p class="huge">{w.age.last.age}</p>
+								<p class="huge" use:count={{ to: w.age.last.age, on: i === index }}></p>
 								<p class="dim">{t('E quest\'anno?')}</p>
 								<div class="choices">
 									<button onclick={() => (answered = 'younger')}>{t('Più bassa')}</button>
@@ -262,7 +274,7 @@
 								</div>
 							{:else}
 								<h2>{w.age.last ? ageTitle() : t("La tua età d'ascolto quest'anno")}</h2>
-								<p class="huge">{w.age.age}</p>
+								<p class="huge" use:count={{ to: w.age.age, on: i === index }}></p>
 								<p class="line">
 									{#if w.age.last}{t('La tua musica si è spostata dai {0} ai {1}.', era(w.age.last.era), era(w.age.era))}
 									{:else}{t('La tua musica arriva soprattutto dai {0}.', era(w.age.era))}{/if}
@@ -272,7 +284,8 @@
 					{:else if id === 'genreCount'}
 						<div class="aurora red"></div>
 						<div class="center salmon">
-							<h1>{t('Hai saltato tra {0} generi', w.genres.count)}</h1>
+							<p class="huge" use:count={{ to: w.genres.count, on: i === index }}></p>
+							<h1>{t('generi diversi in un anno')}</h1>
 							<p class="dim">{t('Le tue orecchie hanno fatto parecchia strada.')}</p>
 						</div>
 					{:else if id === 'genres'}
@@ -425,7 +438,7 @@
 	.list { position: relative; z-index: 1; padding: 90px 22px 120px; height: 100%; display: flex; flex-direction: column; overflow-y: auto; }
 
 	h1, h2, .huge, .huge2, .kicker, .stat, .year, .statusTitle, .genres .name, .rows b, .names b, .card h3, .card b {
-		font-family: 'Archivo Expanded', 'Plus Jakarta Sans', sans-serif; font-stretch: 125%; letter-spacing: -0.02em;
+		font-family: 'Unbounded', 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.02em;
 	}
 	h1 { font-size: 27px; font-weight: 800; line-height: 1.1; margin: 0; }
 	h2 { font-size: 21px; font-weight: 800; line-height: 1.15; margin: 0 0 8px; text-align: center; }
@@ -445,11 +458,15 @@
 	@keyframes up { from { transform: translateY(20px); opacity: 0.4; } to { transform: translateY(-20px); opacity: 1; } }
 	@keyframes fade { from { opacity: 0; } }
 
-	/* the backgrounds: concentric arcs, a blurred aurora, a violet glow */
-	.arcs::before, .arcs::after { content: ''; position: absolute; left: -30%; right: -30%; height: 42%; filter: blur(7px); animation: breathe 3.2s ease-in-out infinite alternate; }
-	.arcs::before { top: -12%; background: repeating-radial-gradient(ellipse 50% 45% at 50% 0%, transparent 0 9%, #5b4bff 12%, #c6f04a 15%, #8fe3ff 16.5%, #5b4bff 19%, transparent 22%); }
-	.arcs::after { bottom: -12%; background: repeating-radial-gradient(ellipse 50% 45% at 50% 100%, transparent 0 9%, #5b4bff 12%, #c6f04a 15%, #8fe3ff 16.5%, #5b4bff 19%, transparent 22%); animation-delay: -1.6s; }
-	.arcs { position: absolute; inset: 0; }
+	/* the backgrounds: blurred colour blobs drifting under everything (owner 12/12: "la sfocatura che
+	   si muove"), a blurred aurora, a violet glow */
+	.arcs { position: absolute; inset: 0; overflow: hidden; }
+	.arcs::before, .arcs::after { content: ''; position: absolute; width: 85%; aspect-ratio: 1; border-radius: 50%; filter: blur(60px); opacity: 0.75; }
+	.arcs::before { background: #5b4bff; left: -25%; top: -15%; animation: roam1 11s ease-in-out infinite alternate; }
+	.arcs::after { background: #c6f04a; right: -30%; bottom: -20%; opacity: 0.45; animation: roam2 13s ease-in-out infinite alternate; }
+	.arcs { background: radial-gradient(circle at 60% 55%, rgb(255 79 163 / 0.35), transparent 45%); }
+	@keyframes roam1 { 50% { transform: translate(40%, 30%) scale(1.2); } to { transform: translate(10%, 70%) scale(0.9); } }
+	@keyframes roam2 { 50% { transform: translate(-45%, -25%) scale(0.85); } to { transform: translate(-15%, -70%) scale(1.15); } }
 	@keyframes breathe { to { transform: scale(1.08); opacity: 0.8; } }
 	.aurora { position: absolute; inset: -20%; filter: blur(28px); background:
 		radial-gradient(ellipse 40% 14% at 30% 18%, #3a5bff, transparent 70%),
@@ -458,14 +475,36 @@
 		radial-gradient(ellipse 45% 14% at 70% 86%, #8fe3ff, transparent 70%),
 		radial-gradient(ellipse 36% 10% at 40% 92%, #e2452f, transparent 70%),
 		radial-gradient(ellipse 30% 10% at 80% 78%, #2fb36b, transparent 70%);
-		animation: drift 9s ease-in-out infinite alternate; }
+		animation: drift 7s ease-in-out infinite alternate; }
 	.aurora.red { filter: blur(34px) hue-rotate(-20deg); }
-	@keyframes drift { to { transform: translate(6%, -4%) rotate(8deg) scale(1.06); } }
+	@keyframes drift { 50% { transform: translate(-8%, 6%) rotate(-6deg) scale(1.1); } to { transform: translate(8%, -6%) rotate(10deg) scale(1.04); } }
 	.glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, #5b2bd9 0, #2a1670 35%, #121212 75%); animation: breathe 4s ease-in-out infinite alternate; }
+
+	/* words and numbers come in one after another when their story arrives, like Spotify's */
+	.story:not(.on) .center, .story:not(.on) .list, .story:not(.on) .cards { opacity: 0; }
+	.story.on .center > *, .story.on .list > h2 { animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+	.story.on .center > :nth-child(2), .story.on .list > :nth-child(2) { animation-delay: 0.15s; }
+	.story.on .center > :nth-child(3) { animation-delay: 0.3s; }
+	.story.on .center > :nth-child(4) { animation-delay: 0.45s; }
+	.story.on .center > :nth-child(5) { animation-delay: 0.6s; }
+	.story.on .center > :nth-child(n + 6) { animation-delay: 0.75s; }
+	.story.on h1, .story.on .huge, .story.on .huge2, .story.on .statusTitle, .story.on .year { animation-name: blurin; animation-duration: 0.9s; }
+	.story.on .emoji { animation: pop 0.8s cubic-bezier(0.3, 1.6, 0.5, 1) 0.4s both, bob 3s ease-in-out 1.2s infinite alternate; }
+	.story.on .bigart { animation: zoomin 1s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+	.story.on li { animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+	.story.on li:nth-child(2) { animation-delay: 0.1s; } .story.on li:nth-child(3) { animation-delay: 0.2s; } .story.on li:nth-child(4) { animation-delay: 0.3s; } .story.on li:nth-child(5) { animation-delay: 0.4s; } .story.on li:nth-child(n + 6) { animation-delay: 0.5s; }
+	.story.on .collage .c { animation: pop 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+	.story.on .c1 { animation-delay: 0.12s; } .story.on .c2 { animation-delay: 0.24s; } .story.on .c3 { animation-delay: 0.36s; } .story.on .c4 { animation-delay: 0.48s; }
+	.story.on .card { animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+	@keyframes rise { from { opacity: 0; transform: translateY(28px); } }
+	@keyframes blurin { from { opacity: 0; filter: blur(14px); transform: scale(1.12); } }
+	@keyframes zoomin { from { opacity: 0; transform: scale(0.8) rotate(-4deg); filter: blur(8px); } }
+	@keyframes pop { from { opacity: 0; transform: scale(0.3); } }
+	@keyframes bob { to { transform: translateY(-10px) rotate(6deg); } }
 
 	.choices { display: grid; gap: 10px; width: 100%; margin-top: 18px; }
 	.choices button, .pillbtn { border-radius: 999px; font-weight: 800; }
-	.choices button { padding: 13px; background: #121212; color: #a6a0ff; border: 1px solid rgb(166 160 255 / 0.5); font-family: 'Archivo Expanded', sans-serif; font-stretch: 125%; }
+	.choices button { padding: 13px; background: #121212; color: #a6a0ff; border: 1px solid rgb(166 160 255 / 0.5); font-family: 'Unbounded', sans-serif; }
 	.pillbtn { padding: 12px 22px; background: #fff; color: #000; font-size: 14px; }
 	.pillbtn:disabled { opacity: 0.8; }
 
@@ -476,7 +515,7 @@
 	.genres .num { font-size: 18px; font-weight: 700; width: 18px; }
 	.genres .name { flex: 1; font-size: 22px; font-weight: 800; display: flex; flex-direction: column; }
 	.genres .sel .name { color: #fff; font-size: 26px; }
-	.genres small { font-family: 'Plus Jakarta Sans', sans-serif; font-stretch: 100%; font-size: 12px; font-weight: 600; color: #fff; }
+	.genres small { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; font-weight: 600; color: #fff; }
 	.genres :global(.eq i) { background: #fff; }
 
 	.rows { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
@@ -537,5 +576,5 @@
 	.top20 { position: absolute; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 22px); width: 44px; height: 44px; border-radius: 50%; background: rgb(0 0 0 / 0.5); color: #fff; font-size: 10px; font-weight: 900; line-height: 1.1; }
 	.bar { position: absolute; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 6px); height: 3px; border-radius: 2px; background: rgb(255 255 255 / 0.25); }
 	.bar::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p)); background: #fff; border-radius: 2px; }
-	@media (prefers-reduced-motion: reduce) { .arcs::before, .arcs::after, .aurora, .glow, .floaters span, .hint .dot { animation: none; } }
+	@media (prefers-reduced-motion: reduce) { .arcs::before, .arcs::after, .aurora, .glow, .floaters span, .hint .dot, .story.on * { animation: none !important; } }
 </style>

@@ -11,7 +11,7 @@
 	import { t } from '../lib/i18n.ts'
 	import { openMenu } from '../lib/menu.svelte.ts'
 	import { me } from '../lib/me.svelte.ts'
-	import { wrapped, loadWrapped, openWrapped } from '../lib/wrapped.svelte.ts'
+	import { wrapped, loadWrapped, openWrapped, topSongs } from '../lib/wrapped.svelte.ts'
 	import Card from '../components/Card.svelte'
 	import Cover from '../components/Cover.svelte'
 	import Shelf from '../components/Shelf.svelte'
@@ -72,7 +72,7 @@
 
 	/* Le pillole in cima, come Spotify (al posto del saluto): filtrano
 	 * quadratini e file per tipo; i mix contano come playlist. */
-	type Kind = 'all' | 'playlist' | 'album' | 'artist'
+	type Kind = 'all' | 'playlist' | 'album' | 'artist' | 'wrapped'
 	const KINDS: [Kind, string][] = [['all', t('Tutti')], ['playlist', t('Playlist')], ['album', t('Album')], ['artist', t('Artisti')]]
 	let kind = $state<Kind>('all')
 	$effect(() => void loadWrapped())
@@ -118,7 +118,7 @@
 	const shownQuick = $derived(quick.filter((x) => show(kindOf(x.route))))
 	const shownRecent = $derived(recentCards.filter((c) => show(c.kind === 'liked' ? 'playlist' : c.kind)))
 	// una pillola senza niente sotto: una riga invece della pagina vuota
-	const shelves = $derived(kind === 'playlist' ? [data.mixes.forYou, data.mixes.repeat, data.mixes.charts, data.mixes.daily, data.mixes.artist, data.mixes.genre] : kind === 'album' ? [data.forYou, data.frequent, data.charts, data.genres] : [data.because, data.artists])
+	const shelves = $derived(kind === 'playlist' ? [data.mixes.forYou, data.mixes.blends, data.mixes.repeat, data.mixes.charts, data.mixes.daily, data.mixes.artist, data.mixes.genre] : kind === 'album' ? [data.forYou, data.frequent, data.charts, data.genres] : [data.because, data.artists])
 	const nothing = $derived(kind !== 'all' && !shownQuick.length && !shownRecent.length && !shelves.some((x) => x.length))
 	const albumMenu = (a: Album, e?: MouseEvent) => handleCollectionMenu(e, { kind: 'album', value: a })
 	const playAlbum = async (a: Album) => player.playAll((await getAlbum(a.id)).song ?? [], { kind: 'album', title: a.name, id: a.id })
@@ -170,8 +170,10 @@
 <div class="top" style:--bg="rgb(18 18 18 / {Math.min(1, scrollY / 60)})">
 	<button class="me press" onclick={openMenu} aria-label={t('Profilo e impostazioni')}><Avatar name={me.name} avatar={me.avatar} size={32} /></button>
 	<div class="chips">
-		{#each KINDS as [value, label] (value)}
+		{#each KINDS as [value, label], i (value)}
 			<Chip selected={kind === value} onclick={() => (kind = value)}>{label}</Chip>
+			<!-- like Spotify in its weeks: a "Wrapped" pill right after "All", where Wrapped stays once seen -->
+			{#if i === 0 && wrapped.data}<button class="wrapped-pill press-soft" class:selected={kind === 'wrapped'} aria-pressed={kind === 'wrapped'} onclick={() => (kind = 'wrapped')}>Wrapped</button>{/if}
 		{/each}
 	</div>
 </div>
@@ -198,8 +200,16 @@
 		{#if nothing}
 			<p class="none">{t('Ancora niente qui')}<span>{t('Ascolta qualcosa e lo ritroverai qui.')}</span></p>
 		{/if}
-		<!-- Wrapped in its weeks, like Spotify's card on the Home (owner 12/12/2026) -->
-		{#if kind === 'all' && (wrapped.data || wrapped.building)}
+		<!-- Wrapped in its weeks, like Spotify's card on the Home (owner 12/12/2026): on "All" until it is
+		     opened, then only under the "Wrapped" pill with its shortcuts -->
+		{#if kind === 'wrapped' && wrapped.data}
+			<div class="quick">
+				<button class="tile press-soft" onclick={openWrapped}><div class="art wr"><i class="blob b1"></i><i class="blob b3"></i></div><span>{t('Il tuo Wrapped')}</span></button>
+				<button class="tile press-soft" onclick={topSongs}><div class="art wr alt"><i class="blob b2"></i><i class="blob b1"></i></div><span>{t('I tuoi brani top {0}', wrapped.data.year)}</span></button>
+				<button class="tile press-soft" onclick={() => go({ name: 'playlist', id: 'mx-top-global' })}><div class="art wr pink"><i class="blob b3"></i><i class="blob b2"></i></div><span>{t('Top 50 - {0}', 'Global')}</span></button>
+			</div>
+		{/if}
+		{#if (kind === 'all' && (wrapped.building || (wrapped.data && !wrapped.data.seen))) || (kind === 'wrapped' && wrapped.data)}
 			<section class="wrapped-card">
 				<span class="blob b1" aria-hidden="true"></span><span class="blob b2" aria-hidden="true"></span><span class="blob b3" aria-hidden="true"></span>
 				<h2>{t('Il tuo Wrapped {0}', wrapped.data?.year ?? new Date().getFullYear())}</h2>
@@ -220,7 +230,7 @@
 		{/if}
 		<!-- The order of Spotify's Home (owner 12/10/2026): made for you, jump back in, recently played, the
 		     mixes, more like an artist, recommendations, favourite artists, and only then charts and trends. -->
-		{@render mixShelf(t('Fatti per te'), [...data.mixes.forYou, ...data.mixes.repeat, ...data.mixes.daily])}
+		{@render mixShelf(t('Fatti per te'), [...data.mixes.forYou, ...data.mixes.blends, ...data.mixes.repeat, ...data.mixes.daily])}
 		{#if data.frequent.length}{@render albumShelf(t('Torna ad ascoltare'), data.frequent, 'frequent')}{/if}
 		{#if shownRecent.length}
 			<section>
@@ -290,7 +300,7 @@
 	.none span { font-size: 13px; }
 	@container (min-width: 820px) { .quick { grid-template-columns: repeat(4, 1fr); } }
 	/* Spotify-like aurora: blurred colour blobs drifting under a dark veil, white text on top */
-	.wrapped-card { position: relative; isolation: isolate; overflow: hidden; margin: 4px 0 20px; padding: 34px 20px 26px; border-radius: 12px; text-align: center; background: #14111f; }
+	.wrapped-card { position: relative; isolation: isolate; overflow: hidden; margin: 4px var(--pad) 20px; padding: 34px 20px 26px; border-radius: 12px; text-align: center; background: #14111f; }
 	.wrapped-card::after { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at center, rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.15) 70%); }
 	.blob { position: absolute; z-index: -2; width: 60%; aspect-ratio: 1; border-radius: 50%; filter: blur(48px); opacity: 0.85; will-change: transform; }
 	.b1 { background: #5b4bff; left: -10%; top: -40%; animation: drift1 14s ease-in-out infinite alternate; }
@@ -300,7 +310,15 @@
 	@keyframes drift2 { to { transform: translate(-50%, -30%) scale(0.9); } }
 	@keyframes drift3 { to { transform: translate(-60%, 25%) scale(1.3); } }
 	@media (prefers-reduced-motion: reduce) { .blob { animation: none; } }
-	.wrapped-card h2 { margin: 0; font-family: 'Archivo Expanded', sans-serif; font-stretch: 125%; font-weight: 800; font-size: 24px; color: #fff; letter-spacing: -0.02em; text-shadow: 0 2px 16px rgb(0 0 0 / 0.35); }
+	.wrapped-pill { flex: none; font-size: 13px; font-weight: 700; padding: 8px 13px; border-radius: 999px; color: #14111f; background: linear-gradient(100deg, #a6a0ff, #f4c06b, #c6f04a, #a6a0ff) 0 0 / 300% 100%; animation: sheen 6s linear infinite; }
+	.wrapped-pill.selected { box-shadow: 0 0 0 2px #fff inset; }
+	@keyframes sheen { to { background-position: 300% 0; } }
+	.art.wr { position: relative; align-self: stretch; overflow: hidden; isolation: isolate; background: #14111f; }
+	.art.wr .blob { width: 90%; filter: blur(10px); }
+	.art.wr.alt { background: #1d2b12; }
+	.art.wr.pink { background: #2a1020; }
+	@media (prefers-reduced-motion: reduce) { .wrapped-pill { animation: none; } }
+	.wrapped-card h2 { margin: 0; font-family: 'Unbounded', sans-serif; font-weight: 800; font-size: 24px; color: #fff; letter-spacing: -0.02em; text-shadow: 0 2px 16px rgb(0 0 0 / 0.35); }
 	.wrapped-card p { margin: 6px 0 16px; color: #fff; font-size: 14px; text-shadow: 0 1px 8px rgb(0 0 0 / 0.4); }
 	.wrapped-card .go { padding: 10px 22px; border-radius: 999px; background: #fff; color: #000; font-weight: 800; }
 </style>

@@ -1,4 +1,5 @@
 import { lang, t } from './i18n.ts'
+import { me } from './me.svelte.ts'
 import type { Playlist, Song } from './subsonic.ts'
 import { hasWords, norm, words } from './sorting.ts'
 
@@ -6,11 +7,11 @@ import { hasWords, norm, words } from './sorting.ts'
  * (src/mixes.ts) una volta al giorno. Si aprono nella pagina playlist, in
  * sola lettura: il loro id comincia per "mx-". */
 
-export type MixCard = { id: string; kind: 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind' | 'chart'; name: string; artists: string[]; coverArt: string; featured?: boolean }
+export type MixCard = { id: string; kind: 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind' | 'chart' | 'blend'; name: string; artists: string[]; coverArt: string; featured?: boolean }
 /** `repeat` (On Repeat, Repeat Rewind), `charts` (Spotify's Top 50, every country) and `savedMore`
  *  (the saved ones of those kinds) are keys of their own: the native 2.0.2 cannot read new kinds. */
-export type Mixes = { forYou: MixCard[]; repeat: MixCard[]; charts: MixCard[]; daily: MixCard[]; artist: MixCard[]; genre: MixCard[]; saved: MixCard[]; savedMore: MixCard[] }
-export const NO_MIXES: Mixes = { forYou: [], repeat: [], charts: [], daily: [], artist: [], genre: [], saved: [], savedMore: [] }
+export type Mixes = { forYou: MixCard[]; repeat: MixCard[]; charts: MixCard[]; daily: MixCard[]; artist: MixCard[]; genre: MixCard[]; saved: MixCard[]; savedMore: MixCard[]; blends: MixCard[] }
+export const NO_MIXES: Mixes = { forYou: [], repeat: [], charts: [], daily: [], artist: [], genre: [], saved: [], savedMore: [], blends: [] }
 
 export const isMix = (id: string) => id.startsWith('mx-')
 /** The "Show all" page of the charts shelf: the `albums` route with this as its type (Albums.svelte). */
@@ -29,6 +30,7 @@ function country(code: string, language: 'it' | 'en' = lang) {
 }
 
 export function mixTitle(m: Pick<MixCard, 'kind' | 'name'>) {
+	if (m.kind === 'blend') return t('{0} + {1}', me.name, m.name)
 	if (m.kind === 'repeat') return 'On Repeat'
 	if (m.kind === 'rewind') return 'Repeat Rewind'
 	if (m.kind === 'chart') return t('Top 50 - {0}', m.name === 'global' ? 'Global' : country(m.name))
@@ -46,7 +48,7 @@ export function mixTitle(m: Pick<MixCard, 'kind' | 'name'>) {
  *  main result, when the query is a whole title or has at least two words. */
 export function findMixes(all: Mixes, query: string): { list: MixCard[]; top?: MixCard } {
 	const seen = new Set<string>()
-	const cards = [...all.forYou, ...all.repeat, ...all.daily, ...all.artist, ...all.genre, ...all.charts, ...all.saved, ...all.savedMore].filter((m) => !seen.has(m.id) && seen.add(m.id))
+	const cards = [...all.forYou, ...all.repeat, ...all.blends, ...all.daily, ...all.artist, ...all.genre, ...all.charts, ...all.saved, ...all.savedMore].filter((m) => !seen.has(m.id) && seen.add(m.id))
 	const text = (m: MixCard) => `${mixTitle(m)} ${m.kind === 'chart' && m.name !== 'global' ? country(m.name, lang === 'it' ? 'en' : 'it') : ''}`
 	const list = cards.filter((m) => hasWords(text(m), query))
 	const exact = list.find((m) => norm(mixTitle(m)) === norm(query.trim()))
@@ -79,11 +81,11 @@ export const getRecommended = (id: string, page: number) => get<{ song: Song[] }
 
 /** Un mix come una playlist, per la pagina playlist. */
 export async function getMix(id: string): Promise<Playlist & { mix: MixCard; saved: boolean }> {
-	const m = await get<MixCard & { songs: Song[]; saved: boolean }>(`/mix/${encodeURIComponent(id)}`)
+	const m = await get<MixCard & { songs: Song[]; saved: boolean; match?: number }>(`/mix/${encodeURIComponent(id)}`)
 	return {
 		id,
 		name: mixTitle(m),
-		comment: mixSubtitle(m),
+		comment: m.kind === 'blend' ? t('Gusti in comune al {0}%', m.match ?? 0) : mixSubtitle(m),
 		coverArt: m.coverArt,
 		songCount: m.songs.length,
 		duration: m.songs.reduce((n, s) => n + (s.duration ?? 0), 0),
@@ -92,6 +94,20 @@ export async function getMix(id: string): Promise<Playlist & { mix: MixCard; sav
 		saved: m.saved
 	}
 }
+
+/** Blend: an invite link to send, its page, accepting it, leaving (src/blends.ts). */
+export async function blendInvite(): Promise<string> {
+	const r = await fetch('/app/api/blend/invito', { method: 'POST', credentials: 'same-origin' })
+	if (!r.ok) throw new Error(String(r.status))
+	return `${location.origin}/app/blend/${((await r.json()) as { token: string }).token}`
+}
+export const blendInviteOf = (token: string) => get<{ from: { name: string; avatar: string | null }; mine: boolean }>(`/blend/invito/${encodeURIComponent(token)}`)
+export async function acceptBlend(token: string): Promise<string> {
+	const r = await fetch(`/app/api/blend/invito/${encodeURIComponent(token)}`, { method: 'POST', credentials: 'same-origin' })
+	if (!r.ok) throw new Error(String(r.status))
+	return ((await r.json()) as { id: string }).id
+}
+export const leaveBlend = (id: string) => fetch(`/app/api/blend/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'same-origin' })
 
 export const saveMix = (id: string, on: boolean) =>
 	fetch(`/app/api/mix/${encodeURIComponent(id)}/salva`, { method: on ? 'POST' : 'DELETE', credentials: 'same-origin' }).then((r) => {

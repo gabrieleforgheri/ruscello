@@ -75,6 +75,10 @@
 </script>
 
 <!-- scaricato (freccia verde), in download (cerchio che gira) o in attesa (freccia grigia), come Spotify -->
+{#snippet faces()}
+	{#if song.blendBy?.length}<span class="faces" title={song.blendBy.map((p) => p.name).join(' + ')}>{#each song.blendBy as p (p.name)}{#if p.avatar}<img src={p.avatar} alt="" />{:else}<i>{p.name.slice(0, 1).toUpperCase()}</i>{/if}{/each}</span>{/if}
+{/snippet}
+
 {#snippet dlBadge()}
 	{#if dl === 'done'}<span class="badge" role="img" aria-label={t('Scaricato')} title={t('Scaricato')}><Icon name="downloaded" size={12} /></span>
 	{:else if dl === 'downloading'}<span class="spin" role="img" aria-label={t('Download in corso')} title={t('Download in corso')}></span>
@@ -111,7 +115,7 @@
 					{@render dlBadge()}
 					{#if suggest?.onremove}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
 					{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
-					{#if song.artistId}<button class="link" onclick={(e) => (e.stopPropagation(), go({ name: 'artist', id: song.artistId! }))}>{song.artist}</button>{:else}{song.artist}{/if}{#if match} • {t('Corrispondenza nel testo')}{/if}
+					{@render faces()}{#if song.artistId}<button class="link" onclick={(e) => (e.stopPropagation(), go({ name: 'artist', id: song.artistId! }))}>{song.artist}</button>{:else}{song.artist}{/if}{#if match} • {t('Corrispondenza nel testo')}{/if}
 				</p>
 			</div>
 		</div>
@@ -180,7 +184,7 @@
 				{#if suggest?.onremove}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
 				{#if liked && !save && !suggest}<span class="badge"><Icon name="heart-fill" size={11} /></span>{/if}
 				{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
-				{secondary}{#if match} • {t('Corrispondenza nel testo')}{/if}
+				{@render faces()}{secondary}{#if match} • {t('Corrispondenza nel testo')}{/if}
 			</p>
 		</div>
 		{#if save}
@@ -201,6 +205,9 @@
 {/if}
 
 <style>
+	.faces { display: inline-flex; vertical-align: -3px; margin-right: 5px; }
+	.faces img, .faces i { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; background: var(--surface-highlight); font: 700 9px/16px inherit; font-style: normal; text-align: center; color: var(--text-1); box-shadow: 0 0 0 1.5px var(--bg, #121212); }
+	.faces > * + * { margin-left: -5px; }
 	.blocked { opacity: 0.4; }
 	.wrap { position: relative; overflow: hidden; }
 	.hint { position: absolute; top: 50%; transform: translateY(-50%); color: var(--accent); }

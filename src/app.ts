@@ -12,6 +12,7 @@ import { home } from './home.ts'
 import { param } from './db.ts'
 import * as mixes from './mixes.ts'
 import * as wrapped from './wrapped.ts'
+import * as blends from './blends.ts'
 import * as catalog from './catalog.ts'
 import * as library from './library.ts'
 import * as E from './subsonic/entities.ts'
@@ -165,7 +166,8 @@ function apiRouter() {
 		const w = wrapped.wrappedFor(req.user!.id)
 		if (w === 'building') return void res.status(202).json({ building: true })
 		if (!w) return void res.status(404).json({ error: 'wrapped' })
-		res.json({ ...w, opened: wrapped.openedCount(w.year) })
+		void wrapped.warm(req.user!.id, w)
+		res.json({ ...w, opened: wrapped.openedCount(w.year), seen: wrapped.seen(req.user!.id, w.year), storyMs: param('wrappedStorySeconds') * 1000 })
 	})
 	api.post('/wrapped/aperto', (req, res) => {
 		const year = wrapped.wrappedYear()
@@ -174,9 +176,35 @@ function apiRouter() {
 		res.status(204).end()
 	})
 	api.get('/mix', async (req, res) => {
-		res.json(await mixes.mixList(req.user!.id))
+		res.json({ ...(await mixes.mixList(req.user!.id)), blends: blends.blendCards(req.user!.id) })
+	})
+	// Blend (blends.ts): an invite link, its page, accepting, leaving
+	api.post('/blend/invito', (req, res) => {
+		const token = blends.invite(req.user!.id)
+		if (!token) return void res.status(409).json({ error: 'blend' })
+		res.json({ token })
+	})
+	api.get('/blend/invito/:token', (req, res) => {
+		const found = blends.inviteOf(String(req.params.token), req.user!.id)
+		if (!found) return void res.status(404).json({ error: 'blend' })
+		res.json(found)
+	})
+	api.post('/blend/invito/:token', (req, res) => {
+		const id = blends.accept(String(req.params.token), req.user!.id)
+		if (!id) return void res.status(404).json({ error: 'blend' })
+		res.json({ id })
+	})
+	api.delete('/blend/:id', (req, res) => {
+		res.status(blends.leave(String(req.params.id), req.user!.id) ? 204 : 404).end()
 	})
 	api.get('/mix/:id', async (req, res) => {
+		if (blends.blendKey(req.params.id)) {
+			const b = await blends.blendMix(req.user!.id, req.params.id)
+			if (!b) return void res.status(404).json({ error: 'mix' })
+			const list = await songs(req.user!.id, b.songs.map((s) => s.track))
+			// not Subsonic: who brought each song, for the faces on the rows
+			return void res.json({ ...b, songs: list.map((x, i) => ({ ...x, blendBy: b.songs[i]!.by })), saved: true })
+		}
 		const found = await mixes.mix(req.user!.id, req.params.id)
 		if (!found) return void res.status(404).json({ error: 'mix' })
 		res.json({ ...found, songs: await songs(req.user!.id, found.songs), saved: mixes.savedMixes(req.user!.id).includes(found.id) })

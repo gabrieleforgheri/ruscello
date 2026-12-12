@@ -21,7 +21,7 @@ export type Story = {
 
 const W = 1080
 const H = 1920
-const FONT = "'Archivo Expanded', 'Plus Jakarta Sans', sans-serif"
+const FONT = "'Unbounded', 'Plus Jakarta Sans', sans-serif"
 
 function load(src: string): Promise<HTMLImageElement | undefined> {
 	return new Promise((ok) => {
@@ -120,6 +120,8 @@ export async function draw(s: Story): Promise<Blob> {
 }
 
 export async function shareStory(s: Story, name: string) {
+	// a canvas does not wait for a web font: without this the first picture comes in the fallback
+	await Promise.all(['800 50px Unbounded', '900 50px Unbounded'].map((f) => document.fonts.load(f))).catch(() => {})
 	let blob: Blob
 	try {
 		blob = await draw(s)

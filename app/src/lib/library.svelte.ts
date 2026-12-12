@@ -39,7 +39,7 @@ class Library {
 		this.artists = starred.artist
 		this.playlists = playlists
 		if (mixes) this.made = mixes
-		if (mixes) this.mixes = [...mixes.saved, ...mixes.savedMore].map((m) => ({ id: m.id, name: mixTitle(m), coverArt: m.coverArt }))
+		if (mixes) this.mixes = [...(mixes.blends ?? []), ...mixes.saved, ...mixes.savedMore].map((m) => ({ id: m.id, name: mixTitle(m), coverArt: m.coverArt }))
 		this.loaded = true
 		this.remember()
 		// "Brani che ti piacciono" scaricato segue i cuori

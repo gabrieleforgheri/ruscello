@@ -43,7 +43,7 @@ export function seeded(key: string): () => number {
 	}
 }
 
-function shuffle<T>(items: T[], random: () => number): T[] {
+export function shuffle<T>(items: T[], random: () => number): T[] {
 	const out = items.slice()
 	for (let i = out.length - 1; i > 0; i--) {
 		const j = Math.floor(random() * (i + 1))
@@ -55,7 +55,7 @@ function shuffle<T>(items: T[], random: () => number): T[] {
 /** Una cache che vale per il giorno: a mezzanotte si svuota. */
 const cache = new Map<string, unknown>()
 let cacheDay = ''
-async function daily<T>(key: string, now: number, make: () => Promise<T>): Promise<T> {
+export async function daily<T>(key: string, now: number, make: () => Promise<T>): Promise<T> {
 	if (cacheDay !== day(now)) {
 		cache.clear()
 		cacheDay = day(now)
@@ -250,7 +250,7 @@ async function radio(id: string, now: number) {
 
 /* ---------- mix ---------- */
 
-export type MixKind = 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind' | 'chart'
+export type MixKind = 'daily' | 'artist' | 'genre' | 'radio' | 'discover' | 'radar' | 'repeat' | 'rewind' | 'chart' | 'blend'
 /** Un mix come lo vede la Home: `name` e' il numero, l'artista o il genere,
  *  il titolo lo compone l'app nella sua lingua. `artists` i nomi principali,
  *  `coverArt` l'artista principale (la sua foto, da getCoverArt). */
@@ -272,7 +272,7 @@ export function knownTracks(userId: number, now = Date.now()): Map<string, numbe
 
 /** Of `tracks`, in order, the new ones for the user: never played nor liked (owner, 12/10/2026,
  *  like Spotify), not snoozed nor excluded from the taste profile. */
-function unheard(userId: number, now: number, tracks: catalog.CTrack[]): catalog.CTrack[] {
+export function unheard(userId: number, now: number, tracks: catalog.CTrack[]): catalog.CTrack[] {
 	const known = new Set([...library.playStats(userId).keys(), ...library.starredIds(userId).keys(), ...library.snoozed(userId, now), ...library.tasteExcluded(userId)])
 	return uniq(tracks, library.load<catalog.CTrack>([...known].filter((id) => id.startsWith('tr-')))).filter((t) => !known.has(t.id))
 }

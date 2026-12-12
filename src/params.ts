@@ -169,6 +169,7 @@ export const PARAMS: Param[] = [
 	n({ key: 'wrappedMinListens', section: 'statistiche', group: 'Wrapped', label: 'Ascolti minimi per avere il Wrapped', default: 100, min: 1, help: 'Ascolti con data nel periodo. Chi ne ha meno non vede niente.' }),
 	n({ key: 'wrappedGenreArtists', section: 'statistiche', group: 'Wrapped', label: 'Artisti di cui chiedere i generi a Spotify', default: 100, min: 0, max: 500, help: 'I più ascoltati, la prima volta che si costruisce il Wrapped: ognuno costa fino a due domande a MusicBrainz (una al secondo) se non è già noto.' }),
 	n({ key: 'wrappedAgeOffset', section: 'statistiche', group: 'Wrapped', label: "Età d'ascolto: anni che si avevano quando usciva la musica", default: 14, min: 0, max: 40, help: "Età = anno - anno d'uscita mediano dei minuti ascoltati + questo numero." }),
+	n({ key: 'wrappedStorySeconds', section: 'statistiche', group: 'Wrapped', label: 'Durata di una storia (secondi)', default: 10, min: 3, max: 60, help: 'Poi la barra in basso è piena e arriva la storia dopo. Alcune durano un po\' di più o di meno (i minuti 1,3×, le frasi di passaggio 0,8×).' }),
 	n({ key: 'wrappedFanMinUsers', section: 'statistiche', group: 'Wrapped', label: '«Top N% dei fan»: ascoltatori minimi dell\'artista', default: 10, min: 2, help: 'Con meno utenti che hanno ascoltato l\'artista si dice solo «il suo fan n.1» a chi lo è: una percentuale su pochi rivelerebbe gli ascolti degli altri.' }),
 	n({ key: 'wrappedMarried', section: 'statistiche', group: 'Wrapped', label: 'Stato «Matrimonio»: quota di giorni con lo stesso artista in testa', default: 0.25, ...share, help: 'Gli stati si provano in questo ordine; il primo che vale vince, altrimenti «Storia seria».' }),
 	n({ key: 'wrappedSituationship', section: 'statistiche', group: 'Wrapped', label: 'Stato «Situationship»: quota di ascolti sui 20 brani top', default: 0.35, ...share }),
@@ -412,7 +413,11 @@ export const PARAMS: Param[] = [
 	n({
 		key: 'recommendedSeeds', section: 'consigli', group: 'Consigliati sotto le playlist', label: 'Brani della playlist usati come semi',
 		default: 6, min: 1, max: 20, help: 'Per ognuno si chiede a Deezer il Track Mix: più semi, consigli più vari ma più richieste. Si rifanno una volta al giorno.'
-	})
+	}),
+	n({ key: 'blendSize', section: 'consigli', group: 'Blend', label: 'Brani di una Blend', default: 50, min: 10, max: 200, help: 'Prima i brani che piacciono a tutti e due, poi uno a testa, e qualche novità. Si rifà una volta al giorno, uguale per i due.' }),
+	n({ key: 'blendFreshPercent', section: 'consigli', group: 'Blend', label: 'Novità in una Blend (%)', default: 20, min: 0, max: 100, help: 'Brani che nessuno dei due ha mai ascoltato, simili ai preferiti di entrambi.' }),
+	n({ key: 'blendInviteDays', section: 'consigli', group: 'Blend', label: "Giorni di validità di un link d'invito", default: 7, min: 1, max: 365, help: 'Poi il link non apre più niente e chi invita ne riceve uno nuovo.' }),
+	n({ key: 'blendMax', section: 'consigli', group: 'Blend', label: 'Blend e inviti per utente, al massimo', default: 20, min: 1, max: 200 })
 ]
 
 export const DEFAULT_SETTINGS: Record<string, string> = Object.fromEntries(PARAMS.map((p) => [p.key, p.default]))

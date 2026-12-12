@@ -22,6 +22,8 @@ export type Song = {
 	explicitStatus?: string
 	/** not Subsonic: in Ruscello's search, found by its lyrics on Spotify */
 	lyricsMatch?: boolean
+	/** not Subsonic: in a Blend, who brought the song (their faces on the row) */
+	blendBy?: { name: string; avatar: string | null }[]
 }
 
 export type Album = {

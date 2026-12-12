@@ -2,6 +2,11 @@ import { getDb, getSetting, getUserPref, param, setUserPref } from './db.ts'
 import { cached, type CAlbum, type CTrack } from './catalog.ts'
 import { artistGenres, spotifyArtistId } from './spotify.ts'
 import * as stats from './stats.ts'
+import { parseId } from './catalog.ts'
+import * as cache from './cache.ts'
+import * as download from './download.ts'
+import { defaultQuality } from './deezer.ts'
+import { requestedQuality } from './quality.ts'
 
 /* Wrapped, like Spotify's (owner 12/12/2026): the year in listening from Jan 1 to
  * `wrappedCutoff`, shown from `wrappedShowFrom` to `wrappedShowUntil`, for users
@@ -73,6 +78,34 @@ export function openedCount(year: number): number {
 	return (getDb().prepare('SELECT count(*) AS n FROM user_prefs WHERE key = ?').get(`wrapped-aperto:${year}`) as { n: number }).n
 }
 
+/** The songs the stories play, in their order (the app's `SNIPPET`): top 5, the genres', the #1 artist's. */
+export function snippetIds(w: Wrapped): string[] {
+	const artist = w.artists[0]?.name.toLowerCase()
+	const own = artist ? w.songs.find((x) => x.artist.toLowerCase().includes(artist))?.id : undefined
+	return [...new Set([...w.songs.slice(0, 5).map((x) => x.id), ...w.genres.top.flatMap((g) => g.songs), ...(own ? [own] : [])])]
+}
+
+const warming = new Set<number>()
+/** Puts the snippets' songs in the audio cache one after another (owner 12/12: "le canzoni non
+ *  caricano abbastanza velocemente… le devi caricare tutte"): a cold song makes the snippet wait
+ *  until a third of it has come from Deezer. Same quality the app asks (mp3 128). */
+export async function warm(userId: number, w: Wrapped): Promise<void> {
+	if (warming.has(userId)) return
+	warming.add(userId)
+	try {
+		const quality = requestedQuality('mp3', 128, defaultQuality())
+		for (const id of snippetIds(w)) {
+			const deezerId = parseId(id)?.deezerId
+			if (!deezerId || cache.find(deezerId, quality)) continue
+			const dl = await download.begin(deezerId, quality).catch(() => undefined)
+			while (dl && !dl.done) await dl.wait()
+		}
+	} finally {
+		warming.delete(userId)
+	}
+}
+
+export const seen = (userId: number, year: number) => !!getUserPref(userId, `wrapped-aperto:${year}`)
 export const markOpened = (userId: number, year: number) => setUserPref(userId, `wrapped-aperto:${year}`, String(Date.now()))
 
 const yearListens = (userId: number | undefined, year: number) => {
