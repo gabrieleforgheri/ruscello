@@ -171,6 +171,14 @@ export const PARAMS: Param[] = [
 	n({ key: 'statsEntityAlbums', section: 'statistiche', group: 'Pagina di un artista o album', label: 'Album dell\'artista', default: 12, min: 0, max: 200 }),
 	n({ key: 'statsEntityRecent', section: 'statistiche', group: 'Pagina di un artista o album', label: 'Ultimi ascolti', default: 20, min: 1, max: 1000 }),
 
+	{
+		key: 'spotifySearch', section: 'ricerca', group: 'Spotify', label: 'Ordine dei risultati da Spotify', default: 'si', kind: 'select',
+		options: [['si', 'Sì'], ['no', 'No']],
+		help: 'I brani nell\'ordine della ricerca di Spotify, abbinati a Deezer; poi i nostri. Solo con la VPN italiana (dalla Germania Spotify risponde per il mercato tedesco). Non per generi e atmosfere.'
+	},
+	n({ key: 'spotifySearchTimeoutMs', section: 'ricerca', group: 'Spotify', label: 'Attesa massima di Spotify (ms)', default: 1500, min: 100, help: 'Corre insieme alla ricerca su Deezer; oltre, la ricerca resta quella di Deezer.' }),
+	n({ key: 'spotifySearchFetch', section: 'ricerca', group: 'Spotify', label: 'Brani di Spotify cercati apposta su Deezer', default: 5, min: 0, max: 10, step: 1, help: 'Quando la nostra ricerca non li ha trovati: una chiamata a Deezer ciascuno.' }),
+
 	/* ---------- testi ---------- */
 	n({ key: 'lrclibTimeoutMs', section: 'testi', group: 'LRCLIB', label: 'Attesa massima (ms)', default: 4000, min: 100 }),
 	n({ key: 'lyricsDriftSeconds', section: 'testi', group: 'LRCLIB', label: 'Differenza di durata ammessa (secondi)', default: 4, min: 0, help: 'Oltre, è un\'altra incisione e i tempi vanno alla deriva. Vale anche per lrcmux.' }),

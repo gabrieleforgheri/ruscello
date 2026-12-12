@@ -8,6 +8,7 @@ import { createUser, getSetting, initDb, listUsers } from './db.ts'
 import { initCache, startSweeper } from './cache.ts'
 import { reloadPool } from './deezer.ts'
 import { startExit } from './uscita.ts'
+import { warmSpotifySearch } from './spotify.ts'
 import { subsonicRouter } from './subsonic/index.ts'
 import { adminRouter } from './admin.ts'
 import { webRouter } from './web.ts'
@@ -42,6 +43,7 @@ if (listUsers().length === 0) {
 
 // before the logins: if Deezer blocks the IP, they go through the proxy too
 await startExit(reloadPool)
+warmSpotifySearch()
 await reloadPool()
 startNotices()
 

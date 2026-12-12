@@ -356,7 +356,8 @@ export function subsonicRouter(): Router {
 					key === 'searchResult2' ? { id: a.id, name: a.name } : E.artist(a, ctx)
 				),
 				album: slice(albums, albumPage).map((a) => (key === 'searchResult2' ? E.albumAsChild(a, ctx) : E.album(a, ctx))),
-				song: await songs(slice(result.tracks, songPage), ctx),
+				// not Subsonic: songs Spotify found by their lyrics, labelled by yG Music (clients ignore it)
+				song: (await songs(slice(result.tracks, songPage), ctx)).map((x) => (result.lyricMatches?.includes(String(x.id)) ? { ...x, lyricsMatch: true } : x)),
 				// not Subsonic: Deezer's playlists apart, for yG Music's "Playlist" chip (clients ignore it)
 				...(key === 'searchResult3' && songPage.offset === 0 ? { playlist: result.playlists.map((a) => E.album(a, ctx)) } : {})
 			}
@@ -918,7 +919,7 @@ export function cueLines(lines: Line[]) {
 async function lyricsByName(req: Request, res: Response) {
 	const artist = str(req, 'artist') ?? ''
 	const title = str(req, 'title') ?? ''
-	const hit = (await catalog.search(`${artist} ${title}`.trim(), { artists: 0, albums: 0, tracks: 1 })).tracks[0]
+	const hit = (await catalog.search(`${artist} ${title}`.trim(), { artists: 0, albums: 0, tracks: 1 }, undefined, false)).tracks[0]
 	if (!hit) {
 		send(req, res, { lyrics: {} })
 		return

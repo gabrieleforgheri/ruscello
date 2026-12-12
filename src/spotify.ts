@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto'
+import { fetch as fetchVia, type Dispatcher } from 'undici'
+import { italianExit } from './uscita.ts'
 import { baseTitle } from './rank.ts'
 import * as catalog from './catalog.ts'
 import { getDb, getSetting, param } from './db.ts'
@@ -515,4 +517,112 @@ export async function credits(trackId: string): Promise<Credits | null> {
 		credited.set(trackId, { value: null, at: Date.now() - 23 * HOUR })
 		return null
 	}
+}
+
+/* ---------- Search ----------
+ * Search follows Spotify's (owner 12/12/2026): its order, mapped onto Deezer by
+ * catalog.ts. Anonymous token and requests through the Italian VPN exit, owner's
+ * choice over the logged-in token (no personal taste for everyone): from the VPS,
+ * in Germany, Spotify answers for the German market ("anna" gave Heino). No VPN,
+ * a failure or a slow answer: no Spotify, the search stays Deezer's. */
+
+/** lyrics: Spotify found the query in the song's words, not its title ("Lyrics match") */
+export type SpotifySearch = { tracks: { title: string; artist: string; durationMs?: number; lyrics?: boolean }[] }
+
+let italianToken: Promise<Token> | undefined
+
+function searchToken(exit: Dispatcher): Promise<string> {
+	if (!italianToken) {
+		italianToken = loadToken(exit).catch((e) => ((italianToken = undefined), Promise.reject(e)))
+	}
+	return italianToken.then((t) => {
+		if (Date.now() >= t.until - 60_000) {
+			italianToken = undefined
+			return searchToken(exit)
+		}
+		// renewed ahead, so no search has to wait for it
+		if (Date.now() > t.until - 10 * 60_000 && !renewing)
+			renewing = loadToken(exit)
+				.then((fresh) => void (italianToken = Promise.resolve(fresh)), () => undefined)
+				.finally(() => (renewing = undefined))
+		return t.value
+	})
+}
+
+let renewing: Promise<void> | undefined
+
+async function loadToken(exit: Dispatcher): Promise<Token> {
+	const res = await fetchVia('https://open.spotify.com/embed/track/7ijBMRypP26HhCStJoIWdn', { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' }, dispatcher: exit, signal: AbortSignal.timeout(8000) })
+	const html = await res.text()
+	const value = html.match(/"accessToken":"([^"]+)"/)?.[1]
+	if (!value) throw new Error('spotify embed token')
+	const until = Number(html.match(/"accessTokenExpirationTimestampMs":(\d+)/)?.[1] ?? Date.now() + HOUR)
+	// a token already expired (a clock ahead, another unit) would be reloaded forever
+	if (!(until > Date.now() + 2 * 60_000)) throw new Error('spotify embed token expired')
+	return { value, until }
+}
+
+/** At startup: the token and the query's hash take seconds the first time, more
+ *  than a search waits for Spotify. */
+export function warmSpotifySearch() {
+	const exit = italianExit()
+	if (exit && getSetting('spotifySearch') === 'si') void Promise.all([searchToken(exit), persisted('searchDesktop')]).catch(() => undefined)
+}
+
+export function parseSearch(body: any): SpotifySearch | undefined {
+	const s = body?.data?.searchV2
+	if (!s) return undefined
+	const str = (x: unknown) => (typeof x === 'string' ? x : undefined)
+	return {
+		tracks: (s.tracksV2?.items ?? [])
+			.map((i: any) => {
+				const d = i?.item?.data
+				const lyrics = Array.isArray(i?.matchedFields) && i.matchedFields.includes('LYRICS')
+				return { title: str(d?.name), artist: str(d?.artists?.items?.[0]?.profile?.name), durationMs: Number(d?.duration?.totalMilliseconds) || undefined, ...(lyrics && { lyrics }) }
+			})
+			.filter((t: any) => t.title && t.artist)
+	}
+}
+
+async function askSpotify(q: string, exit: Dispatcher, cancel?: AbortSignal): Promise<SpotifySearch | undefined> {
+	const res = await fetchVia('https://api-partner.spotify.com/pathfinder/v2/query', {
+		method: 'POST',
+		dispatcher: exit,
+		headers: { authorization: `Bearer ${await searchToken(exit)}`, 'content-type': 'application/json;charset=UTF-8', 'app-platform': 'WebPlayer' },
+		body: JSON.stringify({
+			variables: { searchTerm: q, offset: 0, limit: 10, numberOfTopResults: 5, includeAudiobooks: false, includeArtistHasConcertsField: false, includePreReleases: true, includeLocalConcertsField: false, includeAuthors: false },
+			operationName: 'searchDesktop',
+			extensions: { persistedQuery: { version: 1, sha256Hash: await persisted('searchDesktop') } }
+		}),
+		signal: AbortSignal.any([AbortSignal.timeout(8000), ...(cancel ? [cancel] : [])])
+	})
+	if (!res.ok) throw new Error(`spotify searchDesktop ${res.status}`)
+	const body: any = await res.json()
+	// only an unknown hash (a new web player release) is read again: an error about one
+	// search's text must not make every search download the bundles
+	if (!body?.data && /persisted/i.test(JSON.stringify(body?.errors ?? ''))) hashes.delete('searchDesktop')
+	return parseSearch(body)
+}
+
+/** Spotify's answer within spotifySearchTimeoutMs, else undefined. The token and the
+ *  query hash, slow the first time, keep loading for the next search. */
+// remembered like Deezer's searches: the next page of the same search must come out in the same order
+const searches = new Map<string, { at: number; hit: SpotifySearch }>()
+
+export async function spotifySearch(q: string, cancel?: AbortSignal): Promise<SpotifySearch | undefined> {
+	const exit = italianExit()
+	const key = q.trim().toLowerCase()
+	if (!exit || getSetting('spotifySearch') !== 'si' || !key) return undefined
+	const memo = searches.get(key)
+	if (memo && Date.now() - memo.at < param('deezerMemoMinutes') * 60_000) return memo.hit
+	const asked = askSpotify(q.trim(), exit, cancel).then(
+		(hit) => {
+			if (hit) searches.set(key, { at: Date.now(), hit })
+			if (searches.size > 500) searches.delete(searches.keys().next().value!)
+			return hit
+		},
+		() => undefined
+	)
+	const late = new Promise<undefined>((ok) => setTimeout(() => ok(undefined), param('spotifySearchTimeoutMs')).unref())
+	return Promise.race([asked, late])
 }

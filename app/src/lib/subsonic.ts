@@ -20,6 +20,8 @@ export type Song = {
 	genre?: string
 	starred?: string
 	explicitStatus?: string
+	/** not Subsonic: in Ruscello's search, found by its lyrics on Spotify */
+	lyricsMatch?: boolean
 }
 
 export type Album = {

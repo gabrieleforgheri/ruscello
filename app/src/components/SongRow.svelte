@@ -32,7 +32,8 @@
 		plays,
 		suggest,
 		select,
-		list
+		list,
+		match = false
 	}: {
 		song: Song
 		look?: 'plain' | 'art' | 'ranked'
@@ -54,6 +55,8 @@
 		/** on the computer: the row of a list with a selection (lib/selection.svelte.ts);
 		 *  a click selects, a double-click or the play in place of the number plays */
 		select?: { on: boolean; click: (e: MouseEvent) => void; menu: (e: MouseEvent) => void; drag: (e: DragEvent) => void }
+		/** in search: found by its lyrics on Spotify, "Lyrics match" like Spotify */
+		match?: boolean
 	} = $props()
 	const menu = (e?: MouseEvent) => {
 		if (layout.desktop && e) return openSongMenu(e, song, { playlist, list })
@@ -108,7 +111,7 @@
 					{@render dlBadge()}
 					{#if suggest?.onremove}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
 					{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
-					{#if song.artistId}<button class="link" onclick={(e) => (e.stopPropagation(), go({ name: 'artist', id: song.artistId! }))}>{song.artist}</button>{:else}{song.artist}{/if}
+					{#if song.artistId}<button class="link" onclick={(e) => (e.stopPropagation(), go({ name: 'artist', id: song.artistId! }))}>{song.artist}</button>{:else}{song.artist}{/if}{#if match} • {t('Corrispondenza nel testo')}{/if}
 				</p>
 			</div>
 		</div>
@@ -177,7 +180,7 @@
 				{#if suggest?.onremove}<span class="smart-badge" title={t('Consigliato')}><Icon name="sparkle" size={9} /></span>{/if}
 				{#if liked && !save && !suggest}<span class="badge"><Icon name="heart-fill" size={11} /></span>{/if}
 				{#if song.explicitStatus === 'explicit'}<span class="e">E</span>{/if}
-				{secondary}
+				{secondary}{#if match} • {t('Corrispondenza nel testo')}{/if}
 			</p>
 		</div>
 		{#if save}

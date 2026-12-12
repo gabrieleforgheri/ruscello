@@ -93,8 +93,11 @@ const CASES: [string, Kind, string, number, false?][] = [
 	['let it be', 'track', 'Let It Be \u2014 The Beatles', 0],
 	['hotel california', 'track', 'Hotel California \u2014 Eagles', 0],
 	['tuta gold', 'track', 'TUTA GOLD \u2014 Mahmood', 0],
-	// una parola in piu' nel titolo conta: "Mille fois" non e' "MILLE"
-	['mille', 'track', 'MILLE \u2014 Fedez', 0],
+	// a typo of an artist name: Spotify knows it is The Weeknd (12/12/2026)
+	['the weekend', 'track', 'Blinding Lights \u2014 The Weeknd', 2],
+	// una parola in piu' nel titolo conta: "Mille fois" non e' "MILLE". Since 12/12/2026 Spotify
+	// leads (with the Italian VPN): it puts Baglioni's "Mille giorni di te e di me" first, Fedez third
+	['mille', 'track', 'MILLE \u2014 Fedez', 2],
 	// un verso invece del titolo: Deezer non indicizza i testi
 	['hello darkness my old friend', 'track', 'Silence \u2014 Simon & Garfunkel', 0],
 	['is this the real life is this just fantasy', 'track', 'Bohemian Rhapsody \u2014 Queen', 0],

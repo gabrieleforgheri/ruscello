@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getDb, getSetting, param, transaction } from './db.ts'
 import { trackArtists } from './deezer.ts'
+import { spotifySearch, titleKey, type SpotifySearch } from './spotify.ts'
 import { checkExit, exitBlocked, exitGen } from './uscita.ts'
 import {
 	baseTitle,
@@ -530,6 +531,8 @@ export type SearchResult = {
 	/** La query descrive un genere o un'atmosfera invece di un nome proprio:
 	 *  chi la mostra deve mettere le playlist davanti agli album. */
 	theme: boolean
+	/** Track ids Spotify found by their lyrics, not their title: yG Music labels them */
+	lyricMatches?: string[]
 }
 
 
@@ -936,13 +939,64 @@ const NEVER = new AbortController().signal
 export async function search(
 	query: string,
 	limits: { artists?: number; albums?: number; tracks?: number; playlists?: number } = {},
-	signal: AbortSignal = NEVER
+	signal: AbortSignal = NEVER,
+	/** false for lookups that are not someone searching (getLyrics by name): Deezer's best match, no Spotify */
+	spotify = true
 ): Promise<SearchResult> {
-	const result = await cancellation.run(signal, () => runSearch(query, limits))
+	const result = await cancellation.run(signal, async () => {
+		// only tracks follow Spotify: a search for artists alone does not ask it
+		const asked = spotify && (limits.tracks ?? 40) > 0 ? spotifySearch(query, signal) : undefined
+		const deezer = await runSearch(query, limits)
+		const led = await asked
+		return led ? spotifyLed(led, deezer, limits) : deezer
+	})
 	// le chiamate annullate a meta' finiscono come sezioni vuote: il risultato
 	// di una ricerca superata non va restituito come se fosse completo
 	signal.throwIfAborted()
 	return result
+}
+
+/** Spotify decides the order (owner 12/12/2026): its tracks first, each one the
+ *  same song on Deezer (primary artist + title without version labels), looked
+ *  up on Deezer when our search did not bring it ("tadc": The Amazing Digital
+ *  Circus' theme, which Deezer's text search misses); then the rest of ours.
+ *  Artists and albums keep ours: Spotify lists first whatever is *called* like
+ *  the query ("bohemian rapsody" gave an artist named "Bohemian Rhapsody"
+ *  above Queen), which our ranking already demotes.
+ *  Spotify's order exactly, songs found in their lyrics included where it puts
+ *  them, marked in `lyricMatches` (owner 12/12/2026: "like Spotify, literally,
+ *  which writes Lyrics match").
+ *  Not for genres and moods: there the theme playlist's tracks lead, and
+ *  Spotify's are only titles containing the word ("lofi"). */
+export async function spotifyLed(sp: SpotifySearch, dz: SearchResult, limits: { tracks?: number }): Promise<SearchResult> {
+	if (dz.theme) return dz
+	const ours = new Map(dz.tracks.map((t) => [songKey(t), t]))
+	const seen = new Set<string>()
+	const theirs = sp.tracks
+		.map((t) => ({ t, key: `${norm(t.artist)}|${titleKey(t.title)}` }))
+		.filter(({ key }) => !seen.has(key) && !!seen.add(key))
+	const missing = theirs.filter(({ key }) => !ours.has(key)).slice(0, param('spotifySearchFetch'))
+	const found = await Promise.all(missing.map(({ t, key }) => deezerTrack(t, key).catch(() => undefined)))
+	found.forEach((t, i) => t && ours.set(missing[i]!.key, t))
+	const led = theirs.map(({ t, key }) => ({ t, track: ours.get(key) })).filter((x): x is { t: (typeof theirs)[number]['t']; track: CTrack } => !!x.track)
+	const ids = new Set<string>()
+	const tracks = [...led.map((x) => x.track), ...dz.tracks].filter((t) => !ids.has(t.id) && !!ids.add(t.id)).slice(0, limits.tracks ?? 40)
+	return { ...dz, tracks, lyricMatches: led.filter((x) => x.t.lyrics).map((x) => x.track.id) }
+}
+
+/** The Deezer recording of a Spotify track: same primary artist and title, the
+ *  closest in length (a live take or a radio edit is another recording). */
+async function deezerTrack(t: SpotifySearch['tracks'][number], key: string): Promise<CTrack | undefined> {
+	const quote = (x: string) => `"${x.replace(/["\\]/g, ' ')}"`
+	const title = t.title.replace(/\s+[-–]\s.*$/, '')
+	const raw = await dz<{ data?: Raw[] }>(`/search/track?q=${encodeURIComponent(`artist:${quote(t.artist)} track:${quote(title)}`)}&limit=10`)
+	const near = (c: CTrack) => (t.durationMs ? Math.abs(c.duration * 1000 - t.durationMs) : 0)
+	const hit = (raw.data ?? [])
+		.map((r) => toTrack(r))
+		.filter((c) => songKey(c) === key)
+		.sort((a, b) => near(a) - near(b))[0]
+	if (hit) rememberAll([hit])
+	return hit
 }
 
 async function runSearch(

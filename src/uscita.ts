@@ -150,6 +150,12 @@ export function exitGen() {
 	return gen
 }
 
+/** The Italian VPN exit, for Spotify's search: from the VPS (Germany) it answers for
+ *  the German market. Undefined without a VPN. */
+let vpnForSpotify: Dispatcher | undefined
+export const italianExit = (): Dispatcher | undefined =>
+	exits.get('vpn') ?? (process.env.DEEZER_VPN ? (vpnForSpotify ??= new ProxyAgent(process.env.DEEZER_VPN)) : undefined)
+
 /** every exit answered 403 at the last check */
 export function exitBlocked() {
 	return blocked

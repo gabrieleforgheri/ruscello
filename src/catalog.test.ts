@@ -13,6 +13,7 @@ import {
 	remember,
 	search,
 	songKey,
+	spotifyLed,
 	toDzPlaylist,
 	toTrack,
 	type CArtist,
@@ -154,4 +155,18 @@ test('le edizioni della stessa canzone collassano su quella nuda, con la popolar
 	assert.equal(out[0]!.title, 'Nuvole Bianche')
 	// la canzone e' una: la fetta piu' ascoltata la misura meglio di quella nuda
 	assert.equal(out[0]!.popularity, 405130)
+})
+
+test('Spotify leads the tracks: same song despite feat. and version labels, the rest after', async () => {
+	initDb(mkdtempSync(join(tmpdir(), 'ruscello-spotify-led-')))
+	setSetting('spotifySearchFetch', '0')
+	const t = (id: string, artist: string, title: string) => ({ id: `tr-${id}`, kind: 'track', deezerId: id, title, artist, artistId: 'ar-1', album: 'A', albumId: 'al-1', duration: 200 }) as CTrack
+	const dz = { artists: [], albums: [], playlists: [], theme: false, tracks: [t('1', 'Sfera Ebbasta', '800 cv'), t('2', 'Sfera Ebbasta', 'Victory Lap'), t('3', 'The Kolors', 'Pensare Male')] }
+	const sp = { tracks: [{ title: 'Pensare Male (con Elodie)', artist: 'The Kolors' }, { title: 'Victory Lap (feat. Shiva, Geolier)', artist: 'Sfera Ebbasta' }, { title: 'Victory Lap - Live', artist: 'Sfera Ebbasta' }, { title: 'Non esiste', artist: 'Nessuno' }] }
+	assert.deepEqual((await spotifyLed(sp, dz, {})).tracks.map((x) => x.deezerId), ['3', '2', '1'])
+	const lyric = { tracks: [{ title: '800 cv', artist: 'Sfera Ebbasta', lyrics: true }, ...sp.tracks] }
+	const led = await spotifyLed(lyric, dz, {})
+	assert.deepEqual(led.tracks.map((x) => x.deezerId), ['1', '3', '2'], "Spotify's order, lyrics matches included")
+	assert.deepEqual(led.lyricMatches, ['tr-1'])
+	assert.deepEqual((await spotifyLed(sp, { ...dz, theme: true }, {})).tracks.map((x) => x.deezerId), ['1', '2', '3'], 'a genre keeps its playlist order')
 })
