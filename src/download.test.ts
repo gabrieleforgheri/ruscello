@@ -97,3 +97,14 @@ test('un errore del download arriva a chi legge', async () => {
 	f.fail(new Error('Deezer ha chiuso'))
 	await assert.rejects(pending, /Deezer ha chiuso/)
 })
+
+test('a download is too slow when it brings less than the song needs, after the grace', async () => {
+	const { initDb } = await import('./db.ts')
+	const { tooSlow, effectiveQuality } = await import('./download.ts')
+	initDb(mkdtempSync(join(tmpdir(), 'ruscello-slow-')))
+	// a 24 MB song of 200 s needs 120 kB/s; with the 1.5 ratio below 180 kB/s is slow
+	assert.equal(tooSlow(1_000_000, 10, 24_000_000, 200), true, '100 kB/s')
+	assert.equal(tooSlow(5_000_000, 10, 24_000_000, 200), false, '500 kB/s')
+	assert.equal(tooSlow(10_000, 3, 24_000_000, 200), false, 'too early to say')
+	assert.equal(effectiveQuality('flac'), 'flac', 'not slow: FLAC stays FLAC')
+})

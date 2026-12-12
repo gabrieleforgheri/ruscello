@@ -441,6 +441,11 @@ export const PARAMS: Param[] = [
 	n({ key: 'daylistGenreArtists', section: 'consigli', group: 'Daylist', label: 'Artisti guardati per i generi del nome', default: 8, min: 1, max: 30 }),
 	n({ key: 'daylistMoodSongs', section: 'consigli', group: 'Daylist', label: 'Brani guardati per l\'umore e il decennio', default: 25, min: 5, max: 100 }),
 	n({ key: 'daylistWaitMs', section: 'consigli', group: 'Daylist', label: 'Attesa della daylist nella Home (ms)', default: 2500, min: 0, max: 20000, help: 'La prima volta i generi possono metterci di più: allora compare alla visita dopo.' }),
+	n({ key: 'downloadSlowRatio', section: 'rete', group: 'Download lenti', label: 'Lento se arriva meno di (× la velocità del brano)', default: 1.5, min: 1, max: 10, step: 0.1, help: 'Un download che porta meno byte al secondo di quanti ne servono per ascoltare il brano, per questo fattore, riparte (owner 12/12/2026).' }),
+	n({ key: 'downloadSlowGraceSeconds', section: 'rete', group: 'Download lenti', label: 'Secondi prima di giudicarlo', default: 8, min: 2, max: 120 }),
+	n({ key: 'downloadSlowRetries', section: 'rete', group: 'Download lenti', label: 'Ripartenze al massimo', default: 2, min: 0, max: 10, help: 'Da un altro account se ne ha la stessa qualità, se no una connessione nuova; riprende dal byte a cui era arrivato.' }),
+	n({ key: 'downloadSlowFallbackMinutes', section: 'rete', group: 'Download lenti', label: 'Minuti in MP3 320 invece di FLAC se resta lento', default: 30, min: 0, max: 1440 }),
+	n({ key: 'downloadLogDays', section: 'rete', group: 'Download lenti', label: 'Giorni di registro dei download', default: 30, min: 1, max: 365 }),
 	n({ key: 'blendMax', section: 'consigli', group: 'Blend', label: 'Blend e inviti per utente, al massimo', default: 20, min: 1, max: 200 })
 ]
 

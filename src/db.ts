@@ -246,6 +246,18 @@ CREATE TABLE IF NOT EXISTS user_prefs (
 
 -- I brani che l'utente ha tolto dai consigli di una playlist (il "-" dello
 -- Smart Shuffle di yG Music). context_id: id della playlist, 'liked' o 'dp-...'.
+CREATE TABLE IF NOT EXISTS download_log (
+  at INTEGER NOT NULL,
+  track TEXT NOT NULL,
+  quality TEXT NOT NULL,
+  account_id INTEGER,
+  via TEXT,
+  bytes INTEGER NOT NULL,
+  ms INTEGER NOT NULL,
+  restarts INTEGER NOT NULL,
+  ok INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS download_log_at ON download_log (at);
 CREATE TABLE IF NOT EXISTS hidden (
   user_id INTEGER NOT NULL,
   context_id TEXT NOT NULL,

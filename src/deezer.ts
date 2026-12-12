@@ -92,8 +92,9 @@ export class NoAccountError extends Error {
 	}
 }
 
-async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T>, quality?: Quality): Promise<T> {
-	const tried = candidates(quality)
+async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T>, quality?: Quality, avoid?: number): Promise<T> {
+	// `avoid` last: a slow download starts again from another account when one has the same quality
+	const tried = candidates(quality).sort((a, b) => Number(a.id === avoid) - Number(b.id === avoid))
 	if (tried.length === 0) throw new NoAccountError()
 	let last: unknown
 	for (const p of tried) {
@@ -137,6 +138,7 @@ export type DeezerStream = {
 	/** Quella consegnata davvero: da un account free e' 128 anche se si chiede FLAC. */
 	quality: Quality
 	account: string
+	accountId: number
 }
 
 const GW = 'https://www.deezer.com/ajax/gw-light.php'
@@ -251,7 +253,7 @@ export async function fetchTrack(deezerId: string | number): Promise<Track> {
 }
 
 /** Stream decriptato dal primo account che risponde, nella qualita' chiesta. */
-export async function fetchStream(deezerId: string | number, quality: Quality): Promise<DeezerStream> {
+export async function fetchStream(deezerId: string | number, quality: Quality, avoid?: number): Promise<DeezerStream> {
 	return withAccount(async (client, account) => {
 		const res = (await client.getByUrl(
 			`https://www.deezer.com/track/${deezerId}`
@@ -262,8 +264,8 @@ export async function fetchStream(deezerId: string | number, quality: Quality): 
 		const data = await trackData(client, deezerId).catch(() => undefined)
 		const { quality: delivered, size } = expected(client.availableFormats, data)
 		const stream = await res.getStream()
-		return { ...stream, sizeBytes: size && size > 0 ? size : undefined, quality: delivered, account: account.name }
-	}, quality)
+		return { ...stream, sizeBytes: size && size > 0 ? size : undefined, quality: delivered, account: account.name, accountId: account.id }
+	}, quality, avoid)
 }
 
 /** Verifica un ARL senza aggiungerlo al pool (usata dalla pagina admin). */

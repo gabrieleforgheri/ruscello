@@ -1,5 +1,9 @@
 import { createReadStream, createWriteStream, renameSync, rmSync, statSync } from 'node:fs'
-import { fetchStream } from './deezer.ts'
+import type { Readable } from 'node:stream'
+import * as catalog from './catalog.ts'
+import { getDb, param } from './db.ts'
+import { fetchStream, type DeezerStream } from './deezer.ts'
+import { exitVia } from './uscita.ts'
 import * as cache from './cache.ts'
 import type { Quality } from './quality.ts'
 
@@ -34,15 +38,32 @@ export function current(key: string): Promise<Download> | undefined {
 	return inFlight.get(key)
 }
 
+/** Downloads slower than the song lasts, owner 12/12/2026: some came at a third of the speed the
+ *  song plays at, while others in the same minutes took seconds. One is started again (another
+ *  account first, when one has the same quality; else a new connection, often another Deezer
+ *  server) from the byte it had reached; after `downloadSlowRetries` tries FLAC gives way to
+ *  MP3 320 for `downloadSlowFallbackMinutes`. Every download goes in `download_log`. */
+let slowUntil = 0
+
+/** The quality to download: FLAC asked while Deezer is slow becomes MP3 320. */
+export const effectiveQuality = (quality: Quality, now = Date.now()): Quality => (quality === 'flac' && now < slowUntil ? 'mp3_320' : quality)
+
+/** Too slow: fewer bytes a second than the song needs to play, times `downloadSlowRatio`. */
+export function tooSlow(bytes: number, seconds: number, size: number, duration: number): boolean {
+	return seconds >= param('downloadSlowGraceSeconds') && bytes / seconds < (size / duration) * param('downloadSlowRatio')
+}
+
 /** Avvia il download, o restituisce quello gia' in corso per la stessa
  *  traccia e qualita'. */
-export function begin(deezerId: string, quality: Quality): Promise<Download> {
+export function begin(deezerId: string, asked: Quality): Promise<Download> {
+	const quality = effectiveQuality(asked)
 	const key = cache.token(deezerId, quality)
 	const running = inFlight.get(key)
 	if (running) return running
 
 	const job = (async () => {
-		const source = await fetchStream(deezerId, quality)
+		const t0 = Date.now()
+		let source = await fetchStream(deezerId, quality)
 		const ext = cache.extFor(source.mimeType)
 		const { tmp, final } = cache.paths(deezerId, source.quality, ext)
 
@@ -65,13 +86,86 @@ export function begin(deezerId: string, quality: Quality): Promise<Download> {
 		}
 
 		const file = createWriteStream(tmp)
-		source.stream.on('data', (chunk: Buffer) => {
-			dl.written += chunk.length
+		let restarts = 0
+		const log = (ok: boolean) => {
+			const ms = Date.now() - t0
+			logDownload({ at: t0, track: deezerId, quality: dl.quality, account: source.accountId, via: exitVia(), bytes: dl.written, ms, restarts, ok })
+			console.log(`[download] ${deezerId} ${dl.quality} ${(dl.written / 1e6).toFixed(1)} MB in ${(ms / 1000).toFixed(1)} s (${((dl.written * 8) / Math.max(ms, 1) / 1000).toFixed(1)} Mbit/s), account ${source.accountId}, ${exitVia()}${restarts ? `, ${restarts} restarts` : ''}${ok ? '' : ', failed'}`)
+		}
+
+		const fail = (err: Error) => {
+			if (dl.done) return
+			clearInterval(watch)
+			dl.failed = err
+			dl.done = true
+			file.destroy()
+			rmSync(tmp, { force: true })
 			ring()
-		})
-		source.stream.pipe(file)
+			inFlight.delete(key)
+			log(false)
+		}
+
+		/** Bytes of `s` into the file, past the first `skip` (already written by the one before). */
+		const attach = (s: DeezerStream, skip: number) => {
+			s.stream.on('data', (chunk: Buffer) => {
+				if (source !== s) return
+				let c = chunk
+				if (skip > 0) {
+					if (c.length <= skip) return void (skip -= c.length)
+					c = c.subarray(skip)
+					skip = 0
+				}
+				dl.written += c.length
+				if (!file.write(c)) {
+					s.stream.pause()
+					file.once('drain', () => s.stream.resume())
+				}
+				ring()
+			})
+			s.stream.on('end', () => source === s && file.end())
+			s.stream.on('error', (err: Error) => source === s && fail(err))
+		}
+		attach(source, 0)
+
+		// the watchdog: the bytes since the last (re)start against what the song needs
+		const duration = catalog.cached<catalog.CTrack>(`tr-${deezerId}`, true)?.duration
+		let since = { at: Date.now(), bytes: 0 }
+		let busy = false
+		const watch = setInterval(async () => {
+			if (dl.done || busy || !dl.size || !duration) return
+			if (!tooSlow(dl.written - since.bytes, (Date.now() - since.at) / 1000, dl.size, duration)) return
+			if (restarts >= param('downloadSlowRetries')) {
+				clearInterval(watch)
+				if (quality === 'flac') {
+					slowUntil = Date.now() + param('downloadSlowFallbackMinutes') * 60_000
+					console.log(`[download] ${deezerId} still slow after ${restarts} restarts: MP3 320 instead of FLAC for ${param('downloadSlowFallbackMinutes')} min`)
+				}
+				return
+			}
+			busy = true
+			restarts++
+			try {
+				const next = await fetchStream(deezerId, quality, source.accountId)
+				// the same file or nothing: another quality or size cannot go on from the same byte
+				if (dl.done || next.quality !== dl.quality || (next.sizeBytes !== undefined && next.sizeBytes !== dl.size)) {
+					;(next.stream as Readable).destroy?.()
+				} else {
+					const old = source
+					source = next
+					attach(next, dl.written)
+					since = { at: Date.now(), bytes: dl.written }
+					;(old.stream as Readable).destroy?.()
+				}
+			} catch {
+				// no other way now: the first one goes on
+			} finally {
+				busy = false
+			}
+		}, 2000)
+		watch.unref?.()
 
 		file.on('finish', () => {
+			clearInterval(watch)
 			try {
 				renameSync(tmp, final)
 				dl.path = final
@@ -86,17 +180,8 @@ export function begin(deezerId: string, quality: Quality): Promise<Download> {
 			ring()
 			inFlight.delete(key)
 			cache.sweep()
+			log(!dl.failed)
 		})
-
-		const fail = (err: Error) => {
-			dl.failed = err
-			dl.done = true
-			file.destroy()
-			rmSync(tmp, { force: true })
-			ring()
-			inFlight.delete(key)
-		}
-		source.stream.on('error', fail)
 		file.on('error', fail)
 
 		return dl
@@ -105,6 +190,18 @@ export function begin(deezerId: string, quality: Quality): Promise<Download> {
 	inFlight.set(key, job)
 	job.catch(() => inFlight.delete(key))
 	return job
+}
+
+type Logged = { at: number; track: string; quality: Quality; account: number; via: string; bytes: number; ms: number; restarts: number; ok: boolean }
+/** One row per download, kept `downloadLogDays`: which account and exit, how fast. */
+function logDownload(r: Logged) {
+	try {
+		const db = getDb()
+		db.prepare('INSERT INTO download_log (at, track, quality, account_id, via, bytes, ms, restarts, ok) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(r.at, r.track, r.quality, r.account, r.via, r.bytes, r.ms, r.restarts, r.ok ? 1 : 0)
+		if (Math.random() < 0.02) db.prepare('DELETE FROM download_log WHERE at < ?').run(Date.now() - param('downloadLogDays') * 86_400_000)
+	} catch {
+		// a log that cannot be written never stops the music
+	}
 }
 
 /** Byte da `start` a `end` compresi, aspettando quelli non ancora arrivati. */
