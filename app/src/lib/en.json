@@ -812,5 +812,7 @@
 	"Ascolti sul dispositivo di {0}": "Listening on {0}'s device",
 	"Chi è nella Jam vedrà il tuo nome utente, la foto del profilo e i brani che aggiungi.": "People in the Jam will see your username, profile picture and the songs you add.",
 	"In riproduzione|jam": "Now playing",
-	"Qui compaiono i dispositivi dove sei entrato con il tuo yG Account.": "Devices where you signed in with your yG Account show up here."
+	"Qui compaiono i dispositivi dove sei entrato con il tuo yG Account.": "Devices where you signed in with your yG Account show up here.",
+	"Riproduci {0}": "Play {0}",
+	"Metti in pausa {0}": "Pause {0}"
 }

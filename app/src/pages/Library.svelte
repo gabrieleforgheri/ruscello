@@ -102,6 +102,12 @@
 	/* Il tasto destro: sul computer il menu accanto al puntatore, con le voci di
 	 * Spotify che qui hanno senso; sul telefono (pressione lunga) il foglio di
 	 * sempre. "Brani che ti piacciono" ha solo "Fissa". */
+	// like Spotify on the computer: the play button over the cover, pause while it plays
+	async function playItem(item: Item) {
+		if (playing(item.kind, item.id)) return player.toggle()
+		const songs = item.kind === 'liked' ? library.songs : await songsOf(item.kind === 'artist' ? { kind: 'artist', value: item.value } : item.kind === 'album' ? { kind: 'album', value: item.value } : { kind: 'playlist', value: item.value })
+		player.playAll(songs, { kind: item.kind, title: item.title, id: item.id })
+	}
 	const enqueue = async (item: Item, where: 'next' | 'last') => {
 		if (item.kind === 'liked') return
 		player.enqueue(await songsOf(item.kind === 'artist' ? { kind: 'artist', value: item.value } : item.kind === 'album' ? { kind: 'album', value: item.value } : { kind: 'playlist', value: item.value }), where)
@@ -248,8 +254,14 @@
 			ondrop={(e) => drop(item, e)}
 			title={compact ? item.title : undefined}
 		>
-			{#if item.kind === 'liked'}<div class="art liked"><Icon name="heart-fill" size={grid && !compact ? 48 : 22} /></div>
-			{:else}<div class="art" class:round={item.kind === 'artist'}><Cover id={item.cover} src={item.src} size={grid ? 300 : 140} round={item.kind === 'artist'} placeholder={item.kind === 'artist' ? 'artist' : item.kind === 'playlist' ? 'playlist' : 'note'} /></div>{/if}
+			<div class="cover">
+				{#if item.kind === 'liked'}<div class="art liked"><Icon name="heart-fill" size={grid && !compact ? 48 : 22} /></div>
+				{:else}<div class="art" class:round={item.kind === 'artist'}><Cover id={item.cover} src={item.src} size={grid ? 300 : 140} round={item.kind === 'artist'} placeholder={item.kind === 'artist' ? 'artist' : item.kind === 'playlist' ? 'playlist' : 'note'} /></div>{/if}
+				{#if side && !(grid && !compact)}
+					{@const on = playing(item.kind, item.id) && player.playing}
+					<span class="hplay" class:round={item.kind === 'artist'} role="button" tabindex="-1" title={on ? t('Metti in pausa {0}', item.title) : t('Riproduci {0}', item.title)} onclick={(e) => (e.stopPropagation(), playItem(item))} onkeydown={() => {}}><Icon name={on ? 'pause' : 'play'} size={20} /></span>
+				{/if}
+			</div>
 			<div class="text">
 				<p class="name ellipsis" class:now={playing(item.kind, item.id)}>{item.title}</p>
 				<p class="sub ellipsis">
@@ -298,7 +310,7 @@
 	.dl { color: var(--accent); display: inline-flex; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 16px; padding: 8px var(--pad); }
 	.grid .item { flex-direction: column; align-items: stretch; padding: 0; gap: 8px; }
-	.grid .art { width: 100%; }
+	.grid .art, .grid .cover { width: 100%; }
 	.empty { padding: 48px 32px; text-align: center; font-size: 14px; color: var(--text-2); background: #0b0b0b; }
 	.empty .title { font-size: 18px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
 	.name.now { color: var(--accent); }
@@ -313,6 +325,11 @@
 	.side .item { padding: 8px; border-radius: 6px; }
 	.side .item:hover { background: rgb(255 255 255 / 0.07); }
 	.side .art { width: 48px; }
+	.cover { position: relative; flex: none; }
+	.hplay { display: none; }
+	:global(html.desktop) .side .hplay { display: grid; place-items: center; position: absolute; inset: 0; border-radius: 4px; background: rgb(0 0 0 / 0.5); color: #fff; opacity: 0; }
+	:global(html.desktop) .side .hplay.round { border-radius: 50%; }
+	:global(html.desktop) .side .item:hover .hplay { opacity: 1; }
 	.side .name { font-size: 15px; }
 	.side .sub { font-size: 13px; }
 	.side .grid { padding: 8px 12px; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
