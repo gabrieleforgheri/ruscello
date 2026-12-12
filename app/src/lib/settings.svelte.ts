@@ -11,7 +11,7 @@ const saved = (() => {
 	}
 })()
 
-export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean; aheadWifi: number; aheadCell: number; autoplay: boolean; normalize: boolean; loudness: Loudness; cellDownload: boolean }>({
+export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality; canvasWifi: boolean; canvasCell: boolean; aheadWifi: number; aheadCell: number; autoplay: boolean; crossfade: number; normalize: boolean; loudness: Loudness; cellDownload: boolean }>({
 	wifi: saved.wifi ?? 'high',
 	cell: saved.cell ?? 'normal',
 	download: saved.download ?? 'high',
@@ -23,6 +23,8 @@ export const settings = $state<{ wifi: Quality; cell: Quality; download: Quality
 	aheadCell: saved.aheadCell ?? 1,
 	// when the queue runs out, similar songs (lib/autoplay.svelte.ts), on like Spotify
 	autoplay: saved.autoplay ?? true,
+	// seconds the end of a song and the start of the next overlap, 0 = off, like Spotify (lib/player crossfade)
+	crossfade: saved.crossfade ?? 0,
 	// like Spotify: on, Normal (lib/normalize.ts)
 	normalize: saved.normalize ?? true,
 	loudness: saved.loudness ?? 'normal',

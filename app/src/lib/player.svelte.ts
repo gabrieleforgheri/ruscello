@@ -1,4 +1,5 @@
 import { api, coverUrl, streamUrl, type Song } from './subsonic.ts'
+import { crossfadeOk } from './crossfade.ts'
 import * as Q from './queue.ts'
 import { blocked } from './explicit.svelte.ts'
 import { isPrivate } from './private.svelte.ts'
@@ -76,6 +77,14 @@ class Player {
 	upcoming = $derived(Q.upcoming(this.q))
 
 	readonly audio = new Audio()
+	/** Crossfade, like Spotify's (owner 12/12/2026): the last seconds of a song go on in this second
+	 *  element, fading out, while `audio` already plays the next one, fading in. The tail asks the
+	 *  file with `ahead=1`, never a listen. Not on the iPhone web app (crossfade.ts). */
+	private tail?: HTMLAudioElement
+	/** 0–1 of the next song's fade in, multiplied into the volume */
+	private fade = 1
+	private fading = false
+	private fadeTimer?: ReturnType<typeof setInterval>
 	/** ReplayGain of the song playing, for volume normalization; undefined until known */
 	private gain: number | undefined
 	private sleepTimer?: ReturnType<typeof setTimeout>
@@ -119,6 +128,7 @@ class Player {
 		a.addEventListener('timeupdate', () => {
 			this.time = a.currentTime
 			this.save()
+			this.maybeCrossfade()
 		})
 		a.addEventListener('durationchange', () => {
 			if (Number.isFinite(a.duration) && a.duration > 0) this.duration = a.duration
@@ -284,7 +294,7 @@ class Player {
 	toggle() {
 		if (this.remote) return this.sendRemote?.(this.playing ? 'pause' : 'play')
 		if (this.audio.paused) this.play()
-		else this.audio.pause()
+		else (this.audio.pause(), this.fading && this.endFade())
 	}
 
 	private ended() {
@@ -317,6 +327,7 @@ class Player {
 
 	/** Il tasto avanti ignora "ripeti brano" e passa comunque al dopo. */
 	next() {
+		if (this.fading) this.endFade()
 		if (this.remote) return this.sendRemote?.('next')
 		this.advance(1, this.repeat === 'one' ? 'all' : this.repeat)
 	}
@@ -362,7 +373,63 @@ class Player {
 
 	/** The volume knob times the song's normalization (a song's own loudness, like Spotify). */
 	private applyVolume() {
-		this.audio.volume = this.volume * (settings.normalize ? normalizeFactor(this.gain, settings.loudness) : 1)
+		this.audio.volume = Math.min(1, this.volume * this.fade * (settings.normalize ? normalizeFactor(this.gain, settings.loudness) : 1))
+	}
+
+	/** Near the end of a song that goes on by itself to the next: the crossfade starts. Like Spotify
+	 *  only for the automatic passage, not "next", "repeat one", the sleep timer's end of song. */
+	private maybeCrossfade() {
+		const x = settings.crossfade
+		const a = this.audio
+		if (!x || this.fading || this.remote || a.paused || !crossfadeOk || this.repeat === 'one' || (this.sleep && 'endOfTrack' in this.sleep)) return
+		const d = a.duration
+		if (!Number.isFinite(d) || d < x * 3 || a.currentTime < d - x) return
+		if (Q.step(this.q, 1, this.repeat) === undefined) return
+		const song = this.current
+		if (!song) return
+		this.fading = true
+		const tail = (this.tail ??= new Audio())
+		tail.src = sourceFor(song) + '&ahead=1'
+		tail.volume = a.volume
+		tail.muted = a.muted
+		const from = a.currentTime
+		const key = Q.current(this.q)?.key
+		tail.addEventListener('loadedmetadata', () => (tail.currentTime = from + 0.15), { once: true })
+		tail.addEventListener(
+			'playing',
+			() => {
+				// too late: the song already ended and went on by itself, or the user moved
+				if (!this.fading || Q.current(this.q)?.key !== key || a.ended) return this.endFade()
+				// the tail plays the same moment: now the main element goes to the next song
+				tail.currentTime = Math.max(tail.currentTime, a.currentTime)
+				const start = performance.now()
+				const length = Math.max(0.5, d - a.currentTime) * 1000
+				const top = tail.volume
+				this.fade = 0
+				this.advance(1, this.repeat)
+				// a timer, not requestAnimationFrame: that stops with the screen off and the next song would stay silent
+				this.fadeTimer = setInterval(() => {
+					const k = Math.min(1, (performance.now() - start) / length)
+					tail.volume = top * (1 - k)
+					this.fade = k
+					this.applyVolume()
+					if (k >= 1 || !this.fading) this.endFade()
+				}, 50)
+				tail.addEventListener('ended', () => this.endFade(), { once: true })
+			},
+			{ once: true }
+		)
+		// the tail could not start (network): the song simply ends as before
+		tail.play().catch(() => this.endFade())
+	}
+
+	private endFade() {
+		clearInterval(this.fadeTimer)
+		this.tail?.pause()
+		this.tail?.removeAttribute('src')
+		this.fading = false
+		this.fade = 1
+		this.applyVolume()
 	}
 
 	/** The ReplayGain of the song that starts: from its list, else asked once (getSong gain=1). */

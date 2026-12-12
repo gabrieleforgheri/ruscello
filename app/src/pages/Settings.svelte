@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { crossfadeOk } from '../lib/crossfade.ts'
 	import { settings, saveSettings, onWifi, type Quality } from '../lib/settings.svelte.ts'
 	import type { Loudness } from '../lib/normalize.ts'
 	import { downloads, usage } from '../lib/offline.svelte.ts'
@@ -105,6 +106,21 @@
 		<span class="switch" class:on={settings.autoplay}></span>
 	</button>
 
+	<!-- Crossfade like Spotify: a switch, then the seconds 1–12 (default 5); not on the iPhone web app -->
+	{#if crossfadeOk}
+		<button class="row" onclick={() => ((settings.crossfade = settings.crossfade ? 0 : 5), saveSettings())} role="switch" aria-checked={settings.crossfade > 0}>
+			<span>{t('Dissolvenza incrociata tra i brani')}<small>{t('La fine di un brano sfuma nell’inizio del successivo. Su questo dispositivo.')}</small></span>
+			<span class="switch" class:on={settings.crossfade > 0}></span>
+		</button>
+		{#if settings.crossfade}
+			<label class="row fade">
+				<span class="v">1 s</span>
+				<input type="range" min="1" max="12" step="1" value={settings.crossfade} style:--p="{((settings.crossfade - 1) / 11) * 100}%" oninput={(e) => (settings.crossfade = Number(e.currentTarget.value))} onchange={saveSettings} aria-label={t('Secondi di dissolvenza')} />
+				<span class="v">12 s</span>
+				<b>{settings.crossfade} s</b>
+			</label>
+		{/if}
+	{/if}
 	{#if !ios}
 		<button class="row" onclick={() => ((settings.normalize = !settings.normalize), saveSettings())} role="switch" aria-checked={settings.normalize}>
 			<span>{t('Normalizza il volume')}<small>{t('Tutti i brani allo stesso volume. Su questo dispositivo.')}</small></span>
@@ -194,4 +210,9 @@
 	.danger { margin: 16px var(--pad) 0; font-size: 14px; font-weight: 700; color: #f15e6c; }
 	.danger:disabled { opacity: 0.4; }
 	.logout { display: block; width: fit-content; margin: 36px auto 0; font-size: 14px; font-weight: 700; padding: 12px 32px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.5); text-decoration: none; }
+	.fade { gap: 12px; }
+	.fade input { flex: 1; appearance: none; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent, #1ed760) var(--p), rgb(255 255 255 / 0.3) var(--p)); }
+	.fade input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+	.fade input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
+	.fade b { min-width: 34px; text-align: right; font-size: 14px; }
 </style>
