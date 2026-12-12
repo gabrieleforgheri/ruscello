@@ -797,7 +797,6 @@
 	"Apri yG Music su un altro dispositivo": "Open yG Music on another device",
 	"Comparirà qui da solo, e potrai passargli la musica.": "It will show up here by itself, and you can move the music to it.",
 	"Usa lo stesso account": "Use the same account",
-	"Qui compaiono i dispositivi dove sei entrato con l'account yrb4g.": "Devices where you signed in with your yrb4g account show up here.",
 	"Dispositivo attuale": "Current device",
 	"Seleziona un dispositivo": "Select a device",
 	"La tua Jam": "Your Jam",
@@ -812,5 +811,6 @@
 	"Ascolti su questo dispositivo": "Listening on this device",
 	"Ascolti sul dispositivo di {0}": "Listening on {0}'s device",
 	"Chi è nella Jam vedrà il tuo nome utente, la foto del profilo e i brani che aggiungi.": "People in the Jam will see your username, profile picture and the songs you add.",
-	"In riproduzione|jam": "Now playing"
+	"In riproduzione|jam": "Now playing",
+	"Qui compaiono i dispositivi dove sei entrato con il tuo yG Account.": "Devices where you signed in with your yG Account show up here."
 }

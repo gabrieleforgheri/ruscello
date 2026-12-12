@@ -93,7 +93,7 @@
 			{:else}
 				<h4>{t('Nessun altro dispositivo trovato')}</h4>
 				<div class="tip"><Icon name="connect" size={26} weight={1.5} /><span class="text"><span class="name">{t('Apri yG Music su un altro dispositivo')}</span><span class="sub">{t('Comparirà qui da solo, e potrai passargli la musica.')}</span></span></div>
-				<div class="tip"><Icon name="artist" size={26} weight={1.5} /><span class="text"><span class="name">{t('Usa lo stesso account')}</span><span class="sub">{t("Qui compaiono i dispositivi dove sei entrato con l'account yrb4g.")}</span></span></div>
+				<div class="tip"><Icon name="artist" size={26} weight={1.5} /><span class="text"><span class="name">{t('Usa lo stesso account')}</span><span class="sub">{t("Qui compaiono i dispositivi dove sei entrato con il tuo yG Account.")}</span></span></div>
 			{/if}
 		{:else}
 			<p class="hint">{t('Il controllo da altri dispositivi è spento.')} <button class="link" onclick={() => (closeSheet(), go({ name: 'settings' }))}>{t('Impostazioni')}</button></p>
