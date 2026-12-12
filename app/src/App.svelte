@@ -12,6 +12,8 @@
 	import NowPlaying from './components/NowPlaying.svelte'
 	import Queue from './components/Queue.svelte'
 	import LyricsFull from './components/LyricsFull.svelte'
+	import Wrapped from './components/Wrapped.svelte'
+	import { wrapped } from './lib/wrapped.svelte.ts'
 	import ExpandedNow from './components/ExpandedNow.svelte'
 	import Sheets from './components/Sheets.svelte'
 	import SideMenu from './components/SideMenu.svelte'
@@ -160,6 +162,7 @@
 	{#if screens.player}<NowPlaying />{/if}
 	{#if screens.queue}<Queue />{/if}
 	{#if screens.lyrics}<LyricsFull tint={lyricsTint} />{/if}
+	{#if wrapped.open && wrapped.data}<Wrapped />{/if}
 	<SideMenu />
 	<ContextMenu />
 	<Sheets />

@@ -96,6 +96,38 @@ export async function spotifyArtistId(deezerId: string, name?: string): Promise<
 	return id
 }
 
+/** Spotify's genres of these artists ("classic rock", "indie folk"), for Wrapped: from
+ *  `spotify_genres`, the missing or old ones asked 50 at a time (Web API, anonymous token). */
+export async function artistGenres(spotifyIds: string[]): Promise<Map<string, string[]>> {
+	const db = getDb()
+	const out = new Map<string, string[]>()
+	const read = db.prepare('SELECT genres, checked_at FROM spotify_genres WHERE spotify_id = ?')
+	const missing: string[] = []
+	for (const id of new Set(spotifyIds)) {
+		const r = read.get(id) as { genres: string; checked_at: number } | undefined
+		if (r && Date.now() - r.checked_at < param('spotifyRecheckDays') * 24 * HOUR) out.set(id, JSON.parse(r.genres))
+		else missing.push(id)
+	}
+	const save = db.prepare('INSERT OR REPLACE INTO spotify_genres (spotify_id, genres, checked_at) VALUES (?, ?, ?)')
+	for (let i = 0; i < missing.length; i += 50) {
+		const ids = missing.slice(i, i + 50).filter((id) => /^[A-Za-z0-9]{22}$/.test(id))
+		if (!ids.length) continue
+		const res = await fetch(`https://api.spotify.com/v1/artists?ids=${ids.join(',')}`, {
+			headers: { authorization: `Bearer ${await anonymousToken()}`, accept: 'application/json' },
+			signal: AbortSignal.timeout(8000)
+		})
+		if (!res.ok) throw new Error(`spotify artists ${res.status}`)
+		const body: any = await res.json()
+		for (const a of Array.isArray(body?.artists) ? body.artists : []) {
+			if (typeof a?.id !== 'string' || !ids.includes(a.id)) continue
+			const genres = (Array.isArray(a.genres) ? a.genres : []).filter((g: unknown): g is string => typeof g === 'string' && g.length < 80).slice(0, 20)
+			save.run(a.id, JSON.stringify(genres), Date.now())
+			out.set(a.id, genres)
+		}
+	}
+	return out
+}
+
 /** Lo stato iniziale della pagina pubblica di un artista Spotify. */
 export function parseArtistPage(html: string, spotifyId: string): { listeners?: number; tracks: Plays[] } {
 	const b64 = html.match(/<script id="initialState" type="text\/plain">([^<]+)<\/script>/)?.[1]

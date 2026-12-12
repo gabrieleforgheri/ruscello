@@ -158,6 +158,23 @@ export const PARAMS: Param[] = [
 	n({ key: 'lyricProbeTimeoutMs', section: 'ricerca', group: 'Ricerca per verso', label: 'Attesa massima del catalogo Apple (ms)', default: 2500, min: 100 }),
 
 	/* ---------- statistiche ---------- */
+	{
+		key: 'wrapped', section: 'statistiche', group: 'Wrapped', label: 'Wrapped in yG Music', default: 'si', kind: 'select',
+		options: [['si', 'Sì'], ['no', 'No']],
+		help: "L'anno in ascolti, come Spotify: in Home e a tutto schermo nel periodo qui sotto."
+	},
+	{ key: 'wrappedCutoff', section: 'statistiche', group: 'Wrapped', label: 'Ascolti contati fino al (MM-GG)', default: '11-15', kind: 'text', pattern: '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$', patternHelp: 'mese-giorno, es. 11-15', help: 'Dal 1 gennaio. Spotify si ferma a metà novembre.' },
+	{ key: 'wrappedShowFrom', section: 'statistiche', group: 'Wrapped', label: 'Visibile dal (MM-GG)', default: '12-01', kind: 'text', pattern: '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$', patternHelp: 'mese-giorno, es. 12-01' },
+	{ key: 'wrappedShowUntil', section: 'statistiche', group: 'Wrapped', label: "Visibile fino al (MM-GG, anche dell'anno dopo)", default: '01-31', kind: 'text', pattern: '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$', patternHelp: 'mese-giorno, es. 01-31', help: "Una data prima dell'inizio vale per l'anno dopo: a gennaio si vede ancora il Wrapped dell'anno prima." },
+	n({ key: 'wrappedMinListens', section: 'statistiche', group: 'Wrapped', label: 'Ascolti minimi per avere il Wrapped', default: 100, min: 1, help: 'Ascolti con data nel periodo. Chi ne ha meno non vede niente.' }),
+	n({ key: 'wrappedGenreArtists', section: 'statistiche', group: 'Wrapped', label: 'Artisti di cui chiedere i generi a Spotify', default: 100, min: 0, max: 500, help: 'I più ascoltati, la prima volta che si costruisce il Wrapped: ognuno costa fino a due domande a MusicBrainz (una al secondo) se non è già noto.' }),
+	n({ key: 'wrappedAgeOffset', section: 'statistiche', group: 'Wrapped', label: "Età d'ascolto: anni che si avevano quando usciva la musica", default: 14, min: 0, max: 40, help: "Età = anno - anno d'uscita mediano dei minuti ascoltati + questo numero." }),
+	n({ key: 'wrappedFanMinUsers', section: 'statistiche', group: 'Wrapped', label: '«Top N% dei fan»: ascoltatori minimi dell\'artista', default: 10, min: 2, help: 'Con meno utenti che hanno ascoltato l\'artista si dice solo «il suo fan n.1» a chi lo è: una percentuale su pochi rivelerebbe gli ascolti degli altri.' }),
+	n({ key: 'wrappedMarried', section: 'statistiche', group: 'Wrapped', label: 'Stato «Matrimonio»: quota di giorni con lo stesso artista in testa', default: 0.25, ...share, help: 'Gli stati si provano in questo ordine; il primo che vale vince, altrimenti «Storia seria».' }),
+	n({ key: 'wrappedSituationship', section: 'statistiche', group: 'Wrapped', label: 'Stato «Situationship»: quota di ascolti sui 20 brani top', default: 0.35, ...share }),
+	n({ key: 'wrappedSerial', section: 'statistiche', group: 'Wrapped', label: "Stato «Cuore seriale»: quota di mesi in cui cambia l'artista n.1", default: 0.7, ...share }),
+	n({ key: 'wrappedSingle', section: 'statistiche', group: 'Wrapped', label: 'Stato «Single e in giro»: quota di brani ascoltati una volta sola', default: 0.6, ...share }),
+	n({ key: 'wrappedComplicated', section: 'statistiche', group: 'Wrapped', label: 'Stato «È complicato»: generi diversi almeno', default: 60, min: 1 }),
 	n({ key: 'statsTop', section: 'statistiche', group: 'Classifiche', label: 'Voci nelle classifiche (brani, artisti, album)', default: 25, min: 1, max: 500 }),
 	n({ key: 'statsNumberOneWeeks', section: 'statistiche', group: 'Classifiche', label: 'Settimane di n.1 mostrate', default: 26, min: 0, max: 520 }),
 	n({ key: 'statsNumberOneMonths', section: 'statistiche', group: 'Classifiche', label: 'Mesi di n.1 mostrati', default: 24, min: 0, max: 240 }),

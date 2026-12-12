@@ -134,6 +134,14 @@ CREATE TABLE IF NOT EXISTS spotify_artists (
   checked_at INTEGER NOT NULL
 );
 
+-- Spotify's genres of a Spotify artist (spotify.artistGenres, for Wrapped): a JSON array,
+-- asked again after spotifyRecheckDays.
+CREATE TABLE IF NOT EXISTS spotify_genres (
+  spotify_id TEXT PRIMARY KEY,
+  genres TEXT NOT NULL,
+  checked_at INTEGER NOT NULL
+);
+
 -- Spotify's Top 50 charts (charts.ts). spotify_tracks: Spotify song -> Deezer song, deezer_id
 -- NULL when Deezer does not have it (asked again after topChartsRetryHours). charts: the last
 -- list built for a chart, a JSON array of tr- ids in order; built_at 0 = to be rebuilt.

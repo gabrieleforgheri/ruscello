@@ -11,6 +11,7 @@
 	import { t } from '../lib/i18n.ts'
 	import { openMenu } from '../lib/menu.svelte.ts'
 	import { me } from '../lib/me.svelte.ts'
+	import { wrapped, loadWrapped, openWrapped } from '../lib/wrapped.svelte.ts'
 	import Card from '../components/Card.svelte'
 	import Cover from '../components/Cover.svelte'
 	import Shelf from '../components/Shelf.svelte'
@@ -74,6 +75,7 @@
 	type Kind = 'all' | 'playlist' | 'album' | 'artist'
 	const KINDS: [Kind, string][] = [['all', t('Tutti')], ['playlist', t('Playlist')], ['album', t('Album')], ['artist', t('Artisti')]]
 	let kind = $state<Kind>('all')
+	$effect(() => void loadWrapped())
 	const show = (k: Kind) => kind === 'all' || kind === k
 	const kindOf = (r: Route): Kind => (r.name === 'liked' || r.name === 'playlist' ? 'playlist' : r.name === 'artist' ? 'artist' : 'album')
 	/* I quadratini in cima, come Spotify: prima le playlist che ascolti di piu'
@@ -196,6 +198,14 @@
 		{#if nothing}
 			<p class="none">{t('Ancora niente qui')}<span>{t('Ascolta qualcosa e lo ritroverai qui.')}</span></p>
 		{/if}
+		<!-- Wrapped in its weeks, like Spotify's card on the Home (owner 12/12/2026) -->
+		{#if kind === 'all' && (wrapped.data || wrapped.building)}
+			<section class="wrapped-card">
+				<h2>{t('Il tuo Wrapped {0}', wrapped.data?.year ?? new Date().getFullYear())}</h2>
+				<p>{wrapped.data ? t('Tuffati nel tuo anno di ascolti.') : t('Stiamo preparando il tuo Wrapped…')}</p>
+				{#if wrapped.data}<button class="go press" onclick={openWrapped}>{t('Andiamo')}</button>{/if}
+			</section>
+		{/if}
 		{#if shownQuick.length}
 			<div class="quick">
 				{#each shownQuick as tile (tile.key)}
@@ -278,4 +288,9 @@
 	.none { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px var(--pad); color: var(--text-2); text-align: center; }
 	.none span { font-size: 13px; }
 	@container (min-width: 820px) { .quick { grid-template-columns: repeat(4, 1fr); } }
+	.wrapped-card { position: relative; overflow: hidden; margin: 4px 0 20px; padding: 34px 20px 26px; border-radius: 10px; text-align: center; border: 1px solid rgb(198 240 74 / 0.35);
+		background: repeating-radial-gradient(ellipse 60% 40% at 50% 120%, transparent 0 14%, rgb(91 75 255 / 0.9) 18%, rgb(198 240 74 / 0.8) 21%, transparent 26%), #121212; }
+	.wrapped-card h2 { margin: 0; font-family: 'Archivo Expanded', sans-serif; font-stretch: 125%; font-weight: 800; font-size: 24px; color: #a6a0ff; letter-spacing: -0.02em; }
+	.wrapped-card p { margin: 6px 0 16px; color: #fff; opacity: 0.85; font-size: 14px; }
+	.wrapped-card .go { padding: 10px 22px; border-radius: 999px; background: #fff; color: #000; font-weight: 800; }
 </style>

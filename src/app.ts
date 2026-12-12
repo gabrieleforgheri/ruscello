@@ -11,6 +11,7 @@ import * as stats from './stats.ts'
 import { home } from './home.ts'
 import { param } from './db.ts'
 import * as mixes from './mixes.ts'
+import * as wrapped from './wrapped.ts'
 import * as catalog from './catalog.ts'
 import * as library from './library.ts'
 import * as E from './subsonic/entities.ts'
@@ -158,6 +159,19 @@ function apiRouter() {
 	api.get('/genere/:nome/playlist', async (req, res) => {
 		const ctx = E.makeCtx(req.user!.id)
 		res.json((await catalog.playlistsByGenre(String(req.params.nome), param('genrePlaylists')).catch(() => [])).map((a) => E.album(a, ctx)))
+	})
+	// Wrapped (wrapped.ts): 404 outside its weeks or without enough listens, 202 while it is built
+	api.get('/wrapped', (req, res) => {
+		const w = wrapped.wrappedFor(req.user!.id)
+		if (w === 'building') return void res.status(202).json({ building: true })
+		if (!w) return void res.status(404).json({ error: 'wrapped' })
+		res.json({ ...w, opened: wrapped.openedCount(w.year) })
+	})
+	api.post('/wrapped/aperto', (req, res) => {
+		const year = wrapped.wrappedYear()
+		if (year === undefined) return void res.status(404).end()
+		wrapped.markOpened(req.user!.id, year)
+		res.status(204).end()
 	})
 	api.get('/mix', async (req, res) => {
 		res.json(await mixes.mixList(req.user!.id))
