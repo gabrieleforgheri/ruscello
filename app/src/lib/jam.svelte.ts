@@ -1,5 +1,5 @@
 import { player } from './player.svelte.ts'
-import { layout } from './layout.svelte.ts'
+import { layout, togglePanel } from './layout.svelte.ts'
 import { screens, open as openScreen } from './screens.svelte.ts'
 import * as Q from './queue.ts'
 import { toast } from './toast.svelte.ts'
@@ -71,7 +71,7 @@ export const setAllow = (allow: boolean) => jam.id && post(`${base(jam.id)}/impo
 export const removePerson = (pid: string) => jam.id && post(`${base(jam.id)}/persone/${encodeURIComponent(pid)}`, undefined, 'DELETE')
 /** The Jam's own view, like Spotify's: the queue with the Jam on top (the panel on the computer). */
 export function showJam() {
-	if (layout.desktop) layout.panel = 'queue'
+	if (layout.desktop) layout.panel !== 'queue' && togglePanel('queue')
 	else if (!screens.queue) openScreen('queue')
 }
 export const inviteLink = () => (jam.id ? `${location.origin}/app/jam/${jam.id}` : '')

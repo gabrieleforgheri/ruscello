@@ -56,8 +56,18 @@ wideQuery.addEventListener('change', update)
 desktopQuery.addEventListener('change', update)
 update()
 
+/** "Now playing" under the panel opened over it (lyrics, queue, Connect): closing that one brings
+ *  it back, like Spotify (owner 12/12/2026), instead of closing the right side. */
+let under: Panel = null
 export function togglePanel(which: Exclude<Panel, null>) {
-	layout.panel = layout.panel === which ? null : which
+	if (layout.panel === which) {
+		layout.panel = under !== which ? under : null
+		under = null
+	} else {
+		if (layout.panel === 'now') under = 'now'
+		else if (which === 'now') under = null
+		layout.panel = which
+	}
 	try {
 		localStorage.setItem(PANEL, layout.panel ?? 'none')
 	} catch {}

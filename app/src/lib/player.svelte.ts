@@ -34,6 +34,9 @@ const serverUp = () => (navigator.onLine ? fetch('/rest/ping', { cache: 'no-stor
 
 const sourceFor = (song: Song): string => streamUrl(song.id, qualityParams(streamQuality())) + (isPrivate() ? '&privata=1' : '')
 
+/** Seconds ahead the crossfade's second element waits, paused and buffered, for the song to reach it. */
+const LEAD = 1.5
+
 class Player {
 	q = $state<Q.Queue>(Q.empty())
 	context = $state<Context>()
@@ -394,27 +397,44 @@ class Player {
 		const a = this.audio
 		if (!x || this.fading || this.remote || a.paused || !crossfadeOk || this.repeat === 'one' || (this.sleep && 'endOfTrack' in this.sleep)) return
 		const d = a.duration
-		if (!Number.isFinite(d) || d < x * 3 || a.currentTime < d - x) return
+		// the tail gets ready LEAD seconds ahead, then starts when the song reaches it
+		if (!Number.isFinite(d) || d < x * 3 + LEAD || a.currentTime < d - x - LEAD) return
 		if (Q.step(this.q, 1, this.repeat) === undefined) return
 		const song = this.current
 		if (!song) return
 		this.fading = true
-		const tail = (this.tail ??= new Audio())
+		// a new element each time: listeners of a fade that never started cannot fire in the next one
+		const tail = (this.tail = new Audio())
+		tail.preload = 'auto'
 		tail.src = sourceFor(song) + '&ahead=1'
 		tail.volume = a.volume
 		tail.muted = a.muted
-		const from = a.currentTime
+		const target = Math.min(d - 0.5, a.currentTime + LEAD)
 		const key = Q.current(this.q)?.key
-		tail.addEventListener('loadedmetadata', () => (tail.currentTime = from + 0.15), { once: true })
+		const gone = () => !this.fading || Q.current(this.q)?.key !== key || a.ended || a.paused
+		// paused at the moment to come, buffered: no seek while it plays, which was a gap in the
+		// sound (owner 12/12/2026: "uno stacco della canzone" when the fade started)
+		tail.addEventListener('loadedmetadata', () => (tail.currentTime = target), { once: true })
+		tail.addEventListener(
+			'seeked',
+			() => {
+				this.fadeTimer = setInterval(() => {
+					if (gone()) return this.endFade()
+					if (a.currentTime < target - 0.01) return
+					clearInterval(this.fadeTimer)
+					tail.play().catch(() => this.endFade())
+				}, 5)
+			},
+			{ once: true }
+		)
 		tail.addEventListener(
 			'playing',
 			() => {
 				// too late: the song already ended and went on by itself, or the user moved
-				if (!this.fading || Q.current(this.q)?.key !== key || a.ended) return this.endFade()
+				if (gone()) return this.endFade()
 				// the tail plays the same moment: now the main element goes to the next song
-				tail.currentTime = Math.max(tail.currentTime, a.currentTime)
 				const start = performance.now()
-				const length = Math.max(0.5, d - a.currentTime) * 1000
+				const length = Math.max(0.5, d - tail.currentTime) * 1000
 				const top = tail.volume
 				this.fade = 0
 				this.advance(1, this.repeat)
@@ -430,8 +450,9 @@ class Player {
 			},
 			{ once: true }
 		)
-		// the tail could not start (network): the song simply ends as before
-		tail.play().catch(() => this.endFade())
+		// the tail could not load (network): the song simply ends as before
+		tail.addEventListener('error', () => this.endFade(), { once: true })
+		tail.load()
 	}
 
 	private endFade() {
