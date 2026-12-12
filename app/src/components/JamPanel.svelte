@@ -1,87 +1,55 @@
 <script lang="ts">
-	import { jam, leaveJam, removePerson, setAllow, startJam } from '../lib/jam.svelte.ts'
-	import { openSheet, closeSheet } from '../lib/sheet.svelte.ts'
-	import { player } from '../lib/player.svelte.ts'
+	import { jam, leaveJam, setAllow } from '../lib/jam.svelte.ts'
+	import { openSheet } from '../lib/sheet.svelte.ts'
+	import { thisDevice } from '../lib/connect.svelte.ts'
 	import { t } from '../lib/i18n.ts'
 	import Icon from './Icon.svelte'
 	import JamInvite from './JamInvite.svelte'
+	import JamPeople from './JamPeople.svelte'
 
-	/* The Jam in "Connect to a device", like Spotify's: "Start a Jam" when there is none; inside
-	 * one, who is there, "Invite", the host's "Let others change what's playing", remove, end. */
+	/* The top of the queue inside a Jam, like Spotify's: where it plays, "{host}'s Jam", the faces
+	 * (who is in it), "Invite", "Leave" or "End", and the host's "Let others change what's playing". */
 	const host = $derived(jam.mode === 'host')
-	let menu = $state<string>()
-
-	async function start() {
-		if (await startJam()) openSheet(JamInvite, {})
-	}
+	const where = $derived(jam.mode === 'remote' ? thisDevice.name : host ? thisDevice.name : t('Dispositivo di {0}', jam.view?.host.name ?? ''))
 </script>
 
-{#if !jam.id}
-	<button class="start press" onclick={start}>
-		<span class="ic"><Icon name="jam" size={22} weight={1.7} /></span>
-		<span class="text"><b>{t('Avvia una Jam')}</b><small>{t('Ascoltate insieme, ovunque siate. Tutti possono aggiungere brani.')}</small></span>
-	</button>
-{:else if jam.view}
+{#if jam.view}
 	<section class="jam">
-		<header>
-			<div class="title"><Icon name="jam" size={22} weight={1.8} /><h4>Jam</h4></div>
-			<p>{host ? t('Stai ospitando una Jam') : t('Jam di {0}', jam.view.host.name)}{jam.mode === 'remote' ? ` · ${t('A distanza')}` : jam.mode === 'person' ? ` · ${t('Di persona')}` : ''}</p>
-		</header>
-		<div class="faces">
-			{#each jam.view.people.slice(0, 8) as p (p.id)}
-				{#if p.avatar}<img src={p.avatar} alt={p.name} title={p.name} />{:else}<i title={p.name}>{p.name.slice(0, 1).toUpperCase()}</i>{/if}
-			{/each}
-			<button class="invite press" onclick={() => openSheet(JamInvite, {})}>{t('Invita')}</button>
-		</div>
-		<ul class="people">
-			{#each jam.view.people as p (p.id)}
-				<li>
+		<p class="where"><Icon name="connect" size={13} weight={1.8} />{where}</p>
+		<h2>{host ? t('La tua Jam') : t('Jam di {0}', jam.view.host.name)}</h2>
+		<div class="pills">
+			<button class="faces press" onclick={() => openSheet(JamPeople, {})} aria-label={t('Persone nella Jam')}>
+				{#each jam.view.people.slice(0, 3) as p (p.id)}
 					{#if p.avatar}<img src={p.avatar} alt="" />{:else}<i>{p.name.slice(0, 1).toUpperCase()}</i>{/if}
-					<span class="text"><b class="ellipsis">{p.name}{p.id === jam.me ? ` (${t('tu')})` : ''}</b><small>{p.mode === 'host' ? t('Ospita') : p.guest ? t('Ospite senza account') : p.mode === 'remote' ? t('A distanza') : t('Di persona')}</small></span>
-					{#if host && p.mode !== 'host'}
-						<button class="dots" onclick={() => (menu = menu === p.id ? undefined : p.id)} aria-label={t('Altro')}><Icon name="more" size={18} /></button>
-						{#if menu === p.id}<button class="rm press" onclick={() => (removePerson(p.id), (menu = undefined))}>{t('Rimuovi dalla Jam')}</button>{/if}
-					{/if}
-				</li>
-			{/each}
-		</ul>
+				{/each}
+				{#if jam.view.people.length > 3}<span class="more">+{jam.view.people.length - 3}</span>{/if}
+			</button>
+			<button class="pill press" onclick={() => openSheet(JamInvite, {})}>{t('Invita')}</button>
+			<button class="pill press" onclick={leaveJam}>{host ? t('Termina') : t('Esci')}</button>
+		</div>
 		{#if host}
-			<button class="row" role="switch" aria-checked={jam.view.allow} onclick={() => setAllow(!jam.view!.allow)}>
-				<span>{t('Consenti agli altri di cambiare ciò che è in riproduzione')}<small>{t('Spento, gli altri possono solo aggiungere brani.')}</small></span>
+			<button class="allow" role="switch" aria-checked={jam.view.allow} onclick={() => setAllow(!jam.view!.allow)}>
+				<span>{t('Consenti agli altri di cambiare ciò che è in riproduzione')}</span>
 				<span class="switch" class:on={jam.view.allow}></span>
 			</button>
 		{/if}
-		{#if !player.current && host}<p class="hint">{t('Fai partire un brano: chi entra lo sentirà con te.')}</p>{/if}
-		<button class="leave press" onclick={() => (closeSheet(), leaveJam())}>{host ? t('Termina la Jam') : t('Esci dalla Jam')}</button>
 	</section>
 {/if}
 
 <style>
-	.start { width: calc(100% - 16px); margin: 0 8px 8px; display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 10px; background: rgb(255 255 255 / 0.07); text-align: left; color: var(--text); }
-	.ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #000; flex: none; }
-	.text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-	.text b { font-size: 15px; }
-	.text small { font-size: 12px; color: var(--text-2); }
-	.jam { margin: 0 8px 12px; padding: 16px; border-radius: 12px; background: linear-gradient(160deg, rgb(30 215 96 / 0.28), rgb(255 255 255 / 0.05) 60%); }
-	header p { margin: 2px 0 0; font-size: 13px; color: var(--text-2); }
-	.title { display: flex; align-items: center; gap: 8px; color: var(--accent); }
-	h4 { margin: 0; font-size: 22px; font-weight: 800; color: var(--text); }
-	.faces { display: flex; align-items: center; margin: 14px 0 6px; }
-	.faces img, .faces i, .people img, .people i { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: #535353; font-weight: 700; font-size: 15px; line-height: 1; font-style: normal; flex: none; }
-	.faces img, .faces i { box-shadow: 0 0 0 2px #1d1d1d; }
-	.faces > :nth-child(n + 2):not(.invite) { margin-left: -8px; }
-	.invite { margin-left: auto; padding: 8px 18px; border-radius: 999px; background: #fff; color: #000; font-weight: 700; font-size: 14px; }
-	.people { list-style: none; margin: 8px 0 0; padding: 0; }
-	.people li { display: flex; align-items: center; gap: 12px; padding: 8px 0; flex-wrap: wrap; }
-	.dots { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-2); }
-	.rm { width: 100%; padding: 10px; border-radius: 8px; background: rgb(255 255 255 / 0.08); color: #f15e6c; font-weight: 600; text-align: left; }
-	.row { width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 0; text-align: left; color: var(--text); }
-	.row > span:first-child { flex: 1; display: flex; flex-direction: column; font-size: 14px; }
-	.row small { font-size: 12px; color: var(--text-2); }
+	.jam { padding: 0 var(--pad) 8px; }
+	.where { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--accent); }
+	h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin-top: 6px; }
+	.pills { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+	.faces { display: flex; align-items: center; padding: 3px 8px 3px 3px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.4); }
+	.faces img, .faces i { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: #535353; font-weight: 700; font-size: 11px; line-height: 1; font-style: normal; box-shadow: 0 0 0 2px var(--base); }
+	.faces > :nth-child(n + 2) { margin-left: -6px; }
+	.more { font-size: 12px; font-weight: 700; margin-left: 4px; }
+	.pill { padding: 6px 14px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.4); font-size: 13px; font-weight: 700; color: var(--text); }
+	.allow { width: 100%; display: flex; align-items: center; gap: 14px; padding: 16px 0 4px; text-align: left; color: var(--text-2); font-size: 14px; }
+	.allow > span:first-child { flex: 1; }
 	.switch { width: 40px; height: 24px; border-radius: 12px; background: #535353; position: relative; flex: none; transition: background 0.2s; }
 	.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
 	.switch.on { background: var(--accent); }
 	.switch.on::after { transform: translateX(16px); }
-	.hint { font-size: 13px; color: var(--text-2); margin: 4px 0 0; }
-	.leave { width: 100%; margin-top: 12px; padding: 12px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.4); font-weight: 700; color: var(--text); }
 </style>

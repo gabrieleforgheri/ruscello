@@ -1,4 +1,6 @@
 import { player } from './player.svelte.ts'
+import { layout } from './layout.svelte.ts'
+import { screens, open as openScreen } from './screens.svelte.ts'
 import * as Q from './queue.ts'
 import { toast } from './toast.svelte.ts'
 import { t } from './i18n.ts'
@@ -67,6 +69,11 @@ export const jamCommand = (name: string, value?: number) => {
 }
 export const setAllow = (allow: boolean) => jam.id && post(`${base(jam.id)}/impostazioni`, { allow }, 'PUT')
 export const removePerson = (pid: string) => jam.id && post(`${base(jam.id)}/persone/${encodeURIComponent(pid)}`, undefined, 'DELETE')
+/** The Jam's own view, like Spotify's: the queue with the Jam on top (the panel on the computer). */
+export function showJam() {
+	if (layout.desktop) layout.panel = 'queue'
+	else if (!screens.queue) openScreen('queue')
+}
 export const inviteLink = () => (jam.id ? `${location.origin}/app/jam/${jam.id}` : '')
 
 /** Songs a participant adds: to the host's queue, through the server. */

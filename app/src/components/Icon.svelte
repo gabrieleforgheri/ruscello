@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/* Le icone, disegnate a mano sul modello degli SF Symbols che usa Navify
 	 * (quelle di Spotify sono proprietarie). 24x24; "f:" = piena, il resto a
-	 * tratto, che segue lo spessore di `weight`. */
+	 * tratto, che segue lo spessore di `weight`. Parts joined by "|" mix the two (stroke | f:fill). */
 	const ICONS = {
 		play: 'f:M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z',
 		pause: 'f:M6 4h4v16H6zM14 4h4v16h-4z',
@@ -60,8 +60,15 @@
 		collapse: 'M4 10h6V4M10 10 3 3M20 14h-6v6M14 14l7 7',
 		'panel-close': 'M3.5 4.5h17v15h-17zM9 4.5v15M13 9.5l2.5 2.5-2.5 2.5',
 		expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
-		fullscreen: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
-		miniplayer: 'M3.5 5h17v14h-17zM12.5 12h5v4h-5z',
+		fullscreen: 'M3.5 8.5v-4a1 1 0 0 1 1-1h4M15.5 3.5h4a1 1 0 0 1 1 1v4M20.5 15.5v4a1 1 0 0 1-1 1h-4M8.5 20.5h-4a1 1 0 0 1-1-1v-4',
+		miniplayer: 'M20.5 10V5.5a1 1 0 0 0-1-1h-15a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H10|f:M13.5 13h7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z',
+		// the right of the player bar on the computer, like Spotify's: lyrics, queue, Connect, volume
+		'lyrics-bar': 'M15 4a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9ZM11 11.4l-6.8 6.8a1.2 1.2 0 0 0 1.7 1.7l6.8-6.8',
+		'queue-bar': 'M3.5 4.5h17M3.5 9.5h17M5 14h14a1.5 1.5 0 0 1 1.5 1.5v2A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-2A1.5 1.5 0 0 1 5 14Z',
+		connect: 'M6.5 4.5H4.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h2M4.5 19.5h2M10.5 3.5h9a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1ZM15 11.7a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2ZM15 7.2v.01',
+		speaker: 'M3.8 9h2.7l4.5-4v14l-4.5-4H3.8a.8.8 0 0 1-.8-.8V9.8a.8.8 0 0 1 .8-.8ZM15 7.5a6 6 0 0 1 0 9',
+		'speaker-low': 'M3.8 9h2.7l4.5-4v14l-4.5-4H3.8a.8.8 0 0 1-.8-.8V9.8a.8.8 0 0 1 .8-.8ZM14.5 10a3 3 0 0 1 0 4',
+		'speaker-mute': 'M3.8 9h2.7l4.5-4v14l-4.5-4H3.8a.8.8 0 0 1-.8-.8V9.8a.8.8 0 0 1 .8-.8ZM15 9.5l5 5M20 9.5l-5 5',
 		radio: 'M12 10.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13',
 		browse: 'M4 9.5h16v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5ZM6.5 6h11M9 3h6M9.5 14h5',
 		devices: 'M3.5 5h11v8h-11zM2 16h14M18.5 8h2.5a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-2.5a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z',
@@ -80,12 +87,11 @@
 
 <script lang="ts">
 	let { name, size = 24, weight = 2 }: { name: IconName; size?: number; weight?: number } = $props()
-	const d = $derived(ICONS[name] as string)
-	const filled = $derived(d.startsWith('f:'))
+	const parts = $derived((ICONS[name] as string).split('|').map((d) => ({ filled: d.startsWith('f:'), d: d.replace(/^f:/, '') })))
 </script>
 
-<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill={filled ? 'currentColor' : 'none'} stroke={filled ? 'none' : 'currentColor'} stroke-width={weight} stroke-linecap="round" stroke-linejoin="round">
-	<path d={filled ? d.slice(2) : d} />
+<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" stroke-width={weight} stroke-linecap="round" stroke-linejoin="round">
+	{#each parts as p, i (i)}<path d={p.d} fill={p.filled ? 'currentColor' : 'none'} stroke={p.filled ? 'none' : 'currentColor'} />{/each}
 </svg>
 
 <style>

@@ -33,9 +33,8 @@
 			<div class="faces">
 				{#each [i.host, me] as p, k (k)}{#if p.avatar}<img src={p.avatar} alt="" />{:else}<i>{p.name.slice(0, 1).toUpperCase()}</i>{/if}{/each}
 			</div>
-			<p class="kicker"><Icon name="jam" size={16} weight={1.8} />Jam</p>
-			<h1>{t('Unisciti alla Jam di {0}', i.host.name)}</h1>
-			<p>{t('Aggiungi brani alla coda di tutti e ascoltate insieme.')}</p>
+			<h1>{t('Unirti alla Jam di {0}?', i.host.name)}</h1>
+			<p class="where"><Icon name="connect" size={15} weight={1.8} />{mode === 'remote' ? t('Ascolti su questo dispositivo') : t('Ascolti sul dispositivo di {0}', i.host.name)}</p>
 			<div class="modes" role="radiogroup">
 				<button role="radio" aria-checked={mode === 'remote'} class:sel={mode === 'remote'} onclick={() => (mode = 'remote')}>
 					<b>{t('A distanza')}</b><small>{t('La musica suona su questo dispositivo, in sincrono con la Jam.')}</small>
@@ -45,6 +44,8 @@
 				</button>
 			</div>
 			<button class="go press" disabled={busy} onclick={join}>{t('Unisciti')}</button>
+			<button class="later" onclick={() => go({ name: 'home' })}>{t('Non ora')}</button>
+			<p class="note">{t('Chi è nella Jam vedrà il tuo nome utente, la foto del profilo e i brani che aggiungi.')}</p>
 		{/if}
 	{/await}
 </div>
@@ -52,13 +53,15 @@
 <style>
 	.page { min-height: 75vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 40px 24px; text-align: center; }
 	.faces { display: flex; margin-bottom: 8px; }
-	.faces img, .faces i { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; background: #535353; display: grid; place-items: center; font-weight: 800; font-size: 34px; line-height: 1; font-style: normal; box-shadow: 0 0 0 4px var(--bg, #121212); }
+	.where { display: flex; align-items: center; gap: 6px; color: var(--accent); font-size: 14px; font-weight: 600; }
+	.later { font-weight: 700; color: var(--text); padding: 6px; }
+	.note { font-size: 12px; max-width: 300px; margin-top: 8px; }
+	.faces img, .faces i { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: #535353; display: grid; place-items: center; font-weight: 800; font-size: 34px; line-height: 1; font-style: normal; box-shadow: 0 0 0 4px var(--bg, #121212); }
 	.faces > * + * { margin-left: -20px; }
-	.kicker { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 700; margin: 0; }
-	h1 { margin: 0; font-size: 26px; }
+	h1 { margin: 0; font-size: 22px; font-weight: 800; }
 	p { margin: 0; color: var(--text-2); max-width: 340px; }
 	.modes { display: grid; gap: 10px; width: 100%; max-width: 360px; margin-top: 8px; }
-	.modes button { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 10px; background: rgb(255 255 255 / 0.07); border: 2px solid transparent; text-align: left; color: var(--text); }
+	.modes button { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: 10px; background: rgb(255 255 255 / 0.07); border: 2px solid transparent; text-align: left; color: var(--text); }
 	.modes button.sel { border-color: var(--accent); }
 	.modes small { color: var(--text-2); font-size: 12px; }
 	.go { margin-top: 10px; padding: 12px 36px; border-radius: 999px; background: var(--accent); color: #000; font-weight: 800; }

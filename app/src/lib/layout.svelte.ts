@@ -6,7 +6,7 @@
  * menu al centro. Un iPad in orizzontale resta "tablet": ha il dito, non il
  * mouse. */
 
-type Panel = null | 'now' | 'queue' | 'lyrics'
+type Panel = null | 'now' | 'queue' | 'lyrics' | 'devices'
 const PANEL = 'yg-music:pannello'
 const wideQuery = matchMedia('(min-width: 768px)')
 const desktopQuery = matchMedia('(min-width: 900px) and (hover: hover) and (pointer: fine)')

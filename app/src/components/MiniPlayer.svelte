@@ -46,7 +46,7 @@
 			{:else if player.remote}<p class="artist ellipsis remote"><Icon name="volume" size={12} />{player.remote.name}</p>
 			{:else if song.artist}<p class="artist ellipsis">{song.artist}</p>{/if}
 		</div>
-		<button class="icon" class:on={!!player.remote || !!jam.id} onclick={(e) => (e.stopPropagation(), openSheet(DeviceSheet, {}))} aria-label={t('Connetti a un dispositivo')}><Icon name="devices" size={20} weight={1.7} /></button>
+		<button class="icon" class:on={!!player.remote || !!jam.id} onclick={(e) => (e.stopPropagation(), openSheet(DeviceSheet, {}))} aria-label={t('Connetti a un dispositivo')}><Icon name="connect" size={21} weight={1.6} /></button>
 		<button class="icon" class:on={liked} onclick={(e) => (e.stopPropagation(), saveSong(song))} aria-label={liked ? t('Aggiungi alla playlist') : t('Aggiungi ai brani che ti piacciono')}>
 			<Icon name={liked ? 'saved-circle' : 'add-circle'} size={22} weight={1.6} />
 		</button>

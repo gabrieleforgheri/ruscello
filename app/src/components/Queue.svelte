@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { player } from '../lib/player.svelte.ts'
-	import { popOverlay } from '../lib/router.svelte.ts'
+	import { go, popOverlay } from '../lib/router.svelte.ts'
+	import { jam } from '../lib/jam.svelte.ts'
+	import JamPanel from './JamPanel.svelte'
 	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { reorder } from '../lib/reorder.ts'
 	import { drag, settled, shifting } from '../lib/gestures.ts'
@@ -65,6 +67,7 @@
 	<div class="bar">
 		<button class="icon" onclick={close} aria-label={t('Chiudi')}><Icon name={embedded ? 'close' : 'down'} size={embedded ? 18 : 22} weight={2.4} /></button>
 	</div>
+	{#if jam.view}<JamPanel />{:else}
 	<header>
 		<h2>{t('Coda')}</h2>
 		<p class="from ellipsis">
@@ -72,7 +75,12 @@
 			<span class="dev"><Icon name={device.kind === 'phone' ? 'phone' : device.kind === 'tablet' ? 'tablet' : 'laptop'} size={15} weight={1.8} />{device.name}</span>
 		</p>
 	</header>
+	{/if}
 	<div class="scroll">
+		{#if jam.view}
+			<!-- like Spotify's Jam: "Now playing" with "Add songs", which opens search -->
+			<div class="section"><h3>{t('In riproduzione|jam')}</h3><button class="add press" onclick={() => (embedded ? null : popOverlay(), go({ name: 'search' }))}><Icon name="plus" size={14} weight={2.6} />{t('Aggiungi brani')}</button></div>
+		{/if}
 		{#if current}
 			<div class="row now" role="presentation" oncontextmenu={(ev) => (ev.preventDefault(), openSongMenu(ev, current))}>
 				<div class="art"><Cover id={current.coverArt} size={120} /></div>
@@ -91,7 +99,7 @@
 				</li>
 			{/if}
 			{#each upcoming as e, i (e.key)}
-				{#if manual.length && i === manual.length && rest.length}
+				{#if (manual.length || jam.view) && i === manual.length && rest.length}
 					<li class="section"><h3>{t('Prossimi da: {0}', player.context?.title || t('la coda'))}</h3></li>
 				{/if}
 				{#if i === firstAuto}
@@ -144,6 +152,7 @@
 	h3 small { display: block; font-size: 13px; font-weight: 400; color: var(--text-2); margin-top: 2px; }
 	ul { list-style: none; margin: 0; padding: 0; }
 	.section { display: flex; align-items: center; justify-content: space-between; padding-right: var(--pad); }
+	.add { display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: var(--accent); color: #000; font-size: 13px; font-weight: 700; }
 	.clear { font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.5); }
 	.swipe { position: relative; overflow: hidden; }
 	.hint { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); color: var(--text); }

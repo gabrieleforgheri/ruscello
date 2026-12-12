@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { jam } from '../lib/jam.svelte.ts'
+	import { jam, showJam } from '../lib/jam.svelte.ts'
 	import { saveSong } from '../lib/save.ts'
 	import { player } from '../lib/player.svelte.ts'
 	import { library } from '../lib/library.svelte.ts'
@@ -12,8 +12,6 @@
 	import Icon from './Icon.svelte'
 	import Scrubber from './Scrubber.svelte'
 	import MiniWindow from './MiniWindow.svelte'
-	import DeviceSheet from './DeviceSheet.svelte'
-	import { openSheet } from '../lib/sheet.svelte.ts'
 	import { connect } from '../lib/connect.svelte.ts'
 	import { openSongMenu } from '../lib/menus.ts'
 
@@ -25,6 +23,7 @@
 	const song = $derived(player.current)
 	const liked = $derived(song ? library.has(song) : false)
 	const vol = $derived(player.muted ? 0 : player.volume)
+	const showDevices = () => layout.panel !== 'devices' && togglePanel('devices')
 	let volBar: HTMLElement
 	const volAt = (e: PointerEvent) => {
 		const r = volBar.getBoundingClientRect()
@@ -98,10 +97,11 @@
 	</div>
 
 	<div class="right">
-		<button class="icon" class:on={layout.panel === 'lyrics'} disabled={!song} onclick={() => togglePanel('lyrics')} title={t('Testo')}><Icon name="mic" size={17} />{#if layout.panel === 'lyrics'}<i class="dot"></i>{/if}</button>
-		<button class="icon" class:on={layout.panel === 'queue'} onclick={() => togglePanel('queue')} title={t('Coda')}><Icon name="queue" size={17} />{#if layout.panel === 'queue'}<i class="dot"></i>{/if}</button>
-		<button class="icon" class:on={!!player.remote || !!jam.id} onclick={() => openSheet(DeviceSheet, {})} title={t('Connetti a un dispositivo')}><Icon name="devices" size={18} weight={1.7} /></button>
-		<button class="icon" onclick={() => player.toggleMute()} title={vol ? t('Silenzia') : t('Riattiva audio')}><Icon name={!vol ? 'mute' : vol < 0.5 ? 'volume-low' : 'volume'} size={17} /></button>
+		<button class="icon" class:on={layout.panel === 'lyrics'} disabled={!song} onclick={() => togglePanel('lyrics')} title={t('Testo')}><Icon name="lyrics-bar" size={18} weight={1.6} />{#if layout.panel === 'lyrics'}<i class="dot"></i>{/if}</button>
+		<button class="icon" class:on={layout.panel === 'queue'} onclick={() => togglePanel('queue')} title={t('Coda')}><Icon name="queue-bar" size={18} weight={1.6} />{#if layout.panel === 'queue'}<i class="dot"></i>{/if}</button>
+		<!-- like Spotify on the computer: Connect opens in the panel on the right -->
+		<button class="icon" class:on={layout.panel === 'devices' || !!player.remote || !!jam.id} onclick={() => togglePanel('devices')} title={t('Connetti a un dispositivo')}><Icon name="connect" size={18} weight={1.6} />{#if layout.panel === 'devices'}<i class="dot"></i>{/if}</button>
+		<button class="icon" onclick={() => player.toggleMute()} title={vol ? t('Silenzia') : t('Riattiva audio')}><Icon name={!vol ? 'speaker-mute' : vol < 0.5 ? 'speaker-low' : 'speaker'} size={18} weight={1.6} /></button>
 		<div
 			class="vol"
 			bind:this={volBar}
@@ -118,15 +118,15 @@
 		>
 			<div class="vtrack"><div class="vfill" style:width="{vol * 100}%"></div><div class="vknob" style:left="{vol * 100}%"></div></div>
 		</div>
-		{#if pip}<button class="icon" disabled={!song} onclick={miniplayer} title={t('Apri il mini player')}><Icon name="miniplayer" size={17} /></button>{/if}
-		<button class="icon" disabled={!song} onclick={fullscreen} title={t('Schermo intero')}><Icon name="fullscreen" size={17} /></button>
+		{#if pip}<button class="icon" disabled={!song} onclick={miniplayer} title={t('Apri il mini player')}><Icon name="miniplayer" size={18} weight={1.6} /></button>{/if}
+		<button class="icon" disabled={!song} onclick={fullscreen} title={t('Schermo intero')}><Icon name="fullscreen" size={18} weight={1.6} /></button>
 	</div>
 </footer>
 <!-- come Spotify desktop: la striscia verde quando la musica suona su un altro dispositivo -->
 {#if jam.view}
-	<button class="elsewhere" onclick={() => openSheet(DeviceSheet, {})}><Icon name="jam" size={14} />{jam.mode === 'host' ? t('Stai ospitando una Jam') : t('Jam di {0}', jam.view.host.name)} · {tn(jam.view.people.length, '1 persona', '{0} persone')}</button>
+	<button class="elsewhere" onclick={showJam}><Icon name="jam" size={14} />{jam.mode === 'host' ? t('Stai ospitando una Jam') : t('Jam di {0}', jam.view.host.name)} · {tn(jam.view.people.length, '1 persona', '{0} persone')}</button>
 {:else if player.remote}
-	<button class="elsewhere" onclick={() => openSheet(DeviceSheet, {})}><Icon name="volume" size={14} />{t('In riproduzione su {0}', player.remote.name)}</button>
+	<button class="elsewhere" onclick={showDevices}><Icon name="volume" size={14} />{t('In riproduzione su {0}', player.remote.name)}</button>
 {/if}
 
 <style>

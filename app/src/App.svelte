@@ -28,6 +28,7 @@
 	import PlayerBar from './components/PlayerBar.svelte'
 	import DesktopTop from './components/DesktopTop.svelte'
 	import NowPanel from './components/NowPanel.svelte'
+	import DeviceSheet from './components/DeviceSheet.svelte'
 	import Library from './pages/Library.svelte'
 	import { install, promptInstall, standalone } from './lib/install.svelte.ts'
 	import './lib/recents.svelte.ts'
@@ -155,7 +156,7 @@
 	{#if desktop && panel}
 		<div class="grip-panel"><Resizer {...panelResize} /></div>
 		<aside class="panel" style:width="{panelW}px">
-			{#if panel === 'now'}<NowPanel tint={lyricsTint} />{:else if panel === 'queue'}<Queue embedded />{:else}<LyricsFull tint={lyricsTint} embedded />{/if}
+			{#if panel === 'now'}<NowPanel tint={lyricsTint} />{:else if panel === 'queue'}<Queue embedded />{:else if panel === 'devices'}<DeviceSheet embedded />{:else}<LyricsFull tint={lyricsTint} embedded />{/if}
 		</aside>
 	{/if}
 	{#if desktop}<div class="player-bar"><PlayerBar /></div>{/if}

@@ -172,7 +172,7 @@
 						{#if player.remote}
 							<button class="device press" onclick={() => openSheet(DeviceSheet, {})}><Icon name={player.remote.kind === 'phone' ? 'phone' : player.remote.kind === 'tablet' ? 'tablet' : 'laptop'} size={20} weight={1.7} /><span class="ellipsis">{player.remote.name}</span></button>
 						{:else if connect.enabled || player.airplay}
-							<button class="t press" onclick={() => openSheet(DeviceSheet, {})} aria-label={t('Connetti a un dispositivo')}><Icon name="devices" size={22} weight={1.7} /></button>
+							<button class="t press" onclick={() => openSheet(DeviceSheet, {})} aria-label={t('Connetti a un dispositivo')}><Icon name="connect" size={23} weight={1.6} /></button>
 						{:else}<span></span>{/if}
 						<div class="right">
 							<button class="t press" class:on={!!player.sleep} onclick={() => openSheet(SleepTimer, {})} aria-label={t('Timer di spegnimento')}>
