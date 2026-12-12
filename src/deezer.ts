@@ -160,7 +160,8 @@ async function gw<T>(client: Deezer, method: string, body: unknown): Promise<T |
 
 export type DeezerWordLine = { start: number; end: number; words: { start: number; end: number; word: string }[] }
 
-const WORDS = 'query W($id: String!) { track(trackId: $id) { lyrics { synchronizedWordByWordLines { start end words { start end word } } } } }'
+// the lines come along as a check: Deezer's words can be shifted (Coldplay "Yellow", 55 s late)
+const WORDS = 'query W($id: String!) { track(trackId: $id) { lyrics { synchronizedLines { line milliseconds } synchronizedWordByWordLines { start end words { start end word } } } } }'
 
 function pipeJwt(p: Pooled): Promise<string> {
 	if (p.jwt && p.jwt.exp - Date.now() > 60_000) return Promise.resolve(p.jwt.value)
@@ -181,7 +182,9 @@ async function pipeLogin(p: Pooled): Promise<string> {
  *  accounts: a free one gets "not available with your offer", so without one
  *  nothing is asked. Akamai drops pipe requests without a browser's headers:
  *  lucida's are sent. */
-export async function wordLyrics(deezerId: string): Promise<DeezerWordLine[] | undefined> {
+export type DeezerWords = { words: DeezerWordLine[]; lines: { line: string; milliseconds: number }[] }
+
+export async function wordLyrics(deezerId: string): Promise<DeezerWords | undefined> {
 	const p = [...pool.values()].find((x) => x.loggedIn && x.premium)
 	if (!p) return undefined
 	const res = await fetch('https://pipe.deezer.com/api', {
@@ -191,9 +194,10 @@ export async function wordLyrics(deezerId: string): Promise<DeezerWordLine[] | u
 		signal: AbortSignal.timeout(param('wordLyricsTimeoutMs'))
 	})
 	if (!res.ok) throw new Error(`deezer pipe ${res.status}`)
-	const body = (await res.json()) as { data?: { track?: { lyrics?: { synchronizedWordByWordLines?: DeezerWordLine[] | null } | null } } }
-	const lines = body.data?.track?.lyrics?.synchronizedWordByWordLines
-	return lines?.length ? lines : undefined
+	const body = (await res.json()) as { data?: { track?: { lyrics?: { synchronizedWordByWordLines?: DeezerWordLine[] | null; synchronizedLines?: DeezerWords['lines'] | null } | null } } }
+	const lyrics = body.data?.track?.lyrics
+	const words = lyrics?.synchronizedWordByWordLines
+	return words?.length ? { words, lines: Array.isArray(lyrics?.synchronizedLines) ? lyrics.synchronizedLines : [] } : undefined
 }
 
 async function trackData(client: Deezer, deezerId: string | number) {

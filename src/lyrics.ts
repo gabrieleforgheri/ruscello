@@ -111,11 +111,47 @@ export function wordLine(words: Word[]): Line | undefined {
 	return { text: ws.map((w) => w.text).join(' '), startTimeMs: ws[0]!.startMs, endTimeMs: ws.at(-1)!.endMs, words: ws }
 }
 
-async function fromDeezerWords(deezerId: string): Promise<Lrc | undefined> {
-	const lines = (await wordLyrics(deezerId))
-		?.map((l) => (Array.isArray(l.words) ? wordLine(l.words.map((w) => ({ text: w.word, startMs: w.start, endMs: w.end }))) : undefined))
+/** A line's start, as the synced lines (one per line) give it: the reference the words are checked against. */
+export type Cue = { text: string; ms: number }
+
+const key = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+
+/** Do the word timings belong to this recording and this text? Each line is paired,
+ *  in order and a few lines ahead at most, with a reference line of the same text (or
+ *  the first of two the words join: "I look around and" + "Sin City's cold…"). Half the
+ *  lines must pair, and their median gap stay within wordLyricsMaxOffsetMs. Deezer gave
+ *  Coldplay "Yellow" 55 s late and Lucio Dalla "Caruso" in Spanish, while its lines were
+ *  right. Without a reference there is nothing to say. */
+export function agrees(lines: Line[], cues: Cue[]): boolean {
+	const ref = cues.map((c) => ({ k: key(c.text), ms: c.ms })).filter((c) => c.k && Number.isFinite(c.ms))
+	if (!ref.length) return true
+	const timed = lines.filter((l) => l.startTimeMs !== undefined)
+	let from = 0
+	const gaps: number[] = []
+	for (const l of timed) {
+		const k = key(l.text)
+		const i = ref.findIndex((c, n) => n >= from && n <= from + LOOKAHEAD && k && (k === c.k || k.startsWith(c.k) || c.k.startsWith(k)))
+		if (i < 0) continue
+		gaps.push(Math.abs(l.startTimeMs! - ref[i]!.ms))
+		from = i + 1
+	}
+	if (gaps.length * 2 < timed.length) return false
+	gaps.sort((a, b) => a - b)
+	return gaps[gaps.length >> 1]! <= param('wordLyricsMaxOffsetMs')
+}
+
+/** how far ahead a line looks for its pair: lines the other text lacks are skipped, a
+ *  chorus far ahead is not reached */
+const LOOKAHEAD = 4
+
+/** The words and, apart, Deezer's own synced lines: the check for lrcmux too. */
+async function fromDeezerWords(deezerId: string): Promise<{ lrc?: Lrc; cues: Cue[] }> {
+	const got = await wordLyrics(deezerId)
+	const cues = (got?.lines ?? []).filter((l) => typeof l.line === 'string').map((l) => ({ text: l.line, ms: Number(l.milliseconds) }))
+	const lines = got?.words
+		.map((l) => (Array.isArray(l.words) ? wordLine(l.words.map((w) => ({ text: w.word, startMs: w.start, endMs: w.end }))) : undefined))
 		.filter((l) => l !== undefined)
-	return lines?.length ? made(lines) : undefined
+	return { lrc: lines?.length && agrees(lines, cues) ? made(lines) : undefined, cues }
 }
 
 type LrcmuxLine = { text: string; start: number; end: number; words?: { text: string; start: number; end: number }[] | null }
@@ -124,7 +160,7 @@ type LrcmuxHit = { track?: { duration?: number }; meta?: { level?: string }; lin
 /** lrcmux.dev, a public aggregator (Deezer, KuGou), asked by ISRC. Its timings
  *  must belong to our recording: the track it found lasts as ours and the last
  *  word ends before ours does, else the words drift (as with LRCLIB). */
-export async function fromLrcmux(track: Track): Promise<Lrc | undefined> {
+export async function fromLrcmux(track: Track, cues: Cue[] = []): Promise<Lrc | undefined> {
 	if (getSetting('lrcmux') !== 'si') return undefined
 	const query = new URLSearchParams(
 		Object.entries({ isrc: track.isrc, artist: track.artist, title: track.title, album: track.album, duration: track.duration ? String(track.duration) : undefined, level: 'word', strict: 'true', format: 'json' }).filter(([, v]) => v) as [string, string][]
@@ -148,7 +184,7 @@ export async function fromLrcmux(track: Track): Promise<Lrc | undefined> {
 		if (Math.abs((hit.track?.duration ?? 0) - track.duration) > drift) return undefined
 		if ((lines.at(-1)?.endTimeMs ?? 0) > (track.duration + drift) * 1000) return undefined
 	}
-	return lines.some((l) => l.words) ? made(lines) : undefined
+	return lines.some((l) => l.words) && agrees(lines, cues) ? made(lines) : undefined
 }
 
 /* ---------- Deezer ---------- */
@@ -172,8 +208,8 @@ function wordsFor(track: Track): Promise<Lrc | undefined> {
 	let p = looking.get(track.deezerId)
 	if (!p) {
 		p = fromDeezerWords(track.deezerId)
-			.catch(() => undefined)
-			.then(async (w) => w ?? (await fromLrcmux(track).catch(() => undefined)))
+			.catch(() => ({ lrc: undefined, cues: [] }))
+			.then(async (w) => w.lrc ?? (await fromLrcmux(track, w.cues).catch(() => undefined)))
 			.finally(() => looking.delete(track.deezerId))
 		looking.set(track.deezerId, p)
 	}

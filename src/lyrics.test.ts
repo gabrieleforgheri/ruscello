@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initDb } from './db.ts'
 import { setSetting } from './db.ts'
-import { fromLrcmux, lyricsFor, parseLrc, wordLine } from './lyrics.ts'
+import { agrees, fromLrcmux, lyricsFor, parseLrc, wordLine } from './lyrics.ts'
 import { cueLines } from './subsonic/index.ts'
 
 test('un .lrc diventa righe con i tempi, le intestazioni si buttano', () => {
@@ -108,3 +108,21 @@ test('lrcmux timings from another recording are refused', async () => {
 		globalThis.fetch = real
 	}
 })
+
+test('word timings are checked against the synced lines (Deezer gave "Yellow" 55 s late)', () => {
+	const cues = [
+		{ text: 'Look at the stars', ms: 33640 },
+		{ text: 'Look how they shine for you', ms: 36420 },
+		{ text: '', ms: 40000 },
+		{ text: 'And everything you do', ms: 41950 },
+		{ text: 'Yeah, they were all "yellow"', ms: 47640 }
+	]
+	const at = (shift: number) => cues.filter((c) => c.text).map((c) => ({ text: c.text.replace(/[,"]/g, ''), startTimeMs: c.ms + shift }))
+	assert.equal(agrees(at(300), cues), true, 'a few hundred ms apart is the same recording')
+	assert.equal(agrees(at(55_000), cues), false)
+	assert.equal(agrees(at(55_000), []), true, 'no reference: nothing to say')
+	assert.equal(agrees([{ text: 'Aquí donde el mar reluce', startTimeMs: 33640 }, ...at(0).slice(1, 2)], cues), true, 'half the lines pair')
+	assert.equal(agrees(['Aquí donde', 'Y sopla', 'Sobre una', 'Mirando'].map((text, i) => ({ text, startTimeMs: cues[i]!.ms })), cues), false, 'another text (a translation)')
+	assert.equal(agrees([{ text: 'Look at the stars look how they shine for you', startTimeMs: 33700 }, ...at(0).slice(2)], cues), true, 'two lines joined')
+})
+
