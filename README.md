@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="brand/logo.png" width="96" alt="Ruscello logo">
+  <img src=".github/assets/mark.svg" width="88" alt="Ruscello logo">
 </p>
 
 <h1 align="center">Ruscello</h1>
@@ -10,15 +10,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/gabrieleforgheri/ruscello/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/gabrieleforgheri/ruscello?color=1DB954"></a>
+  <a href="https://github.com/gabrieleforgheri/ruscello/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/gabrieleforgheri/ruscello?color=0e9f8e"></a>
   <a href="https://github.com/gabrieleforgheri/ruscello/commits/main"><img alt="Commit activity" src="https://img.shields.io/github/commit-activity/m/gabrieleforgheri/ruscello"></a>
   <a href="https://github.com/gabrieleforgheri/ruscello/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/gabrieleforgheri/ruscello"></a>
   <img alt="Node 24" src="https://img.shields.io/badge/node-24-339933?logo=nodedotjs&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-no%20build%20step-3178C6?logo=typescript&logoColor=white">
-  <img alt="Svelte 5" src="https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white">
+  <img alt="OpenSubsonic" src="https://img.shields.io/badge/API-Subsonic%20%2F%20OpenSubsonic-0e9f8e">
 </p>
 
----
+<p align="center">
+  <img src=".github/assets/dashboard.gif" width="880" alt="The Ruscello dashboard: server status, people listening right now, downloads, then a year of listening statistics">
+</p>
 
 ## What it is
 
@@ -27,9 +29,12 @@ Ruscello sits between your music apps and an online catalogue. On one side it sp
 Feishin…) just work. On the other side it searches and streams the catalogue live: no files to
 rip, tag or index. Only metadata (SQLite) and a capped audio cache stay on disk.
 
-Then it goes past the protocol. Next to `/rest` there is an **extended API** that serves
-**yG Music**, the player that ships with Ruscello: a web app and PWA for phones and desktops, with
-native iPhone and Mac versions.
+Then it goes past the protocol. Next to `/rest` there is an **extended API** for the things a
+modern player expects: a personal home, mixes, listening together, a year in review.
+
+<p align="center">
+  <img src=".github/assets/bridge.svg" width="880" alt="Subsonic apps and yG Music talk to Ruscello, which searches and streams an online catalogue, adds lyrics and credits, and keeps only metadata and a capped audio cache on disk">
+</p>
 
 ## Highlights
 
@@ -54,24 +59,33 @@ native iPhone and Mac versions.
 - Synced lyrics, word by word where available; credits, artist bios, looping video canvases.
 - Playlist imports from other services, matched against the catalogue in the background.
 
-**yG Music, the player**
-- Svelte 5 PWA: phone, tablet and desktop layouts, gestures, keyboard shortcuts, right-click menus,
-  drag and drop, a mini window.
-- Offline downloads served by a service worker, songs fetched ahead, crossfade, volume
-  normalization.
-- Italian and English.
+**The dashboard** (`/admin/`)
+- Live status, who is listening right now and from which app, downloads and their speed.
+- Listening statistics for the whole server or one person: trends, top songs, artists and albums,
+  a year heatmap, hours and weekdays, milestones, CSV and JSON export.
+- Users, per-device app passwords, catalogue accounts, every setting with its default and help.
+- Its own login, or your SSO's: connected to authentik it takes the SSO's name, logo and colour.
+
+<table>
+  <tr>
+    <td><img src=".github/assets/home.jpg" alt="Dashboard home: status, people listening now, downloads"></td>
+    <td><img src=".github/assets/stats.jpg" alt="Server statistics: totals, daily trend, top songs, artists and albums"></td>
+  </tr>
+  <tr>
+    <td><img src=".github/assets/stats-light.jpg" alt="The same statistics in the light theme"></td>
+    <td><img src=".github/assets/login.jpg" alt="The dashboard's own login page"></td>
+  </tr>
+</table>
+
+## yG Music
+
+[yG Music](https://music.yrb4g.com) is a **separate product** that uses Ruscello: a player for
+the web (installable as an app), iPhone and Mac. It is the main client of the extended API, but
+any Subsonic app works with Ruscello and Ruscello does not need yG Music. The native apps have
+their own repository; the web build happens to live in [`app/`](app/), so a Ruscello server can
+also serve it at `/app/`.
 
 ## How it is built
-
-```mermaid
-flowchart LR
-  A[Subsonic apps] -- /rest --> R((Ruscello))
-  Y[yG Music<br>web, iPhone, Mac] -- /rest + /app/api --> R
-  R -- search, stream --> C[(Online catalogue)]
-  R -- lyrics, credits, charts --> X[LRCLIB, MusicBrainz, iTunes…]
-  R --- D[(SQLite<br>metadata)]
-  R --- K[(Audio cache<br>size-capped)]
-```
 
 - **Node 24 runs the TypeScript directly**: no build step for the server. Express 5, `node:sqlite`,
   four runtime dependencies.
@@ -87,7 +101,7 @@ flowchart LR
 ```sh
 npm install
 npm start                 # API on :4533, admin on :4534
-docker compose up -d      # or in Docker, which also builds yG Music
+docker compose up -d      # or in Docker (the image also bundles yG Music's web build)
 npm test && npm run typecheck
 ```
 
@@ -102,4 +116,6 @@ written from the Conventional Commits since the last one (`scripts/release.ts`).
 ## Production
 
 Ruscello runs at [music.yrb4g.com](https://music.yrb4g.com), behind the
-[yG](https://github.com/gabrieleforgheri/yG) sign-in.
+[yG](https://github.com/gabrieleforgheri/yG) sign-in, with yG Music as its main client.
+
+The screenshots use a demo server: fictional people, real catalogue tracks.
