@@ -256,7 +256,7 @@ export function liveCards(list) {
 				<div class="prog"><i style="width:${(elapsed / p.duration) * 100}%"></i></div>
 				<div class="small muted">${mmss(elapsed)} / ${mmss(p.duration)} (stima)
 					${p.client ? `<span class="chip">${esc(p.client)}</span>` : ''}${p.device ? `<span class="chip" title="credenziale">${esc(p.device)}</span>` : ''}
-					<span class="chip">${QUALITY[p.quality] ?? esc(p.quality)}</span><span class="chip">${p.from === 'cache' ? 'dalla cache' : 'da Deezer'}</span>
+					<span class="chip">${QUALITY[p.quality] ?? esc(p.quality)}</span><span class="chip">${p.from === 'cache' ? 'dalla cache' : 'dal catalogo'}</span>
 					${p.ip ? `<span class="chip">${esc(p.ip)}</span>` : ''}</div>
 			</div></div>`
 	}).join('')}</div>`

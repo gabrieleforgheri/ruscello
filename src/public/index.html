@@ -247,7 +247,7 @@ const uptime = (s) => s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${Ma
 const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
 const PAGES = [
 	['home', 'Home', icon('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>')],
-	['account', 'Account Deezer', icon('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>')],
+	['account', 'Account del catalogo', icon('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>')],
 	['utenti', 'Utenti', icon('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.6 3.5 5.2"/>')],
 	['statistiche', 'Statistiche', icon('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>')],
 	['impostazioni', 'Impostazioni', icon('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>')]
@@ -284,7 +284,7 @@ function trafficTable(rows) {
 	const row = (r, strong) => `<tr${strong ? ' style="font-weight:600"' : ''}><td>${esc(r.kind)}</td><td class="num">${r.hour}</td><td class="num">${r.day}</td>${vias.map(([k]) => `<td class="num">${r[k]}</td>`).join('')}</tr>`
 	return `<table><thead><tr><th>Tipo</th><th class="num">Quest'ora</th><th class="num">24 ore</th>${vias.map(([, label]) => `<th class="num">${label}</th>`).join('')}</tr></thead><tbody>
 		${row({ kind: 'Totale', hour: total('hour'), day: total('day'), vpn: total('vpn'), casa: total('casa') }, true)}${rows.map((r) => row(r)).join('')}</tbody></table>
-		<p class="muted small" style="margin:8px 0 0">Contate dall'ultimo avvio, al massimo le ultime 24 ore. "api" sono ricerca e metadati, "gw" il sito di Deezer (account, dimensioni dei file), "audio" i brani scaricati.</p>`
+		<p class="muted small" style="margin:8px 0 0">Contate dall'ultimo avvio, al massimo le ultime 24 ore. "api" sono ricerca e metadati, "gw" il sito del catalogo (account, dimensioni dei file), "audio" i brani scaricati.</p>`
 }
 
 // downloads from Deezer: the last 24 hours, by account and exit, the last ones (src/download.ts)
@@ -300,8 +300,8 @@ function downloadsSection(d) {
 			return `<tr><td>${ago(r.at)}</td><td>${r.title ? `${esc(r.title)} <span class="muted small">${esc(r.artist ?? '')}</span>` : `<code>${esc(r.track)}</code>`}</td><td>${r.quality === 'flac' ? 'FLAC' : r.quality === 'mp3_320' ? 'MP3 320' : 'MP3 128'}</td><td>${esc(r.account ?? '—')}</td><td>${via(r.via)}</td>
 				<td class="num${slow ? ' bad' : ''}">${(r.ms / 1000).toFixed(1)} s${r.duration ? ` <span class="muted small">su ${Math.floor(r.duration / 60)}:${String(r.duration % 60).padStart(2, '0')}</span>` : ''}</td><td class="num">${speed(r.bytes, r.ms)}</td><td class="num">${r.restarts || ''}${r.ok ? '' : ' <span class="bad">fallito</span>'}</td></tr>`
 		}).join('')}</tbody></table></div>` : '<p class="muted">Nessun download registrato.</p>'
-	return `<section><h2>Download da Deezer</h2>
-		${d.mp3Until ? `<p class="bad">Deezer è lento: i brani nuovi si scaricano in MP3 320 invece di FLAC fino alle ${new Date(d.mp3Until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.</p>` : ''}
+	return `<section><h2>Download dal catalogo</h2>
+		${d.mp3Until ? `<p class="bad">Il catalogo è lento: i brani nuovi si scaricano in MP3 320 invece di FLAC fino alle ${new Date(d.mp3Until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.</p>` : ''}
 		<div class="tiles">
 			<div class="tile"><b>${num(d.day.n)}</b><span>ultime 24 ore</span></div>
 			<div class="tile"><b class="${d.day.slow ? 'bad' : ''}">${num(d.day.slow)}</b><span>più lenti del brano</span></div>
@@ -326,8 +326,8 @@ async function home() {
 			<div class="status-head"><h2 style="margin:0">Stato</h2>
 				<span class="badge ${up ? 'ok' : 'bad'}">${up ? 'UP ✓' : 'PROBLEMI ✗'}</span></div>
 			<ul class="checks">
-				<li><span>Account Deezer</span><span class="v">${status.accounts.live} su ${status.accounts.total} connessi ${mark(status.accounts.live > 0)}</span></li>
-				<li><span>API Deezer <span class="muted small">(ricerca e metadati)</span></span><span class="v">${status.deezer.via !== 'diretta' ? `<span class="muted small">via ${status.deezer.via === 'vpn' ? 'VPN' : 'casa'}</span> ` : ''}${status.deezer.ok ? `${status.deezer.ms} ms` : esc(status.deezer.error ?? `HTTP ${status.deezer.code}`)} ${mark(status.deezer.ok)}</span></li>
+				<li><span>Account del catalogo</span><span class="v">${status.accounts.live} su ${status.accounts.total} connessi ${mark(status.accounts.live > 0)}</span></li>
+				<li><span>API del catalogo <span class="muted small">(ricerca e metadati)</span></span><span class="v">${status.deezer.via !== 'diretta' ? `<span class="muted small">via ${status.deezer.via === 'vpn' ? 'VPN' : 'casa'}</span> ` : ''}${status.deezer.ok ? `${status.deezer.ms} ms` : esc(status.deezer.error ?? `HTTP ${status.deezer.code}`)} ${mark(status.deezer.ok)}</span></li>
 				${status.vpn ? `<li><span>VPN <span class="muted small">${status.vpn.rotations.length ? `cambi di server: ${status.vpn.rotations.slice(-5).reverse().map((r) => `${ago(r.at)}${r.ip ? ` (lasciato ${esc(r.ip)})` : ''}`).join(', ')}` : 'nessun cambio di server'}</span></span><span class="v">${status.vpn.ip ? `<code>${esc(status.vpn.ip)}</code> ${mark(true)}` : `<span class="muted">tunnel giù</span> ${mark(false)}`}</span></li>` : ''}
 				<li><span>API pubblica ${status.public ? `<span class="muted small">${esc(status.public.url)}</span>` : ''}</span><span class="v">${status.public
 					? `${status.public.ok ? `${status.public.ms} ms` : esc(status.public.error ?? `HTTP ${status.public.code}`)} ${mark(status.public.ok)}`
@@ -361,7 +361,7 @@ async function home() {
 
 async function accounts() {
 	const status = await api('/status')
-	return `<h1 class="page">Account Deezer</h1>
+	return `<h1 class="page">Account del catalogo</h1>
 		<section>
 			<div class="scroll"><table><thead><tr><th>Nome</th><th>Stato</th><th>Paese</th><th>Sessione</th><th>Prova</th><th></th></tr></thead>
 			<tbody>${state.accounts.length ? state.accounts.map((a) => `
@@ -390,7 +390,7 @@ async function accounts() {
 			<p class="muted small">L'ARL si trova nei cookie di deezer.com dopo il login (<code>arl</code>). Viene verificato subito e salvato cifrato.
 				Se è una prova gratuita, di' quando l'hai aperta: ti avvisiamo via mail prima che finisca (<a class="accent" href="#/impostazioni/avvisi">avvisi</a>).</p>
 		</section>
-		<section><h2>Richieste a Deezer</h2>${trafficTable(status.traffic)}</section>`
+		<section><h2>Richieste al catalogo</h2>${trafficTable(status.traffic)}</section>`
 }
 
 /* Fine della prova: stesso giorno N mesi dopo, o l'ultimo del mese (come src/avvisi.ts). */
@@ -567,7 +567,7 @@ document.addEventListener('click', async (event) => {
 		}
 		if (el.dataset.toggle)
 			await api(`/accounts/${el.dataset.toggle}/enabled`, { method: 'POST', body: { enabled: !!el.dataset.enabled } })
-		if (el.dataset.delAccount && confirm('Eliminare questo account Deezer?'))
+		if (el.dataset.delAccount && confirm('Eliminare questo account del catalogo?'))
 			await api(`/accounts/${el.dataset.delAccount}`, { method: 'DELETE' })
 		if (el.dataset.delUser && confirm('Eliminare questo utente?'))
 			await api(`/users/${el.dataset.delUser}`, { method: 'DELETE' })

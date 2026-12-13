@@ -49,12 +49,12 @@ export const PARAMS: Param[] = [
 	/* ---------- generale ---------- */
 	{ key: 'serverName', section: 'generale', group: 'Server', label: 'Nome del server', default: 'Ruscello', kind: 'text' },
 	{
-		key: 'accountStrategy', section: 'generale', group: 'Server', label: 'Uso degli account Deezer', default: 'round-robin', kind: 'select',
+		key: 'accountStrategy', section: 'generale', group: 'Server', label: 'Uso degli account del catalogo', default: 'round-robin', kind: 'select',
 		options: [['round-robin', 'Round robin'], ['first-available', 'Sempre il primo disponibile']]
 	},
 	{
 		key: 'language', section: 'generale', group: 'Server', label: 'Lingua dei generi', kind: 'text', default: 'it',
-		help: 'Accept-Language verso Deezer: decide la lingua dei nomi dei generi.'
+		help: 'Accept-Language verso il catalogo: decide la lingua dei nomi dei generi.'
 	},
 	{
 		key: 'ignoredArticles', section: 'generale', group: 'Server', label: 'Articoli ignorati nell\'indice artisti', kind: 'text',
@@ -91,7 +91,7 @@ export const PARAMS: Param[] = [
 		help: 'Quanto un brano resta "in ascolto ora" dopo la sua durata, per i client che non dicono quando finisce.'
 	}),
 	n({
-		key: 'fallbackDurationSeconds', section: 'ascolti', group: 'Brano in corso', label: 'Durata presunta se Deezer non la dà (secondi)', default: 240, min: 1
+		key: 'fallbackDurationSeconds', section: 'ascolti', group: 'Brano in corso', label: 'Durata presunta se il catalogo non la dà (secondi)', default: 240, min: 1
 	}),
 	n({
 		key: 'heardMax', section: 'ascolti', group: 'Brano in corso', label: 'Stream ricordati per utente', default: 10, min: 1,
@@ -104,19 +104,19 @@ export const PARAMS: Param[] = [
 	n({ key: 'cacheSweepSeconds', section: 'cache', group: 'Audio', label: 'Controllo di tetto e scadenza ogni (secondi)', default: 60, min: 5 }),
 	n({
 		key: 'metadataTtlDays', section: 'cache', group: 'Metadati', label: 'Metadati freschi per (giorni)', default: 7, min: 0,
-		help: 'Titoli, durate e generi salvati: oltre si richiedono a Deezer.'
+		help: 'Titoli, durate e generi salvati: oltre si richiedono al catalogo.'
 	}),
 	n({
-		key: 'deezerMemoMinutes', section: 'cache', group: 'Metadati', label: 'Memoria delle ricerche Deezer (minuti)', default: 10, min: 0,
+		key: 'deezerMemoMinutes', section: 'cache', group: 'Metadati', label: 'Memoria delle ricerche del catalogo (minuti)', default: 10, min: 0,
 		help: 'Chi scrive lettera per lettera rifà le stesse chiamate a pochi secondi di distanza.'
 	}),
 	n({
-		key: 'deezerMemoHours', section: 'cache', group: 'Metadati', label: 'Memoria delle altre risposte Deezer (ore)', default: 6, min: 0,
+		key: 'deezerMemoHours', section: 'cache', group: 'Metadati', label: 'Memoria delle altre risposte del catalogo (ore)', default: 6, min: 0,
 		help: 'Album, artisti, playlist, classifiche: cambiano di rado e restano anche dopo un riavvio. Meno chiamate, ma un disco appena uscito può comparire con qualche ora di ritardo.'
 	}),
-	n({ key: 'deezerMemoMax', section: 'cache', group: 'Metadati', label: 'Risposte Deezer in memoria', default: 1000, min: 0 }),
+	n({ key: 'deezerMemoMax', section: 'cache', group: 'Metadati', label: 'Risposte del catalogo in memoria', default: 1000, min: 0 }),
 	n({
-		key: 'deezerMemoDiskMax', section: 'cache', group: 'Metadati', label: 'Risposte Deezer salvate su disco', default: 5000, min: 0,
+		key: 'deezerMemoDiskMax', section: 'cache', group: 'Metadati', label: 'Risposte del catalogo salvate su disco', default: 5000, min: 0,
 		help: 'Tetto della memoria in ore: oltre si tolgono le più vecchie. Una playlist intera pesa fino a 400 KB.'
 	}),
 	n({ key: 'lyricsMemoMinutes', section: 'cache', group: 'Metadati', label: 'Memoria dei testi (minuti)', default: 60, min: 0 }),
@@ -141,8 +141,8 @@ export const PARAMS: Param[] = [
 	n({ key: 'strongName', section: 'ricerca', group: 'Nome o tema', label: 'Forza oltre cui il nome ha già vinto', default: 0.72, ...share, help: 'Sopra, nessun tema (genere, atmosfera) da verificare con le playlist.' }),
 	n({ key: 'weakName', section: 'ricerca', group: 'Nome o tema', label: 'Somiglianza sotto cui si riprova in fuzzy', default: 0.55, ...share, help: 'Nessuno si chiama come la query: quasi sempre è un refuso.' }),
 	n({ key: 'phraseMinText', section: 'ricerca', group: 'Nome o tema', label: 'Somiglianza minima per cercare il titolo esatto', default: 0.5, ...share }),
-	n({ key: 'deezerTrusted', section: 'ricerca', group: 'Nome o tema', label: 'Primi risultati di Deezer di cui fidarsi', default: 3, min: 0 }),
-	n({ key: 'deezerTrustedText', section: 'ricerca', group: 'Nome o tema', label: 'Valore testuale minimo dei primi di Deezer', default: 0.5, ...share }),
+	n({ key: 'deezerTrusted', section: 'ricerca', group: 'Nome o tema', label: 'Primi risultati del catalogo di cui fidarsi', default: 3, min: 0 }),
+	n({ key: 'deezerTrustedText', section: 'ricerca', group: 'Nome o tema', label: 'Valore testuale minimo dei primi del catalogo', default: 0.5, ...share }),
 	n({ key: 'trackPopCeiling', section: 'ricerca', group: 'Popolarità', label: 'Rank di un brano al massimo', default: 1e6, min: 1 }),
 	n({ key: 'artistPopCeiling', section: 'ricerca', group: 'Popolarità', label: 'Fan di un artista al massimo', default: 2e7, min: 1 }),
 	n({ key: 'playlistPopCeiling', section: 'ricerca', group: 'Popolarità', label: 'Fan di una playlist al massimo', default: 1e6, min: 1 }),
@@ -151,13 +151,13 @@ export const PARAMS: Param[] = [
 	n({ key: 'anchorMinFans', section: 'ricerca', group: 'Popolarità', label: 'Fan minimi di un artista nominato nella query', default: 5_000, min: 0 }),
 	n({ key: 'unknownFans', section: 'ricerca', group: 'Popolarità', label: 'Seguito presunto di un artista non verificato', default: 0.75, ...share }),
 	n({ key: 'fansFloor', section: 'ricerca', group: 'Popolarità', label: 'Seguito minimo, anche con pochissimi fan', default: 0.2, ...share }),
-	n({ key: 'playlistProbes', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Playlist aperte per contarne i fan', default: 6, min: 0 }),
-	n({ key: 'completeArtists', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Artisti completati col numero di album', default: 8, min: 0 }),
-	n({ key: 'fansDepth', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Brani di cui si verificano gli autori', default: 12, min: 0 }),
-	n({ key: 'fansCalls', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Autori chiesti a Deezer per ricerca', default: 8, min: 0 }),
+	n({ key: 'playlistProbes', section: 'ricerca', group: 'Chiamate in più al catalogo', label: 'Playlist aperte per contarne i fan', default: 6, min: 0 }),
+	n({ key: 'completeArtists', section: 'ricerca', group: 'Chiamate in più al catalogo', label: 'Artisti completati col numero di album', default: 8, min: 0 }),
+	n({ key: 'fansDepth', section: 'ricerca', group: 'Chiamate in più al catalogo', label: 'Brani di cui si verificano gli autori', default: 12, min: 0 }),
+	n({ key: 'fansCalls', section: 'ricerca', group: 'Chiamate in più al catalogo', label: 'Autori chiesti al catalogo per ricerca', default: 8, min: 0 }),
 	n({
-		key: 'searchTypingMs', section: 'ricerca', group: 'Chiamate in più a Deezer', label: 'Attesa di yG Music dopo l\'ultimo tasto (ms)', default: 400, min: 0, max: 2000,
-		help: 'Ogni parola scritta a metà che parte è una ricerca intera, fino a una ventina di chiamate a Deezer. Più alta: meno chiamate, risultati un attimo dopo.'
+		key: 'searchTypingMs', section: 'ricerca', group: 'Chiamate in più al catalogo', label: 'Attesa di yG Music dopo l\'ultimo tasto (ms)', default: 400, min: 0, max: 2000,
+		help: 'Ogni parola scritta a metà che parte è una ricerca intera, fino a una ventina di chiamate al catalogo. Più alta: meno chiamate, risultati un attimo dopo.'
 	}),
 	n({ key: 'lyricWords', section: 'ricerca', group: 'Ricerca per verso', label: 'Parole minime perché sia un verso', default: 5, min: 1 }),
 	n({ key: 'lyricWeak', section: 'ricerca', group: 'Ricerca per verso', label: 'Punteggio sotto cui si prova col verso', default: 0.8, ...share }),
@@ -198,33 +198,33 @@ export const PARAMS: Param[] = [
 	{
 		key: 'spotifySearch', section: 'ricerca', group: 'Spotify', label: 'Ordine dei risultati da Spotify', default: 'si', kind: 'select',
 		options: [['si', 'Sì'], ['no', 'No']],
-		help: 'I brani nell\'ordine della ricerca di Spotify, abbinati a Deezer; poi i nostri. Solo con la VPN italiana (dalla Germania Spotify risponde per il mercato tedesco). Non per generi e atmosfere.'
+		help: 'I brani nell\'ordine della ricerca di Spotify, abbinati al catalogo; poi i nostri. Solo con la VPN italiana (dalla Germania Spotify risponde per il mercato tedesco). Non per generi e atmosfere.'
 	},
-	n({ key: 'spotifySearchTimeoutMs', section: 'ricerca', group: 'Spotify', label: 'Attesa massima di Spotify (ms)', default: 1500, min: 100, help: 'Corre insieme alla ricerca su Deezer; oltre, la ricerca resta quella di Deezer.' }),
-	n({ key: 'spotifySearchFetch', section: 'ricerca', group: 'Spotify', label: 'Brani di Spotify cercati apposta su Deezer', default: 5, min: 0, max: 10, step: 1, help: 'Quando la nostra ricerca non li ha trovati: una chiamata a Deezer ciascuno.' }),
+	n({ key: 'spotifySearchTimeoutMs', section: 'ricerca', group: 'Spotify', label: 'Attesa massima di Spotify (ms)', default: 1500, min: 100, help: 'Corre insieme alla ricerca sul catalogo; oltre, la ricerca resta quella del catalogo.' }),
+	n({ key: 'spotifySearchFetch', section: 'ricerca', group: 'Spotify', label: 'Brani di Spotify cercati apposta sul catalogo', default: 5, min: 0, max: 10, step: 1, help: 'Quando la nostra ricerca non li ha trovati: una chiamata al catalogo ciascuno.' }),
 
 	/* ---------- testi ---------- */
 	n({ key: 'lrclibTimeoutMs', section: 'testi', group: 'LRCLIB', label: 'Attesa massima (ms)', default: 4000, min: 100 }),
 	n({ key: 'lyricsDriftSeconds', section: 'testi', group: 'LRCLIB', label: 'Differenza di durata ammessa (secondi)', default: 4, min: 0, help: 'Oltre, è un\'altra incisione e i tempi vanno alla deriva. Vale anche per lrcmux.' }),
 	n({ key: 'wordLyricsWaitMs', section: 'testi', group: 'Parola per parola', label: 'Attesa prima di rispondere (ms)', default: 1500, min: 0, help: 'Oltre, si risponde col testo riga per riga e le parole arrivano dopo, quando le fonti rispondono.' }),
-	n({ key: 'wordLyricsTimeoutMs', section: 'testi', group: 'Parola per parola', label: 'Attesa massima delle fonti (ms)', default: 15000, min: 100, help: 'Per Deezer (solo account premium) e per lrcmux, che la prima volta che vede un brano ci mette circa 9 secondi.' }),
-	n({ key: 'wordLyricsMaxOffsetMs', section: 'testi', group: 'Parola per parola', label: 'Scarto massimo dalle righe (ms)', default: 1500, min: 100, help: 'Le parole devono iniziare dove le righe sincronizzate di Deezer dicono (scarto mediano). Oltre sono di un\'altra registrazione o spostate, e si usa la fonte successiva o il testo riga per riga. Deezer dava Yellow dei Coldplay 55 s in ritardo.' }),
+	n({ key: 'wordLyricsTimeoutMs', section: 'testi', group: 'Parola per parola', label: 'Attesa massima delle fonti (ms)', default: 15000, min: 100, help: 'Per il catalogo (solo account premium) e per lrcmux, che la prima volta che vede un brano ci mette circa 9 secondi.' }),
+	n({ key: 'wordLyricsMaxOffsetMs', section: 'testi', group: 'Parola per parola', label: 'Scarto massimo dalle righe (ms)', default: 1500, min: 100, help: 'Le parole devono iniziare dove le righe sincronizzate del catalogo dicono (scarto mediano). Oltre sono di un\'altra registrazione o spostate, e si usa la fonte successiva o il testo riga per riga. Il catalogo dava Yellow dei Coldplay 55 s in ritardo.' }),
 	n({ key: 'wordLyricsRetryMs', section: 'testi', group: 'Parola per parola', label: 'yG Music richiede il testo dopo (ms)', default: 11000, min: 1000, help: 'Una volta sola, se aveva ricevuto il testo riga per riga, per prendere le parole arrivate nel frattempo.' }),
 	{
 		key: 'lrcmux', section: 'testi', group: 'Parola per parola', label: 'Chiedi a lrcmux.dev', default: 'si', kind: 'select',
 		options: [['si', 'Sì'], ['no', 'No']],
-		help: 'Aggregatore pubblico (Deezer, KuGou), dopo Deezer. Vede quali brani si ascoltano, come LRCLIB.'
+		help: 'Aggregatore pubblico (il catalogo, KuGou), dopo il catalogo. Vede quali brani si ascoltano, come LRCLIB.'
 	},
 
 	/* ---------- avvisi ---------- */
 	{
-		key: 'trialNoticeDays', section: 'avvisi', group: 'Prova gratuita Deezer', label: 'Promemoria: giorni prima della fine', kind: 'text',
+		key: 'trialNoticeDays', section: 'avvisi', group: 'Prova gratuita del catalogo', label: 'Promemoria: giorni prima della fine', kind: 'text',
 		default: '3,1,0', pattern: '\\s*(\\d+\\s*(,\\s*\\d+\\s*)*)?', patternHelp: 'numeri separati da virgole',
 		help: 'Separati da virgole; 0 = il giorno stesso. Vuoto = nessun promemoria.'
 	},
-	n({ key: 'trialNoticeHour', section: 'avvisi', group: 'Prova gratuita Deezer', label: 'Ora dei promemoria (fuso di Roma)', default: 8, min: 0, max: 23, step: 1 }),
+	n({ key: 'trialNoticeHour', section: 'avvisi', group: 'Prova gratuita del catalogo', label: 'Ora dei promemoria (fuso di Roma)', default: 8, min: 0, max: 23, step: 1 }),
 	{
-		key: 'noticeOnAdd', section: 'avvisi', group: 'Prova gratuita Deezer', label: 'Mail appena si aggiunge un ARL', default: 'si', kind: 'select',
+		key: 'noticeOnAdd', section: 'avvisi', group: 'Prova gratuita del catalogo', label: 'Mail appena si aggiunge un ARL', default: 'si', kind: 'select',
 		options: [['si', 'Sì'], ['no', 'No']]
 	},
 	{
@@ -234,23 +234,23 @@ export const PARAMS: Param[] = [
 	},
 
 	/* ---------- rete ---------- */
-	n({ key: 'deezerConcurrency', section: 'rete', group: 'API Deezer', label: 'Chiamate contemporanee', default: 8, min: 1, help: 'Deezer concede circa 50 richieste ogni 5 secondi per IP.' }),
-	n({ key: 'deezerRetries', section: 'rete', group: 'API Deezer', label: 'Tentativi quando Deezer dice "quota"', default: 3, min: 1 }),
-	n({ key: 'deezerRetryDelayMs', section: 'rete', group: 'API Deezer', label: 'Attesa fra i tentativi (ms, cresce a ogni tentativo)', default: 1500, min: 0 }),
+	n({ key: 'deezerConcurrency', section: 'rete', group: 'API del catalogo', label: 'Chiamate contemporanee', default: 8, min: 1, help: 'Il catalogo concede circa 50 richieste ogni 5 secondi per IP.' }),
+	n({ key: 'deezerRetries', section: 'rete', group: 'API del catalogo', label: 'Tentativi quando il catalogo dice "quota"', default: 3, min: 1 }),
+	n({ key: 'deezerRetryDelayMs', section: 'rete', group: 'API del catalogo', label: 'Attesa fra i tentativi (ms, cresce a ogni tentativo)', default: 1500, min: 0 }),
 	n({
-		key: 'exitCheckMinutes', section: 'rete', group: 'Uscita verso Deezer', label: 'Controllo del blocco ogni (minuti)', default: 5, min: 1,
+		key: 'exitCheckMinutes', section: 'rete', group: 'Uscita verso il catalogo', label: 'Controllo del blocco ogni (minuti)', default: 5, min: 1,
 		help: 'Con la VPN o DEEZER_PROXY: quanto spesso si ricontrolla l\'uscita (ordine: VPN, diretta, casa), per tornare alla VPN appena risponde.'
 	}),
 	n({
-		key: 'exitRecheckSeconds', section: 'rete', group: 'Uscita verso Deezer', label: 'Controllo dopo un errore, al massimo ogni (secondi)', default: 30, min: 5
+		key: 'exitRecheckSeconds', section: 'rete', group: 'Uscita verso il catalogo', label: 'Controllo dopo un errore, al massimo ogni (secondi)', default: 30, min: 5
 	}),
 	n({
-		key: 'vpnRotateMinutes', section: 'rete', group: 'Uscita verso Deezer', label: 'Fra due cambi di server VPN almeno (minuti)', default: 2, min: 1,
-		help: 'Quando Deezer blocca l\'IP della VPN si passa a un altro server. Nel frattempo si esce diretti o da casa.'
+		key: 'vpnRotateMinutes', section: 'rete', group: 'Uscita verso il catalogo', label: 'Fra due cambi di server VPN almeno (minuti)', default: 2, min: 1,
+		help: 'Quando il catalogo blocca l\'IP della VPN si passa a un altro server. Nel frattempo si esce diretti o da casa.'
 	}),
-	n({ key: 'vpnRotatePerHour', section: 'rete', group: 'Uscita verso Deezer', label: 'Cambi di server VPN al massimo all\'ora', default: 6, min: 0, help: '0 = mai cambiare server.' }),
+	n({ key: 'vpnRotatePerHour', section: 'rete', group: 'Uscita verso il catalogo', label: 'Cambi di server VPN al massimo all\'ora', default: 6, min: 0, help: '0 = mai cambiare server.' }),
 	n({
-		key: 'vpnReconnectSeconds', section: 'rete', group: 'Uscita verso Deezer', label: 'Attesa del nuovo server VPN (secondi)', default: 30, min: 5,
+		key: 'vpnReconnectSeconds', section: 'rete', group: 'Uscita verso il catalogo', label: 'Attesa del nuovo server VPN (secondi)', default: 30, min: 5,
 		help: 'Dopo un cambio di server, quanto si aspetta che il tunnel risponda prima di provare le altre uscite.'
 	}),
 
@@ -258,15 +258,15 @@ export const PARAMS: Param[] = [
 	{
 		key: 'spotifyArtistPhotos', section: 'spotify', group: 'Foto', label: 'Foto degli artisti da Spotify', default: 'si', kind: 'select',
 		options: [['si', 'Sì'], ['no', 'No']],
-		help: 'La foto profilo di Spotify al posto di quella Deezer, ovunque (anche nei client Subsonic). Un artista mai visto si cerca in sottofondo: la prima volta si vede ancora Deezer.'
+		help: 'La foto profilo di Spotify al posto di quella del catalogo, ovunque (anche nei client Subsonic). Un artista mai visto si cerca in sottofondo: la prima volta si vede ancora il catalogo.'
 	},
 	{
 		key: 'spotifyNameMatch', section: 'spotify', group: 'Foto', label: 'Se MusicBrainz non lo conosce, cerca l\'artista per nome', default: 'si', kind: 'select',
 		options: [['si', 'Sì'], ['no', 'No']],
-		help: 'Si accetta solo se su Spotify c\'è un solo artista con lo stesso nome; con omonimi resta la foto Deezer.'
+		help: 'Si accetta solo se su Spotify c\'è un solo artista con lo stesso nome; con omonimi resta la foto del catalogo.'
 	},
 	{
-		key: 'spotifyCoverFallback', section: 'spotify', group: 'Foto', label: 'Copertina Spotify quando Deezer non ne ha', default: 'si', kind: 'select',
+		key: 'spotifyCoverFallback', section: 'spotify', group: 'Foto', label: 'Copertina Spotify quando il catalogo non ne ha', default: 'si', kind: 'select',
 		options: [['si', 'Sì'], ['no', 'No']]
 	},
 	n({ key: 'spotifyLookupsPerHour', section: 'spotify', group: 'Foto', label: 'Artisti cercati in sottofondo al massimo all\'ora', default: 600, min: 0, max: 3600, help: '0 = nessuna ricerca in sottofondo.' }),
@@ -284,10 +284,10 @@ export const PARAMS: Param[] = [
 	},
 	n({
 		key: 'topChartsRefreshHours', section: 'spotify', group: 'Classifiche', label: 'Una classifica si rilegge da Spotify dopo (ore)',
-		default: 6, min: 1, max: 168, help: 'Spotify le aggiorna una volta al giorno. Nel frattempo vale l\'ultima letta; rileggerla costa una pagina e la ricerca su Deezer dei soli brani nuovi.'
+		default: 6, min: 1, max: 168, help: 'Spotify le aggiorna una volta al giorno. Nel frattempo vale l\'ultima letta; rileggerla costa una pagina e la ricerca sul catalogo dei soli brani nuovi.'
 	}),
 	n({
-		key: 'topChartsRetryHours', section: 'spotify', group: 'Classifiche', label: 'Brano non trovato su Deezer: riprova dopo (ore)',
+		key: 'topChartsRetryHours', section: 'spotify', group: 'Classifiche', label: 'Brano non trovato sul catalogo: riprova dopo (ore)',
 		default: 24, min: 1, max: 720, help: 'Fino ad allora la classifica resta senza quel brano.'
 	}),
 	n({
@@ -295,7 +295,7 @@ export const PARAMS: Param[] = [
 		default: 30, min: 0, max: 120, help: 'Una classifica mai letta si prepara in una ventina di secondi; se ce ne sono altre in coda (dopo un aggiornamento del server) oltre questa attesa risulta non ancora disponibile.'
 	}),
 	n({
-		key: 'topChartsPauseMs', section: 'spotify', group: 'Classifiche', label: 'Pausa dopo ogni brano cercato su Deezer (millisecondi)',
+		key: 'topChartsPauseMs', section: 'spotify', group: 'Classifiche', label: 'Pausa dopo ogni brano cercato sul catalogo (millisecondi)',
 		default: 200, min: 0, max: 5000, help: 'Le classifiche si preparano un brano alla volta, per non togliere richieste a chi sta ascoltando.'
 	}),
 
@@ -326,7 +326,7 @@ export const PARAMS: Param[] = [
 	}),
 	n({
 		key: 'discoverWeeklySeeds', section: 'consigli', group: 'Settimanali', label: 'Scoperta settimanale: brani di partenza',
-		default: 10, min: 1, max: 30, help: 'Scelti fra i più ascoltati; per ognuno il Track Mix di Deezer (una richiesta).'
+		default: 10, min: 1, max: 30, help: 'Scelti fra i più ascoltati; per ognuno il Track Mix del catalogo (una richiesta).'
 	}),
 	n({
 		key: 'releaseRadarDay', section: 'consigli', group: 'Settimanali', label: 'Radar delle novità: giorno del cambio (0 domenica … 6 sabato)',
@@ -342,7 +342,7 @@ export const PARAMS: Param[] = [
 	}),
 	n({
 		key: 'releaseRadarPerRelease', section: 'consigli', group: 'Settimanali', label: 'Radar delle novità: brani per uscita',
-		default: 1, min: 1, max: 5, help: 'I più popolari di ogni album o singolo; una richiesta a Deezer per uscita.'
+		default: 1, min: 1, max: 5, help: 'I più popolari di ogni album o singolo; una richiesta al catalogo per uscita.'
 	}),
 	n({
 		key: 'likedGenresMin', section: 'consigli', group: 'Brani che ti piacciono', label: 'Filtri per genere da (brani piaciuti)',
@@ -374,15 +374,15 @@ export const PARAMS: Param[] = [
 	}),
 	n({
 		key: 'likedGenresMax', section: 'consigli', group: 'Brani che ti piacciono', label: 'Filtri per genere al massimo',
-		default: 15, min: 1, max: 50, help: 'Come Spotify: i 15 generi con più brani. Il genere è quello dell\'album su Deezer, quando lo dice.'
+		default: 15, min: 1, max: 50, help: 'Come Spotify: i 15 generi con più brani. Il genere è quello dell\'album sul catalogo, quando lo dice.'
 	}),
 	n({
 		key: 'genrePlaylists', section: 'consigli', group: 'Generi', label: 'Playlist mostrate nella pagina di un genere',
-		default: 50, min: 1, max: 100, help: 'Come Spotify: le playlist editoriali di Deezer per quel genere (una richiesta, in cache).'
+		default: 50, min: 1, max: 100, help: 'Come Spotify: le playlist editoriali del catalogo per quel genere (una richiesta, in cache).'
 	}),
 	n({
 		key: 'whatsNewArtists', section: 'consigli', group: 'Novità', label: 'Artisti seguiti controllati al massimo',
-		default: 100, min: 1, max: 1000, help: 'Gli ultimi seguiti; una richiesta a Deezer per artista al giorno.'
+		default: 100, min: 1, max: 1000, help: 'Gli ultimi seguiti; una richiesta al catalogo per artista al giorno.'
 	}),
 	n({
 		key: 'hiddenMax', section: 'consigli', group: 'Brani nascosti', label: 'Brani nascosti al massimo (per utente)',
@@ -398,11 +398,11 @@ export const PARAMS: Param[] = [
 	}),
 	n({
 		key: 'mixKnownPercent', section: 'consigli', group: 'Mix e radio', label: 'Brani che conosci in un mix (%)',
-		default: 33, min: 0, max: 100, help: 'Gli altri sono nuovi: simili ai tuoi e mai ascoltati né piaciuti. Se Deezer ne consiglia pochi, il mix si completa con brani che conosci.'
+		default: 33, min: 0, max: 100, help: 'Gli altri sono nuovi: simili ai tuoi e mai ascoltati né piaciuti. Se il catalogo ne consiglia pochi, il mix si completa con brani che conosci.'
 	}),
 	n({
 		key: 'mixFreshSeeds', section: 'consigli', group: 'Mix e radio', label: 'Brani del mix usati come semi per i nuovi',
-		default: 10, min: 1, max: 30, help: 'Per ognuno si chiede a Deezer il Track Mix (una richiesta): più semi, più brani nuovi fra cui scegliere. Il mix di un genere usa la classifica del genere.'
+		default: 10, min: 1, max: 30, help: 'Per ognuno si chiede al catalogo il Track Mix (una richiesta): più semi, più brani nuovi fra cui scegliere. Il mix di un genere usa la classifica del genere.'
 	}),
 	n({
 		key: 'autoplayCount', section: 'consigli', group: 'Riproduzione automatica', label: 'Brani aggiunti ogni volta',
@@ -410,15 +410,15 @@ export const PARAMS: Param[] = [
 	}),
 	n({
 		key: 'autoplaySeeds', section: 'consigli', group: 'Riproduzione automatica', label: 'Ultimi brani ascoltati usati come semi',
-		default: 5, min: 1, max: 10, help: 'Per ognuno si chiede a Deezer il Track Mix.'
+		default: 5, min: 1, max: 10, help: 'Per ognuno si chiede al catalogo il Track Mix.'
 	}),
 	n({
 		key: 'radioSize', section: 'consigli', group: 'Radio', label: 'Brani di una radio',
-		default: 50, min: 10, max: 200, help: '"Vai alla radio del brano / dell\'artista" in yG Music: il brano o l\'artista, poi brani simili da Deezer. Uguale per tutti per tutto il giorno.'
+		default: 50, min: 10, max: 200, help: '"Vai alla radio del brano / dell\'artista" in yG Music: il brano o l\'artista, poi brani simili dal catalogo. Uguale per tutti per tutto il giorno.'
 	}),
 	n({
 		key: 'recommendedSeeds', section: 'consigli', group: 'Consigliati sotto le playlist', label: 'Brani della playlist usati come semi',
-		default: 6, min: 1, max: 20, help: 'Per ognuno si chiede a Deezer il Track Mix: più semi, consigli più vari ma più richieste. Si rifanno una volta al giorno.'
+		default: 6, min: 1, max: 20, help: 'Per ognuno si chiede al catalogo il Track Mix: più semi, consigli più vari ma più richieste. Si rifanno una volta al giorno.'
 	}),
 	n({ key: 'blendSize', section: 'consigli', group: 'Blend', label: 'Brani di una Blend', default: 50, min: 10, max: 200, help: 'Prima i brani che piacciono a tutti e due, poi uno a testa, e qualche novità. Si rifà una volta al giorno, uguale per i due.' }),
 	n({ key: 'blendFreshPercent', section: 'consigli', group: 'Blend', label: 'Novità in una Blend (%)', default: 20, min: 0, max: 100, help: 'Brani che nessuno dei due ha mai ascoltato, simili ai preferiti di entrambi.' }),
@@ -439,7 +439,7 @@ export const PARAMS: Param[] = [
 	n({ key: 'daylistEvening', section: 'consigli', group: 'Daylist', label: 'Inizio di «sera» (ora)', default: 17, min: 0, max: 23 }),
 	n({ key: 'daylistNight', section: 'consigli', group: 'Daylist', label: 'Inizio di «notte» (ora)', default: 21, min: 0, max: 23 }),
 	n({ key: 'daylistLateNight', section: 'consigli', group: 'Daylist', label: 'Inizio di «notte fonda» (ora)', default: 1, min: 0, max: 23 }),
-	n({ key: 'daylistUpbeatBpm', section: 'consigli', group: 'Daylist', label: '«Carico»: BPM medi almeno', default: 118, min: 60, max: 200, help: 'Insieme al volume medio: tempo e volume dei brani da Deezer.' }),
+	n({ key: 'daylistUpbeatBpm', section: 'consigli', group: 'Daylist', label: '«Carico»: BPM medi almeno', default: 118, min: 60, max: 200, help: 'Insieme al volume medio: tempo e volume dei brani dal catalogo.' }),
 	n({ key: 'daylistLoudGain', section: 'consigli', group: 'Daylist', label: '«Carico»: volume medio almeno (dB)', default: -9, min: -30, max: 0 }),
 	n({ key: 'daylistCalmBpm', section: 'consigli', group: 'Daylist', label: '«Tranquillo»: BPM medi al massimo', default: 95, min: 40, max: 160 }),
 	n({ key: 'daylistQuietGain', section: 'consigli', group: 'Daylist', label: '«Tranquillo»: o volume medio al massimo (dB)', default: -12, min: -30, max: 0 }),
