@@ -24,8 +24,9 @@ services:
       # Indirizzo pubblico dell'API (es. https://music.example.com): la home
       # dell'admin controlla che risponda da fuori. Vuoto = nessun controllo.
       PUBLIC_URL: ${PUBLIC_URL:-}
-      # Login dell'admin con OIDC (authentik). Senza, l'admin resta su HTTP
-      # Basic; con, Basic vale solo da loopback (vedi src/oidc.ts).
+      # Admin login with OIDC (authentik), which also gives the dashboard the
+      # SSO's look. Without it the dashboard has its own login page (admin user
+      # and password); with it Basic works only from loopback (src/oidc.ts).
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
