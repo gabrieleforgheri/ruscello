@@ -3,12 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ruscello — yrb4g's hosting</title>
-<link rel="icon" href="icon.png">
+<title>Ruscello</title>
+<link rel="icon" id="favicon">
 <meta name="theme-color" content="#090a0d">
 <style>
-	/* yG Hosting look (yrb4g.com site.css tokens, 12/12/2026): dark "studio tech",
-	   yG blue, Bricolage Grotesque for titles and numbers. Light when the system asks. */
+	/* Dark "studio tech" look (from yrb4g.com's site.css, 12/12/2026), Bricolage
+	   Grotesque for titles and numbers, light when the system asks. The accent,
+	   name and logo come from GET auth/brand (src/brand.ts): the admin's
+	   settings, else the SSO's brand, else Ruscello's teal. */
 	@font-face {
 		font-family: "Bricolage Grotesque"; src: url(fonti/bricolage-grotesque.woff2) format("woff2");
 		font-weight: 600 800; font-display: swap;
@@ -16,9 +18,9 @@
 	:root {
 		color-scheme: dark;
 		--bg: #090a0d; --card: #121419; --raise: #181b22; --fg: #eceef2; --muted: #9299a8;
-		--line: #22262f; --field: #3a404c; --accent: #0338eb; --accent-text: #7d9bff; --on-accent: #f5f8ff;
-		--tint: rgb(3 56 235 / .16); --ok: #3fb975; --bad: #ff6369; --cell: #1c1f27;
-		--glow: radial-gradient(900px 420px at 50% -160px, rgb(3 56 235 / .22), transparent 70%);
+		--line: #22262f; --field: #3a404c; --accent: #0e9f8e; --on-accent: #fff;
+		--accent-text: color-mix(in srgb, var(--accent) 55%, #fff); --tint: color-mix(in srgb, var(--accent) 16%, transparent); --ok: #3fb975; --bad: #ff6369; --cell: #1c1f27;
+		--glow: radial-gradient(900px 420px at 50% -160px, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%);
 		--shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 12px 32px rgb(0 0 0 / .35);
 		--head: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
 		--ease: cubic-bezier(.22, 1, .36, 1);
@@ -27,9 +29,9 @@
 	@media (prefers-color-scheme: light) {
 		:root { color-scheme: light;
 			--bg: #f6f7f9; --card: #fff; --raise: #f9fafb; --fg: #0e1116; --muted: #565e6c;
-			--line: #e1e4ea; --field: #c3c9d3; --accent-text: #0338eb; --tint: rgb(3 56 235 / .08);
+			--line: #e1e4ea; --field: #c3c9d3; --accent-text: var(--accent); --tint: color-mix(in srgb, var(--accent) 8%, transparent);
 			--ok: #23804b; --bad: #c42f39; --cell: #eef0f4;
-			--glow: radial-gradient(900px 420px at 50% -160px, rgb(3 56 235 / .10), transparent 70%);
+			--glow: radial-gradient(900px 420px at 50% -160px, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%);
 			--shadow: 0 1px 3px rgb(20 24 30 / .06), 0 8px 24px rgb(20 24 30 / .06); }
 	}
 	* { box-sizing: border-box }
@@ -103,7 +105,7 @@
 	input[type=checkbox] { min-height: 0; accent-color: var(--accent) }
 	button { background: var(--accent); color: var(--on-accent); border-color: transparent; cursor: pointer; font-weight: 600;
 		transition: transform .15s var(--ease), background .15s, border-color .15s, color .15s, box-shadow .15s }
-	button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgb(3 56 235 / .35) }
+	button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent) }
 	button:active:not(:disabled) { transform: translateY(0) scale(.98); box-shadow: none }
 	button.ghost { background: transparent; color: var(--fg); border-color: var(--line); font-weight: 500 }
 	button.ghost:hover:not(:disabled) { background: var(--raise); border-color: var(--field); box-shadow: none }
@@ -191,8 +193,8 @@
 </head>
 <body>
 <header class="site">
-	<span class="brand"><img src="icon.png" alt="">yrb4g's hosting</span>
-	<div class="right"><span class="me" id="me"></span><a class="domain" href="https://yrb4g.com">yrb4g.com</a></div>
+	<span class="brand"><img id="brand-logo" alt=""><span id="brand-name">Ruscello</span></span>
+	<div class="right"><span class="me" id="me"></span><a class="domain" id="brand-home" hidden></a></div>
 </header>
 
 <div class="shell">
@@ -582,6 +584,16 @@ document.addEventListener('click', async (event) => {
 		toast(err.message, true)
 	}
 })
+
+// the look: settings, else the SSO's brand, else Ruscello's own (src/brand.ts)
+const mark = (c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="${c}"/><path d="M8 15c4-4 8 4 12 0s8-4 12 0M8 22c4-4 8 4 12 0s8-4 12 0M8 29c4-4 8 4 12 0s8-4 12 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>`)
+fetch('auth/brand').then((r) => r.json()).then((b) => {
+	document.documentElement.style.setProperty('--accent', b.accent)
+	$('#brand-name').textContent = b.name
+	document.title = b.name === 'Ruscello' ? 'Ruscello' : `Ruscello · ${b.name}`
+	$('#brand-logo').src = $('#favicon').href = b.logo || mark(b.accent)
+	if (b.home) Object.assign($('#brand-home'), { href: b.home, textContent: new URL(b.home).hostname, hidden: false })
+}).catch(() => { $('#brand-logo').src = mark('#0e9f8e') })
 
 api('/me').then((me) => {
 	$('#me').innerHTML = `${esc(me.name)}${me.logout ? ` · <a href="${esc(me.logout)}">Esci</a>` : ''}`

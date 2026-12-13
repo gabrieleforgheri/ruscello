@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Accedi · Ruscello</title>
+<style>
+	/* Same tokens as index.html; the accent comes from brand (brand.ts). */
+	@font-face { font-family: "Bricolage Grotesque"; src: url(font.woff2) format("woff2"); font-weight: 600 800; font-display: swap }
+	:root {
+		color-scheme: dark; --accent: #0e9f8e;
+		--bg: #090a0d; --card: #121419; --fg: #eceef2; --muted: #9299a8; --line: #22262f; --field: #3a404c; --bad: #ff6369;
+		--accent-text: color-mix(in srgb, var(--accent) 55%, #fff);
+		--head: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+	}
+	@media (prefers-color-scheme: light) {
+		:root { color-scheme: light; --bg: #f6f7f9; --card: #fff; --fg: #0e1116; --muted: #565e6c; --line: #e1e4ea; --field: #c3c9d3; --bad: #c42f39;
+			--accent-text: var(--accent) }
+	}
+	* { box-sizing: border-box }
+	body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+		background: radial-gradient(800px 420px at 50% -120px, color-mix(in srgb, var(--accent) 24%, transparent), transparent 70%) no-repeat, var(--bg);
+		color: var(--fg); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased }
+	main { width: min(380px, 100%) }
+	.mark { display: flex; align-items: center; gap: 12px; margin-bottom: 28px }
+	.mark img { width: 40px; height: 40px; border-radius: 10px }
+	.mark b { font: 700 20px/1.2 var(--head); letter-spacing: -.01em }
+	form { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px; box-shadow: 0 12px 32px rgb(0 0 0 / .3) }
+	h1 { margin: 0 0 6px; font: 700 26px/1.15 var(--head); letter-spacing: -.02em }
+	p { margin: 0 0 22px; color: var(--muted) }
+	label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 14px }
+	input { display: block; width: 100%; margin-top: 6px; font: inherit; min-height: 44px; padding: 10px 12px; border-radius: 10px;
+		border: 1px solid var(--field); background: var(--bg); color: var(--fg) }
+	input:focus { outline: none; border-color: var(--accent-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent) }
+	button { width: 100%; min-height: 46px; margin-top: 8px; font: 600 15px/1 system-ui, sans-serif; color: #fff; background: var(--accent);
+		border: 0; border-radius: 10px; cursor: pointer; transition: transform .15s cubic-bezier(.22, 1, .36, 1), box-shadow .15s }
+	button:hover { transform: translateY(-1px); box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent) }
+	button:active { transform: scale(.98); box-shadow: none }
+	:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px }
+	.error { color: var(--bad); font-size: 14px; margin: -6px 0 16px }
+	@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+</head>
+<body>
+<main>
+	<div class="mark"><img id="logo" alt=""><b id="name">Ruscello</b></div>
+	<form method="post" action="login">
+		<h1>Accedi alla dashboard</h1>
+		<p>Con l'utente amministratore di Ruscello.</p>
+		<div class="error" id="error" role="alert" hidden></div>
+		<label>Nome utente<input name="username" autocomplete="username" required autofocus></label>
+		<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+		<input type="hidden" name="next" id="next">
+		<button>Accedi</button>
+	</form>
+</main>
+<script>
+	const q = new URLSearchParams(location.search)
+	document.getElementById('next').value = q.get('next') || '/admin/'
+	const why = { credenziali: 'Nome utente o password sbagliati.', troppi: 'Troppi tentativi: riprova tra un quarto d\'ora.' }[q.get('errore')]
+	if (why) Object.assign(document.getElementById('error'), { textContent: why, hidden: false })
+	// Ruscello's own mark: a stream, drawn in the accent colour
+	const mark = (c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="${c}"/><path d="M8 15c4-4 8 4 12 0s8-4 12 0M8 22c4-4 8 4 12 0s8-4 12 0M8 29c4-4 8 4 12 0s8-4 12 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>`)
+	fetch('brand').then((r) => r.json()).then((b) => {
+		document.documentElement.style.setProperty('--accent', b.accent)
+		document.getElementById('name').textContent = b.name
+		document.title = `Accedi · ${b.name}`
+		// the dashboard's relative path is one folder up from here
+		document.getElementById('logo').src = b.logo === 'auth/brand/logo' ? 'brand/logo' : b.logo || mark(b.accent)
+	}).catch(() => { document.getElementById('logo').src = mark('#0e9f8e') })
+</script>
+</body>
+</html>

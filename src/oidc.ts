@@ -1,5 +1,7 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { Router, type NextFunction, type Request, type Response } from 'express'
+import { brand, ssoLogo } from './brand.ts'
 import { decrypt, encrypt } from './secrets.ts'
 import { getUser, param, userPassword } from './db.ts'
 
@@ -60,7 +62,7 @@ export function discover(issuer: string): Promise<Discovery> {
 	return discovery
 }
 
-export type Session = { sub: string; name: string; email?: string; exp: number; via: 'sso' | 'basic' | 'portale' }
+export type Session = { sub: string; name: string; email?: string; exp: number; via: 'sso' | 'basic' | 'portale' | 'password' }
 
 export function cookies(req: Request): Record<string, string> {
 	const out: Record<string, string> = {}
@@ -163,12 +165,38 @@ const safeNext = (next: unknown) =>
 
 const isLoopback = (req: Request) => /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress ?? '')
 
+const digest = (s: string) => createHash('sha256').update(s).digest()
+
+/** An admin with this password, or nothing; compared in constant time. */
+function adminWith(username: string, password: string) {
+	const user = username ? getUser(username) : undefined
+	return user && user.is_admin === 1 && timingSafeEqual(digest(userPassword(user)), digest(password)) ? user : undefined
+}
+
 function basicUser(req: Request) {
 	const [scheme, encoded] = (req.headers.authorization ?? '').split(' ')
 	if (scheme !== 'Basic' || !encoded) return undefined
 	const [username, ...rest] = Buffer.from(encoded, 'base64').toString('utf8').split(':')
-	const user = username ? getUser(username) : undefined
-	return user && user.is_admin === 1 && userPassword(user) === rest.join(':') ? user : undefined
+	return adminWith(username ?? '', rest.join(':'))
+}
+
+/** Failed password logins per address: at most FAILS in WINDOW, then wait.
+ *  ponytail: by socket address, so behind a reverse proxy everyone shares one
+ *  counter and ten wrong tries lock the form for all for 15 minutes; per-user
+ *  counters if the admin ever sits behind a proxy without an SSO. */
+const FAILS = 10
+const WINDOW = 15 * 60_000
+const failures = new Map<string, { n: number; since: number }>()
+function tooMany(ip: string): boolean {
+	const f = failures.get(ip)
+	if (f && Date.now() - f.since > WINDOW) failures.delete(ip)
+	return (failures.get(ip)?.n ?? 0) >= FAILS
+}
+function failed(ip: string) {
+	if (failures.size > 10_000) failures.clear() // a flood of addresses must not grow memory
+	const f = failures.get(ip) ?? { n: 0, since: Date.now() }
+	f.n++
+	failures.set(ip, f)
 }
 
 /** Il sito, se presenta il suo token. Corto o uguale a quello del portale:
@@ -210,11 +238,8 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
 		next()
 		return
 	}
-	if (!oidcEnabled()) {
-		res.setHeader('WWW-Authenticate', 'Basic realm="Ruscello"')
-		res.status(401).json({ error: 'Credenziali amministratore richieste' })
-		return
-	}
+	// Without OIDC the login is Ruscello's own page (user and password), not the
+	// browser's Basic box: Basic still works for scripts (curl -u).
 	// Una pagina va al login; una chiamata API riceve 401 senza
 	// WWW-Authenticate, cosi' il browser non apre la sua finestra.
 	// (Non dall'Accept: fetch manda */*, e sembrerebbe una pagina.)
@@ -229,10 +254,24 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
 export function authRouter(): Router {
 	const router = Router()
 
+	// the look of the dashboard and of the login page (brand.ts): public, it holds nothing secret
+	router.get('/brand', async (_req, res) => {
+		res.set('cache-control', 'no-cache').json(await brand())
+	})
+	router.get('/brand/logo', async (_req, res) => {
+		const logo = await ssoLogo()
+		if (!logo) return void res.status(404).end()
+		// an SVG from the SSO opened on its own must not run scripts on this origin
+		res.set({ 'content-type': logo.type, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'x-content-type-options': 'nosniff', 'cache-control': 'max-age=3600' })
+		res.send(logo.body)
+	})
+	router.get('/font.woff2', (_req, res) => res.sendFile(fileURLToPath(new URL('public/fonti/bricolage-grotesque.woff2', import.meta.url)), { maxAge: '7d' }))
+
 	router.get('/login', async (req, res) => {
 		const cfg = config()
 		if (!cfg) {
-			res.redirect('/admin/')
+			// no SSO: Ruscello's own login page
+			res.set({ 'cache-control': 'no-store', 'x-frame-options': 'DENY' }).sendFile(fileURLToPath(new URL('public/login.html', import.meta.url)))
 			return
 		}
 		try {
@@ -244,6 +283,25 @@ export function authRouter(): Router {
 		} catch (err) {
 			res.status(503).type('text/plain').send(`authentik non risponde (${(err as Error).message}). Vedi src/oidc.ts per l'accesso di emergenza.`)
 		}
+	})
+
+	router.post('/login', (req, res) => {
+		const ip = req.socket.remoteAddress ?? ''
+		const next = safeNext(req.body?.next)
+		const back = (why: string) => res.redirect(303, `login?errore=${why}&next=${encodeURIComponent(next)}`)
+		if (config()) return void res.status(404).end() // with the SSO only the SSO lets people in
+		// a form posted from another site would log the browser in as someone else
+		const site = req.get('sec-fetch-site')
+		if (site && site !== 'same-origin') return void res.status(403).end()
+		if (tooMany(ip)) return back('troppi')
+		const user = adminWith(String(req.body?.username ?? '').trim(), String(req.body?.password ?? ''))
+		if (!user) {
+			failed(ip)
+			return back('credenziali')
+		}
+		failures.delete(ip)
+		seal(res, COOKIE, { sub: `local:${user.id}`, name: user.username, exp: Date.now() + param('adminSessionHours') * 3_600_000, via: 'password' } satisfies Session, '/admin', origin(req).startsWith('https:'))
+		res.redirect(303, next)
 	})
 
 	router.get('/callback', async (req, res) => {
@@ -280,4 +338,4 @@ export function authRouter(): Router {
 	return router
 }
 
-export const _test = { safeNext }
+export const _test = { safeNext, tooMany, failed, failures }

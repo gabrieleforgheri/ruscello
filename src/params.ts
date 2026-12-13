@@ -33,13 +33,19 @@ export const SECTIONS: [string, string][] = [
 	['avvisi', 'Avvisi'],
 	['rete', 'Rete'],
 	['spotify', 'Spotify'],
-	['consigli', 'Consigli']
+	['consigli', 'Consigli'],
+	['aspetto', 'Aspetto']
 ]
 
 const n = (p: Omit<Param, 'default'> & { default: number }): Param => ({ ...p, default: String(p.default) })
 const share = { min: 0, max: 1, step: 0.01 }
 
 export const PARAMS: Param[] = [
+	/* ---------- aspetto (brand.ts): empty = from the SSO, else Ruscello's own ---------- */
+	{ key: 'brandName', section: 'aspetto', group: 'Dashboard', label: 'Nome', default: '', kind: 'text', help: "Vuoto: il nome dell'SSO collegato, altrimenti Ruscello." },
+	{ key: 'brandLogoUrl', section: 'aspetto', group: 'Dashboard', label: 'Logo (URL https)', default: '', kind: 'text', pattern: '(https://\\S+)?', patternHelp: 'un indirizzo https, o vuoto', help: "Vuoto: il logo dell'SSO, altrimenti l'icona di Ruscello." },
+	{ key: 'brandAccent', section: 'aspetto', group: 'Dashboard', label: 'Colore principale', default: '', kind: 'text', pattern: '(#[0-9a-fA-F]{6})?', patternHelp: 'un colore come #0e9f8e, o vuoto', help: "Vuoto: il colore dell'SSO, altrimenti il verde acqua di Ruscello." },
+	{ key: 'brandHomeUrl', section: 'aspetto', group: 'Dashboard', label: 'Link in alto a destra (URL)', default: '', kind: 'text', pattern: '(https?://\\S+)?', patternHelp: 'un indirizzo http(s), o vuoto', help: "Vuoto: il dominio dell'SSO (id.esempio.it → esempio.it); senza SSO nessun link." },
 	/* ---------- generale ---------- */
 	{ key: 'serverName', section: 'generale', group: 'Server', label: 'Nome del server', default: 'Ruscello', kind: 'text' },
 	{
