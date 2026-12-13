@@ -5,3 +5,8 @@ data/
 .DS_Store
 app/dist/
 .playwright-mcp/
+
+# Operations notes (host, paths, backups): kept on the owner's Mac, out of the public repo
+.claude/kb/deploy.md
+.claude/skills/deploy/
+replica/

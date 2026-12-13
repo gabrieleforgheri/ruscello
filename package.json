@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Subsonic/Navidrome-compatible server that streams Deezer through lucida, without a local music library",
+  "description": "Subsonic/OpenSubsonic bridge to an online catalogue, with an extended API and the yG Music player",
   "engines": {
     "node": ">=24"
   },

@@ -4,7 +4,7 @@ import { Agent, ProxyAgent, fetch, setGlobalDispatcher, type Dispatcher } from '
 import { param } from './db.ts'
 
 /** Akamai, in front of Deezer, can block the server's IP: 403 with an HTML
- *  page on every deezer.com host (VPS, 28/09/2026). Requests to
+ *  page on every deezer.com host (seen 28/09/2026). Requests to
  *  *.deezer.com leave through the first exit that answers, in the owner's
  *  order (28/09): the VPN (DEEZER_VPN, gluetun's HTTP proxy), changing VPN
  *  server when Deezer blocks its IP; then direct; last the proxy at home
