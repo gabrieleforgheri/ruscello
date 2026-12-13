@@ -99,8 +99,7 @@ from `/admin/`. Environment variables are listed in [`.env.example`](.env.exampl
 Every deploy tags a version and publishes a [GitHub Release](https://github.com/gabrieleforgheri/ruscello/releases)
 written from the Conventional Commits since the last one (`scripts/release.ts`).
 
-## Docs
+## Production
 
-The architecture, the API and the reasons behind each choice are in [`CLAUDE.md`](CLAUDE.md) and
-the knowledge base in [`.claude/kb/`](.claude/kb/). Ruscello runs in production at
-[music.yrb4g.com](https://music.yrb4g.com), behind the [yG](https://github.com/gabrieleforgheri/yG) sign-in.
+Ruscello runs at [music.yrb4g.com](https://music.yrb4g.com), behind the
+[yG](https://github.com/gabrieleforgheri/yG) sign-in.

@@ -6,7 +6,10 @@ data/
 app/dist/
 .playwright-mcp/
 
-# Operations notes (host, paths, backups): kept on the owner's Mac, out of the public repo
-.claude/kb/deploy.md
-.claude/skills/deploy/
+# Working notes for the owner and for Claude Code (knowledge base, skills, agents, one-off
+# scripts): kept on the owner's Mac, out of the public repo
+.claude/
+CLAUDE.md
+scripts/import-maloja.ts
 replica/
+graphify-out/
