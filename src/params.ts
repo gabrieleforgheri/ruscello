@@ -101,6 +101,10 @@ export const PARAMS: Param[] = [
 	/* ---------- cache ---------- */
 	n({ key: 'cacheMaxMb', section: 'cache', group: 'Audio', label: 'Tetto della cache audio (MB)', default: 2048, min: 50 }),
 	n({ key: 'cacheTtlMinutes', section: 'cache', group: 'Audio', label: 'Scadenza (minuti, 0 = nessuna)', default: 0, min: 0 }),
+	n({
+		key: 'warmAhead', section: 'cache', group: 'Audio', label: 'Brani successivi preparati in anticipo (yG Music)', default: 3, min: 0, max: 10,
+		help: 'A ogni brano che parte yG Music chiede al server i successivi: li scarica dal catalogo in cache, e uno skip parte subito invece di aspettare il catalogo (0,3–1,5 s). 0 = spento.'
+	}),
 	n({ key: 'cacheSweepSeconds', section: 'cache', group: 'Audio', label: 'Controllo di tetto e scadenza ogni (secondi)', default: 60, min: 5 }),
 	n({
 		key: 'metadataTtlDays', section: 'cache', group: 'Metadati', label: 'Metadati freschi per (giorni)', default: 7, min: 0,

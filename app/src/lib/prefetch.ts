@@ -13,6 +13,33 @@ export const aheadKey = (id: string) => `/app/prossimi/${encodeURIComponent(id)}
 
 let run: AbortController | undefined
 
+/** Stops the songs-ahead download now: after a skip it would take the phone's bandwidth from the
+ *  song that has to start, and the song it was saving streams from the server anyway. */
+export const stopPrefetch = () => run?.abort()
+
+/** How many next songs the server gets ready (Settings > Cache > Audio, `warmAhead`, via /app/api/io). */
+export const warmth = { ahead: 3 }
+const warmed = new Set<string>()
+
+/** Skipping fast, owner 15/12/2026: a song the server has not fetched yet waits 0.3–1.5 s for
+ *  the catalogue before its first byte. Asking the server for 2 bytes of each next song makes it
+ *  fetch the whole file into its cache, so a skip finds it there; it costs the phone nothing.
+ *  `ahead=1`: never a listen. */
+export function warm(next: Song[]) {
+	if (!navigator.onLine) return
+	const quality = qualityParams(streamQuality())
+	// ponytail: a song the server's cache has dropped since is not asked again; a time per url if that ever matters
+	if (warmed.size > 500) warmed.clear()
+	for (const s of next.slice(0, warmth.ahead)) {
+		const url = aheadUrl(s.id, quality)
+		if (warmed.has(url) || downloads.ids.has(s.id)) continue
+		warmed.add(url)
+		fetch(url, { credentials: 'same-origin', headers: { range: 'bytes=0-1' } })
+			.then((r) => r.body?.cancel())
+			.catch(() => warmed.delete(url))
+	}
+}
+
 /** Keeps `current` and saves `next` (in order, one at a time); a new call stops the previous one. */
 export async function prefetch(current: string | undefined, next: Song[]) {
 	run?.abort()

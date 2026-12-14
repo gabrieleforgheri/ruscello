@@ -1,5 +1,6 @@
 import { connect, startConnect } from './connect.svelte.ts'
 import { explicit } from './explicit.svelte.ts'
+import { warmth } from './prefetch.ts'
 
 /* Chi e' collegato: il nome utente di Ruscello, per l'iniziale in cima alla
  * Home e il menu, e se Connect e' acceso. Lo dice il server dalla sessione
@@ -12,6 +13,7 @@ const load = () =>
 		.then((d) => {
 			if (!d) return
 			Object.assign(me, { name: d.username, avatar: d.avatar ?? null, admin: d.admin, searchTypingMs: d.searchTypingMs ?? me.searchTypingMs, likedGenresMin: d.likedGenresMin ?? me.likedGenresMin, likedGenresMax: d.likedGenresMax ?? me.likedGenresMax, wordLyricsRetryMs: d.wordLyricsRetryMs ?? me.wordLyricsRetryMs })
+			if (typeof d.warmAhead === 'number') warmth.ahead = d.warmAhead
 			explicit.on = d.explicit !== false
 			connect.enabled = d.connect !== false
 			startConnect()

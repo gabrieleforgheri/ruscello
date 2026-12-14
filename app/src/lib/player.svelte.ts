@@ -8,7 +8,7 @@ import { t } from './i18n.ts'
 import { toast } from './toast.svelte.ts'
 import { aheadCount, qualityParams, settings, streamQuality } from './settings.svelte.ts'
 import { normalizeFactor } from './normalize.ts'
-import { prefetch } from './prefetch.ts'
+import { prefetch, stopPrefetch, warm, warmth } from './prefetch.ts'
 import { downloads } from './offline.svelte.ts'
 import type { Route } from './router.svelte.ts'
 
@@ -170,6 +170,7 @@ class Player {
 				const next = this.nextSongs(aheadCount())
 				const key = [this.current?.id, ...next.map((s) => s.id)].join()
 				clearTimeout(wait)
+				if (key !== last) stopPrefetch()
 				if (!this.playing || this.remote || key === last) return
 				wait = setTimeout(() => {
 					last = key
@@ -256,6 +257,7 @@ class Player {
 		if (at) a.addEventListener('loadedmetadata', () => (a.currentTime = at), { once: true })
 		if (autoplay) this.play()
 		if (retry) return
+		warm(this.nextSongs(warmth.ahead))
 		this.announce(song, autoplay)
 		this.save(true)
 	}

@@ -105,7 +105,9 @@ function apiRouter() {
 			searchTypingMs: param('searchTypingMs'),
 			likedGenresMin: param('likedGenresMin'),
 			likedGenresMax: param('likedGenresMax'),
-			wordLyricsRetryMs: param('wordLyricsRetryMs')
+			wordLyricsRetryMs: param('wordLyricsRetryMs'),
+			// skipping fast: the next songs the server fetches into its cache (yG Music prefetch.ts warm)
+			warmAhead: param('warmAhead')
 		})
 	})
 
