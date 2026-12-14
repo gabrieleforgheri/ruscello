@@ -204,7 +204,8 @@ export async function wordLyrics(deezerId: string): Promise<DeezerWords | undefi
 
 async function trackData(client: Deezer, deezerId: string | number) {
 	const data = await gw<Record<string, unknown>>(client, 'song.getData', { sng_id: String(deezerId) })
-	if (!data) return undefined
+	// an expired token answers an error with empty results: no sizes, not a song with none
+	if (!data?.SNG_ID) return undefined
 	// stessa regola di lucida: una traccia sostituita porta i suoi pesi
 	return (data.FALLBACK as Record<string, unknown>) ?? data
 }
@@ -255,13 +256,16 @@ export async function fetchTrack(deezerId: string | number): Promise<Track> {
 /** Stream decriptato dal primo account che risponde, nella qualita' chiesta. */
 export async function fetchStream(deezerId: string | number, quality: Quality, avoid?: number): Promise<DeezerStream> {
 	return withAccount(async (client, account) => {
-		const res = (await client.getByUrl(
-			`https://www.deezer.com/track/${deezerId}`
-		)) as TrackGetByUrlResponse
-		capQuality(account, quality)
 		// la dimensione si chiede prima di aprire lo stream, cosi' la risposta
-		// puo' partire subito con il Content-Length giusto
-		const data = await trackData(client, deezerId).catch(() => undefined)
+		// puo' partire subito con il Content-Length giusto. Both calls at once: one round trip
+		// less (~120 ms through the VPN) before every cold song's first byte
+		const [res, first] = await Promise.all([
+			client.getByUrl(`https://www.deezer.com/track/${deezerId}`) as Promise<TrackGetByUrlResponse>,
+			trackData(client, deezerId).catch(() => undefined)
+		])
+		// lucida may have renewed the session meanwhile: once more with the new token
+		const data = first ?? (await trackData(client, deezerId).catch(() => undefined))
+		capQuality(account, quality)
 		const { quality: delivered, size } = expected(client.availableFormats, data)
 		const stream = await res.getStream()
 		return { ...stream, sizeBytes: size && size > 0 ? size : undefined, quality: delivered, account: account.name, accountId: account.id }
