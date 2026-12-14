@@ -94,7 +94,7 @@
 		class:blocked={off}
 		class:current
 		class:selected={select?.on}
-		class:withplays={!!plays}
+		class:withplays={plays !== undefined}
 		role="button"
 		tabindex="0"
 		draggable={!!select}
@@ -120,7 +120,8 @@
 				</p>
 			</div>
 		</div>
-		{#if plays}<span class="dplays">{plays.toLocaleString(lang)}</span>
+		<!-- a popular song with few plays keeps its column, empty, like Spotify -->
+		{#if plays !== undefined}<span class="dplays">{plays ? plays.toLocaleString(lang) : ''}</span>
 		{:else if look === 'art' && song.album}
 			<button class="dalbum link ellipsis" onclick={(e) => (e.stopPropagation(), song.albumId && go({ name: 'album', id: song.albumId }))}>{song.album}</button>
 		{:else}<span class="dalbum"></span>{/if}
@@ -251,15 +252,15 @@
 	.dsave, .dmore { opacity: 0; }
 	.dsave.on, .dsave.always { opacity: 1; }
 	.drow:hover .dsave, .drow:hover .dmore { opacity: 1; }
-	/* gli ascolti in una colonna stretta a destra: il titolo si prende il resto */
-	.drow.withplays { grid-template-columns: 32px minmax(0, 1fr) 128px 32px 52px 32px; }
-	.dplays { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
+	/* the plays where the album would be, like Spotify */
+	.dplays { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 	.dur { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
 	.icon:hover { color: var(--text); }
 	/* colonna centrale stretta (pannelli aperti su uno schermo piccolo): via l'album */
 	@container (max-width: 620px) {
 		.drow { grid-template-columns: 32px minmax(0, 1fr) 32px 52px 32px; }
 		.dalbum { display: none; }
+		.drow.withplays { grid-template-columns: 32px minmax(0, 1fr) auto 32px 52px 32px; }
 	}
 	.sug { color: var(--text); }
 	.sub .smart-badge { margin-right: 0; }

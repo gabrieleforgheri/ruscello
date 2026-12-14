@@ -8,6 +8,8 @@
 	import { go } from '../lib/router.svelte.ts'
 	import { css, tintOf } from '../lib/color.ts'
 	import { lang, t } from '../lib/i18n.ts'
+	import { norm } from '../lib/sorting.ts'
+	import { layout } from '../lib/layout.svelte.ts'
 	import { handleCollectionMenu } from '../lib/menus.ts'
 	import TopBar from '../components/TopBar.svelte'
 	import SongRow from '../components/SongRow.svelte'
@@ -15,6 +17,7 @@
 	import Icon from '../components/Icon.svelte'
 	import Shelf from '../components/Shelf.svelte'
 	import Card from '../components/Card.svelte'
+	import Cover from '../components/Cover.svelte'
 	import SectionHeader from '../components/SectionHeader.svelte'
 	import CollectionActions from '../components/CollectionActions.svelte'
 	import Failed from '../components/Failed.svelte'
@@ -35,7 +38,8 @@
 	let tint = $state('#3a3a3a')
 	// ascoltatori mensili e ascolti dei brani, da Spotify (src/spotify.ts sul server),
 	// with the artist's Spotify header, gallery and biography
-	let stats = $state<About & { plays: Record<string, number>; header?: string }>({ plays: {} })
+	type Pick = { type: string; title: string; subtitle: string; comment?: string; cover?: string; image?: string }
+	let stats = $state<About & { plays: Record<string, number>; header?: string; color?: string; pick?: Pick }>({ plays: {} })
 	// il corpo aspetta popolari e ascolti (questi al massimo un secondo e mezzo):
 	// prima i brani comparivano con "artista • album", gli album salivano e un
 	// attimo dopo tutto cambiava forma
@@ -81,9 +85,19 @@
 	})
 	const context = $derived({ kind: 'artist' as const, title: artist?.name ?? '', id })
 	const followed = $derived(library.has(id))
+	// Spotify's "Artist pick", only when it is something we can open: one of their releases or songs
+	const picked = $derived.by(() => {
+		const p = stats.pick
+		if (!p) return
+		const album = p.type === 'ALBUM' ? albums.find((a) => norm(a.name) === norm(p.title)) : undefined
+		if (album) return { ...p, coverArt: album.coverArt, open: () => go({ name: 'album', id: album.id }) }
+		const i = p.type === 'TRACK' ? top.findIndex((s) => norm(s.title) === norm(p.title)) : -1
+		if (i >= 0) return { ...p, coverArt: top[i]!.coverArt, open: () => player.playList(top, i, context) }
+	})
 	const setTint = getContext<((c: string) => void) | undefined>('tinta-pagina')
 	$effect(() => setTint?.(tint))
-	const HEADER = 340
+	// Spotify's header is a little taller on the computer
+	const HEADER = $derived(layout.desktop ? 372 : 340)
 	const progress = $derived(Math.min(1, Math.max(0, (scrollY - HEADER * 0.62) / 60)))
 	// tirando giu' in cima la foto si allunga invece di staccarsi
 	const stretch = $derived(Math.max(0, -scrollY))
@@ -112,28 +126,54 @@
 		<div class="shade"></div>
 		<div class="name">
 			<h1>{artist?.name ?? ''}</h1>
-			{#if stats.listeners}<p class="listeners">{t('{0} ascoltatori mensili', new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 }).format(stats.listeners))}</p>{/if}
+			<!-- the whole number on the computer, short on the phone, like Spotify -->
+			{#if stats.listeners}<p class="listeners">{t('{0} ascoltatori mensili', new Intl.NumberFormat(lang, layout.desktop ? {} : { notation: 'compact', maximumFractionDigits: 1 }).format(stats.listeners))}</p>{/if}
 		</div>
 	</header>
-	<div class="actions">
-		{#if artist}
-			<button class="pill press-soft" class:on={followed} onclick={() => artist && library.toggle({ kind: 'artist', value: artist })}>{followed ? t('Segui già') : t('Segui')}</button>
-			<button class="icon press" onclick={(e) => artist && handleCollectionMenu(e, { kind: 'artist', value: artist }, { onpage: true })} aria-label={t('Altre opzioni')}><Icon name="more" size={22} /></button>
-		{/if}
-		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(false)} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" size={24} /></button>
-		<span class="grow"></span>
-		<PlayButton playing={player.isFrom(context) && player.playing} disabled={!topReady} onclick={() => player.playFrom(context, top)} />
+	{#snippet follow()}
+		{#if artist}<button class="pill press-soft" class:on={followed} onclick={() => artist && library.toggle({ kind: 'artist', value: artist })}>{followed ? t('Segui già') : t('Segui')}</button>{/if}
+	{/snippet}
+	{#snippet more(size: number)}
+		{#if artist}<button class="icon press" onclick={(e) => artist && handleCollectionMenu(e, { kind: 'artist', value: artist }, { onpage: true })} aria-label={t('Altre opzioni')}><Icon name="more" {size} /></button>{/if}
+	{/snippet}
+	{#snippet shuffle(size: number)}
+		<button class="icon press" class:on={player.q.shuffle} onclick={() => player.toggleShuffle(false)} aria-label={t('Riproduzione casuale')}><Icon name="shuffle" {size} /></button>
+	{/snippet}
+	{#snippet play(size: number)}
+		<PlayButton {size} playing={player.isFrom(context) && player.playing} disabled={!topReady} onclick={() => player.playFrom(context, top)} />
+	{/snippet}
+	<!-- Spotify's order: on the computer play first, then shuffle, follow and more; on the phone play on the right -->
+	<div class="below" style:--band={stats.color ?? tint}>
+		<div class="actions">
+			{#if layout.desktop}
+				{@render play(56)}{@render shuffle(32)}{@render follow()}{@render more(28)}
+			{:else}
+				{@render follow()}{@render more(22)}{@render shuffle(24)}<span class="grow"></span>{@render play(52)}
+			{/if}
+		</div>
 	</div>
 	{#if topReady && statsReady}
 	{#if top.length}
 		<section class="popular">
 			<h2>{t('Popolari')}</h2>
 			{#each showAll ? top : top.slice(0, 5) as song, i (song.id)}
-				<SongRow {song} look="ranked" rank={i + 1} plays={stats.plays[song.id]} onplay={() => player.playList(top, i, context)} select={sel.row(i)} />
+				<SongRow {song} look="ranked" rank={i + 1} plays={stats.plays[song.id] ?? 0} onplay={() => player.playList(top, i, context)} select={sel.row(i)} />
 			{/each}
 			{#if top.length > 5}
 				<button class="more" onclick={() => (showAll = !showAll)}>{showAll ? t('Mostra meno') : t('Vedi altro')}</button>
 			{/if}
+		</section>
+	{/if}
+	{#if picked}
+		<section>
+			<SectionHeader title={t("Scelta dell'artista")} />
+			<button class="pick press-soft" style:background-image={picked.image ? `linear-gradient(transparent 30%, rgb(0 0 0 / 0.7)), url("${picked.image}")` : undefined} onclick={picked.open}>
+				{#if picked.comment}<span class="says">{#if stats.avatar}<img src={stats.avatar} alt="" />{/if}{picked.comment}</span>{/if}
+				<span class="what">
+					<span class="thumb"><Cover id={picked.coverArt} size={160} /></span>
+					<span><b class="ellipsis">{picked.title}</b><span class="ellipsis">{picked.subtitle}</span></span>
+				</span>
+			</button>
 		</section>
 	{/if}
 	{#if full.length}{@render albumShelf(t('Album'), full)}{/if}
@@ -183,7 +223,20 @@
 	.icon { color: var(--text-2); display: grid; place-items: center; }
 	.icon.on { color: var(--accent); }
 	.grow { flex: 1; }
+	:global(html.desktop) .actions { gap: 26px; padding: 24px 24px; }
+	:global(html.desktop) .pill { font-size: 14px; padding: 6px 16px; }
+	/* the band in the header's colour, fading into the page behind buttons and popular songs */
+	.below { position: relative; }
+	:global(html.desktop) .below::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 240px; pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--band) 45%, var(--base)), var(--base)); }
+	.pick { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; width: min(345px, calc(100% - 2 * var(--pad))); aspect-ratio: 16 / 10; margin: 0 var(--pad); padding: 14px; border-radius: 8px; background: var(--surface-highlight) center / cover; text-align: left; }
+	.says { align-self: flex-start; display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 12px 6px 6px; border-radius: 999px; background: #fff; color: #000; font-size: 13px; }
+	.says img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+	.what { margin-top: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
+	.what > span:last-child { min-width: 0; display: flex; flex-direction: column; font-size: 13px; color: var(--text-2); }
+	.what b { font-size: 15px; color: var(--text); }
+	.thumb { width: 56px; flex: none; }
 	.popular h2 { font-size: 18px; font-weight: 700; padding: 0 var(--pad); margin-bottom: 6px; }
 	.more { margin: 8px var(--pad) 0; font-size: 13px; font-weight: 700; color: var(--text-2); }
 	section { position: relative; margin-bottom: var(--section); }
+	.below + section { z-index: 1; }
 </style>
