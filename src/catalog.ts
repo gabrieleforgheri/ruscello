@@ -118,6 +118,25 @@ async function gate<T>(fn: () => Promise<T>): Promise<T> {
 	}
 }
 
+// Background work (matching artists on Spotify) shares Deezer's quota with search: it goes
+// only when nobody else has asked Deezer for its whole 5 s window, one call at a time.
+const background = new AsyncLocalStorage<true>()
+let lastForeground = 0
+let lastBackground = 0
+
+/** Runs `fn` so that its Deezer calls never compete with a search, and leave no memo behind. */
+export const inBackground = <T>(fn: () => Promise<T>) => cancellation.exit(() => background.run(true, fn))
+
+async function turn() {
+	if (!background.getStore()) return void (lastForeground = Date.now())
+	for (;;) {
+		const wait = Math.max(lastForeground + 5000, lastBackground + param('deezerBackgroundGapMs')) - Date.now()
+		if (wait <= 0) break
+		await new Promise((r) => setTimeout(r, wait).unref())
+	}
+	lastBackground = Date.now()
+}
+
 /* Memoria breve delle risposte: chi scrive lettera per lettera, o apre il
  * popup di Feishin e poi la pagina dei risultati, rifa' le stesse chiamate a
  * pochi secondi di distanza. Dieci minuti bastano a coprirle senza servire
@@ -169,6 +188,8 @@ async function dz<T>(path: string): Promise<T> {
 	if (hit !== undefined) return JSON.parse(hit) as T
 	const signal = cancellation.getStore()
 	signal?.throwIfAborted()
+	// before the gate: a waiting background call holds no slot
+	await turn()
 	return gate(async () => {
 		// una ricerca superata non consuma quota: se e' stata annullata mentre
 		// aspettava il suo turno, la chiamata non parte proprio
@@ -205,7 +226,8 @@ async function dz<T>(path: string): Promise<T> {
 				body = { error: { type: 'Exception', message: `quota (HTTP ${res.status}, risposta non JSON)` } }
 			}
 			if (!body?.error) {
-				store(path, text)
+				// thousands of rechecks would push the Home's answers out of the disk memo
+				if (!background.getStore()) store(path, text)
 				return body as T
 			}
 			if (body.error.type === 'Exception' && /quota/i.test(body.error.message ?? '')) {
@@ -515,6 +537,28 @@ export async function getArtistTop(id: string, limit = 50): Promise<CTrack[]> {
 	const tracks = (raw.data ?? []).map((t) => toTrack(t))
 	rememberAll(tracks)
 	return tracks
+}
+
+/** `getArtistTop`, or for the small artists Deezer ranks nothing for, the songs of their
+ *  latest releases. Not in `getArtistTop`, which search calls: this one costs more requests. */
+export async function artistPopular(id: string, limit = 50): Promise<CTrack[]> {
+	const top = await getArtistTop(id, limit)
+	if (top.length) return top
+	const albums = (await getArtist(id))?.albums ?? []
+	const latest = albums.toSorted((a, b) => (b.year ?? 0) - (a.year ?? 0)).slice(0, param('artistPopularReleases'))
+	const found = await Promise.all(latest.map((a) => getAlbum(a.id).catch(() => undefined)))
+	return found
+		.flatMap((a) => a?.tracks ?? [])
+		.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
+		.slice(0, limit)
+}
+
+/** The ISRC of the first song of an artist's first releases: what proves who they are elsewhere. */
+export async function releaseIsrcs(deezerId: string, count: number): Promise<string[]> {
+	// the same path as getArtist, so the artist page pays for it once
+	const albums = await dz<{ data?: Raw[] }>(`/artist/${deezerId}/albums?limit=100`)
+	const firsts = await Promise.all((albums.data ?? []).slice(0, count).map((a) => dz<{ data?: Raw[] }>(`/album/${a.id}/tracks?limit=1`)))
+	return firsts.flatMap((t) => (t.data?.[0]?.isrc ? [String(t.data[0].isrc)] : []))
 }
 
 export async function getSimilarArtists(id: string, limit = 20): Promise<CArtist[]> {

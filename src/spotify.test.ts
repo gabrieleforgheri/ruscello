@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canvasRequest, canvasUrl, nameKey, parseArtistPage, parseCredits, parseKworb, parseSearch, parseVisuals, persistedHash, sameName, searchBundle, searchCover, titleKey, totp, totpKey } from './spotify.ts'
+import { canvasRequest, canvasUrl, nameKey, parseArtistPage, parseCredits, parseKworb, parseSearch, parseVisuals, persistedHash, provenArtist, sameName, searchBundle, searchCover, titleKey, totp, totpKey } from './spotify.ts'
 
 test('Spotify: ascoltatori e brani dallo stato iniziale della pagina artista', () => {
 	const state = { entities: { items: { 'spotify:artist:A': { stats: { monthlyListeners: 4941393 }, discography: { topTracks: { items: [{ track: { name: 'Brivido', playcount: '167563344' } }] } } } } } }
@@ -115,4 +115,22 @@ test('Spotify search: title, primary artist and length of each track, only strin
 	assert.equal(parseSearch({ errors: [] }), undefined)
 	const lyric = { data: { searchV2: { tracksV2: { items: [{ ...item('Non guardarmi così', 'Sfera Ebbasta'), matchedFields: ['LYRICS'] }] } } } }
 	assert.equal(parseSearch(lyric)!.tracks[0]!.lyrics, true)
+})
+
+test('an artist is proven by the recordings: one with that name among them, or nobody', () => {
+	const one = { name: 'Nova', id: 'f' }
+	const other = { name: 'Nova', id: 'b' }
+	assert.equal(provenArtist([[one], [one, { name: 'Guest', id: 'g' }], []], 'nova'), 'f')
+	// a catalogue page mixing namesakes, or recordings Spotify does not have
+	assert.equal(provenArtist([[one], [other]], 'Nova'), null)
+	assert.equal(provenArtist([[], []], 'Nova'), null)
+})
+
+test('artist visuals: the header colour and the artist pick', () => {
+	const v = parseVisuals({ data: { artistUnion: {
+		visualIdentity: { wideFullBleedImage: { extractedColorSet: { highContrast: { backgroundBase: { red: 135, green: 59, blue: 0 } } } } },
+		profile: { pinnedItem: { type: 'ALBUM', title: 'Night Sky', subtitle: 'Single', comment: '', itemV2: { data: { coverArt: { sources: [{ url: 'https://i.scdn.co/image/c', width: 300 }] } } } } }
+	} } })
+	assert.equal(v.color, 'rgb(135 59 0)')
+	assert.deepEqual(v.pick, { type: 'ALBUM', title: 'Night Sky', subtitle: 'Single', comment: undefined, cover: 'https://i.scdn.co/image/c', image: undefined })
 })

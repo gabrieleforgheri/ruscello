@@ -250,7 +250,7 @@ export function subsonicRouter(): Router {
 		// get the exact name match when there is one.
 		const hits = str(req, 'id') ? [] : (await catalog.search(name, { artists: 5, albums: 0, tracks: 0, playlists: 0 })).artists
 		const id = str(req, 'id') || (hits.find((a) => norm(a.name) === norm(name)) ?? hits[0])?.id
-		const tracks = id ? await catalog.getArtistTop(id, num(req, 'count', 50)) : []
+		const tracks = id ? await catalog.artistPopular(id, num(req, 'count', 50)) : []
 		send(req, res, { topSongs: { song: await songs(tracks, ctx) } })
 	})
 

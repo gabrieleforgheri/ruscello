@@ -46,21 +46,21 @@ function mb(path: string): Promise<any> {
 
 /* Deezer artist → Spotify artist and its avatar, in `spotify_artists`: every
  * artist list shows the avatar, so it must be known without asking anyone. */
-type Known = { spotifyId: string | null; avatar: string | null; at: number }
+type Known = { spotifyId: string | null; avatar: string | null; at: number; verified: boolean }
 let known: Map<string, Known> | undefined
 function table(): Map<string, Known> {
 	if (!known) {
 		known = new Map()
-		for (const r of getDb().prepare('SELECT deezer_id, spotify_id, avatar, checked_at FROM spotify_artists').all() as any[])
-			known.set(r.deezer_id, { spotifyId: r.spotify_id, avatar: r.avatar, at: r.checked_at })
+		for (const r of getDb().prepare('SELECT deezer_id, spotify_id, avatar, checked_at, verified FROM spotify_artists').all() as any[])
+			known.set(r.deezer_id, { spotifyId: r.spotify_id, avatar: r.avatar, at: r.checked_at, verified: !!r.verified })
 	}
 	return known
 }
-function remember(deezerId: string, spotifyId: string | null, avatar: string | null) {
-	table().set(deezerId, { spotifyId, avatar, at: Date.now() })
+function remember(deezerId: string, spotifyId: string | null, avatar: string | null, verified = true) {
+	table().set(deezerId, { spotifyId, avatar, at: Date.now(), verified })
 	getDb()
-		.prepare('INSERT OR REPLACE INTO spotify_artists (deezer_id, spotify_id, avatar, checked_at) VALUES (?, ?, ?, ?)')
-		.run(deezerId, spotifyId, avatar, Date.now())
+		.prepare('INSERT OR REPLACE INTO spotify_artists (deezer_id, spotify_id, avatar, checked_at, verified) VALUES (?, ?, ?, ?, ?)')
+		.run(deezerId, spotifyId, avatar, Date.now(), Number(verified))
 }
 const stale = (k: Known) => Date.now() - k.at > param('spotifyRecheckDays') * 24 * HOUR
 
@@ -74,25 +74,57 @@ export function sameName(items: { name: string; id: string }[], name: string): s
 	return same.length === 1 ? same[0]!.id : null
 }
 
+/** The Spotify artist who signs these recordings (searchTracks results, one list per ISRC):
+ *  exactly one with this name among them, else null. */
+export function provenArtist(found: { name: string; id: string }[][], name: string): string | null {
+	return sameName([...new Map(found.flat().map((a) => [a.id, a])).values()], name)
+}
+
+/* A name is not an identity (namesakes, and Spotify's search does not always list them all):
+ * the same recordings (ISRC) on both sides are. */
+async function artistByRecordings(deezerId: string, name: string): Promise<string | null> {
+	const isrcs = await catalog.releaseIsrcs(deezerId, param('spotifyProofReleases'))
+	return provenArtist(await Promise.all(isrcs.map(async (isrc) => (await spotifyTrack(isrc)).artists)), name)
+}
+
 /** L'artista Spotify di un artista Deezer, o null se MusicBrainz non lo sa
- *  (e, col nome, la ricerca di Spotify non da' un solo artista con quel nome). */
+ *  (e i suoi brani su Spotify non portano a un solo artista con quel nome). */
 export async function spotifyArtistId(deezerId: string, name?: string): Promise<string | null> {
 	const hit = table().get(deezerId)
 	// chi non c'e' si richiede dopo qualche giorno: su MusicBrainz i link si aggiungono
-	if (hit && (hit.spotifyId || !stale(hit))) return hit.spotifyId
-	const url = await mb(`url?resource=${encodeURIComponent(`https://www.deezer.com/artist/${deezerId}`)}&inc=artist-rels&fmt=json`)
-	const mbid = url?.relations?.find((r: any) => r.artist?.id)?.artist.id
-	const artist = mbid ? await mb(`artist/${mbid}?inc=url-rels&fmt=json`) : undefined
-	const links: string[] = (artist?.relations ?? []).map((r: any) => String(r.url?.resource ?? ''))
-	let id = links.map((u) => u.match(/open\.spotify\.com\/artist\/([A-Za-z0-9]{22})/)?.[1]).find(Boolean) ?? null
-	if (!id && name && getSetting('spotifyNameMatch') === 'si') {
-		const body = await pathfinder('searchArtists', { searchTerm: name, offset: 0, limit: 10, numberOfTopResults: 5, includeAudiobooks: false, includePreReleases: false })
-		const items: any[] | undefined = body?.data?.searchV2?.artists?.items
-		if (!items) throw new Error('spotify searchArtists')
-		id = sameName(items.map((i) => ({ name: String(i?.data?.profile?.name ?? ''), id: String(i?.data?.uri ?? '').split(':')[2] ?? '' })), name)
+	if (hit && (hit.spotifyId || !stale(hit))) {
+		// matched by name alone: served as it is, checked again behind
+		if (!hit.verified && name) recheckLater(deezerId, name)
+		return hit.spotifyId
 	}
+	return match(deezerId, name, true)
+}
+
+/** `waited`: someone is waiting for the answer, so the recordings are asked alongside MusicBrainz. */
+async function match(deezerId: string, name: string | undefined, waited = false): Promise<string | null> {
+	const byName = name && getSetting('spotifyNameMatch') === 'si' ? name : undefined
+	const early = byName && waited ? artistByRecordings(deezerId, byName) : undefined
+	early?.catch(() => {})
+	let id: string | null = null
+	let down: unknown
+	try {
+		const url = await mb(`url?resource=${encodeURIComponent(`https://www.deezer.com/artist/${deezerId}`)}&inc=artist-rels&fmt=json`)
+		const mbid = url?.relations?.find((r: any) => r.artist?.id)?.artist.id
+		const artist = mbid ? await mb(`artist/${mbid}?inc=url-rels&fmt=json`) : undefined
+		const links: string[] = (artist?.relations ?? []).map((r: any) => String(r.url?.resource ?? ''))
+		id = links.map((u) => u.match(/open\.spotify\.com\/artist\/([A-Za-z0-9]{22})/)?.[1]).find(Boolean) ?? null
+	} catch (e) {
+		down = e
+	}
+	if (!id && byName) id = await (early ?? artistByRecordings(deezerId, byName))
+	// MusicBrainz busy and the recordings say nothing: not "not found", asked again next time
+	if (!id && down) throw down
 	// without the name the search was not tried: "not found" would be premature
-	if (id || name || getSetting('spotifyNameMatch') !== 'si') remember(deezerId, id, hit?.avatar ?? null)
+	if (id || name || getSetting('spotifyNameMatch') !== 'si') {
+		const old = table().get(deezerId)
+		if (old && old.spotifyId !== id) stats.delete(`ar-${deezerId}`)
+		remember(deezerId, id, old?.spotifyId === id ? old.avatar : null)
+	}
 	return id
 }
 
@@ -199,10 +231,12 @@ export async function artistStats(artistId: string): Promise<ArtistStats> {
 	const [spotifyHtml, kworbHtml, top, look] = await Promise.all([
 		page(`https://open.spotify.com/artist/${spotifyId}`),
 		page(`https://kworb.net/spotify/artist/${spotifyId}_songs.html`),
-		catalog.getArtistTop(artistId, 50).catch(() => []),
+		catalog.artistPopular(artistId, 50).catch(() => []),
 		artistVisuals(spotifyId).catch((e) => void console.warn('visuals:', artistId, (e as Error).message))
 	])
-	if (look?.avatar) remember(deezerId, spotifyId, look.avatar)
+	// matched again while we were asking: these numbers are someone else's, not kept
+	const same = () => table().get(deezerId)?.spotifyId === spotifyId
+	if (look?.avatar && same()) remember(deezerId, spotifyId, look.avatar, table().get(deezerId)!.verified)
 	const spotify = spotifyHtml ? parseArtistPage(spotifyHtml, spotifyId) : { tracks: [] }
 	const byTitle = new Map<string, number>()
 	// kworb ha anche le versioni (live, remix): vale la piu' ascoltata
@@ -214,7 +248,7 @@ export async function artistStats(artistId: string): Promise<ArtistStats> {
 		if (n) plays[t.id] = n
 	}
 	const value = { listeners: spotify.listeners, plays, ...look }
-	if (spotifyHtml) stats.set(artistId, { value, at: Date.now() })
+	if (spotifyHtml && same()) stats.set(artistId, { value, at: Date.now() })
 	return value
 }
 
@@ -341,7 +375,9 @@ function widest(sources: unknown): string | undefined {
 	return spotifyImage(sources.filter((s) => spotifyImage(s?.url)).sort((a, b) => size(b) - size(a))[0]?.url)
 }
 
-export type Visuals = { avatar?: string; header?: string; gallery: string[]; bio?: string }
+/** The "Artist pick": what the artist pinned on their page. */
+export type Pick = { type: string; title: string; subtitle: string; comment?: string; cover?: string; image?: string }
+export type Visuals = { avatar?: string; header?: string; gallery: string[]; bio?: string; color?: string; pick?: Pick }
 
 /** queryArtistOverview → avatar (≤640), the wide header (≤2660×1140), the gallery
  *  and the biography as plain text (Spotify links artists and albums in it). */
@@ -349,7 +385,22 @@ export function parseVisuals(body: any): Visuals {
 	const a = body?.data?.artistUnion
 	const gallery: string[] = (a?.visuals?.gallery?.items ?? []).map((i: any) => widest(i?.sources)).filter(Boolean)
 	const bio = String(a?.profile?.biography?.text ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim()
-	return { avatar: widest(a?.visuals?.avatarImage?.sources), header: widest(a?.headerImage?.data?.sources), gallery, bio: bio || undefined }
+	const out: Visuals = { avatar: widest(a?.visuals?.avatarImage?.sources), header: widest(a?.headerImage?.data?.sources), gallery, bio: bio || undefined }
+	// the band under the header, in the header's colour
+	const c = a?.visualIdentity?.wideFullBleedImage?.extractedColorSet?.highContrast?.backgroundBase
+	if ([c?.red, c?.green, c?.blue].every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) out.color = `rgb(${c.red} ${c.green} ${c.blue})`
+	const p = a?.profile?.pinnedItem
+	const text = (x: unknown) => (typeof x === 'string' ? x.slice(0, 300) : '')
+	if (p && text(p.title))
+		out.pick = {
+			type: text(p.type),
+			title: text(p.title),
+			subtitle: text(p.subtitle),
+			comment: text(p.comment) || undefined,
+			cover: widest(p.itemV2?.data?.coverArt?.sources),
+			image: spotifyImage(p.backgroundImageV2?.data?.sources?.[0]?.url)
+		}
+	return out
 }
 
 async function artistVisuals(spotifyId: string): Promise<Visuals> {
@@ -364,13 +415,15 @@ export const searchCover = (items: any[]) => widest(items[0]?.item?.data?.albumO
 // gli id Spotify di un ISRC non cambiano: senza scadenza. Sono piu' d'uno
 // (singolo, album, deluxe, raccolte) e il Canvas sta su uno solo, mentre la
 // ricerca mette spesso prima il singolo: si chiedono tutti in una richiesta
-const trackIds = new Map<string, { ids: string[]; cover?: string }>()
-async function spotifyTrack(isrc: string): Promise<{ ids: string[]; cover?: string }> {
+type Recording = { ids: string[]; cover?: string; artists: { name: string; id: string }[] }
+const trackIds = new Map<string, Recording>()
+async function spotifyTrack(isrc: string): Promise<Recording> {
 	if (trackIds.has(isrc)) return trackIds.get(isrc)!
 	const body = await pathfinder('searchTracks', { searchTerm: `isrc:${isrc}`, offset: 0, limit: 10, numberOfTopResults: 5, includeAudiobooks: false, includePreReleases: false })
-	const items: { item?: { data?: { uri?: string } } }[] | undefined = body?.data?.searchV2?.tracksV2?.items
+	const items: { item?: { data?: { uri?: string; artists?: { items?: { uri?: string; profile?: { name?: string } }[] } } } }[] | undefined = body?.data?.searchV2?.tracksV2?.items
 	if (!items) throw new Error('spotify search')
-	const hit = { ids: items.map((i) => i.item?.data?.uri?.split(':')[2]).filter((id): id is string => !!id), cover: searchCover(items) }
+	const artists = items.flatMap((i) => i.item?.data?.artists?.items ?? []).map((a) => ({ name: String(a.profile?.name ?? ''), id: a.uri?.split(':')[2] ?? '' }))
+	const hit = { ids: items.map((i) => i.item?.data?.uri?.split(':')[2]).filter((id): id is string => !!id), cover: searchCover(items), artists }
 	trackIds.set(isrc, hit)
 	return hit
 }
@@ -381,30 +434,47 @@ const spotifyTrackIds = async (isrc: string) => (await spotifyTrack(isrc)).ids
  * artists are looked up in the background, one at a time (MusicBrainz wants
  * one request a second), so no list waits: the first time they show Deezer's. */
 
+// artists never looked up, and (behind them) rows matched by name to check again
 const queue = new Map<string, string>()
+const rechecks = new Map<string, string>()
 let draining = false
-let spent = { hour: 0, n: 0 }
+let spent = { hour: 0, n: 0, again: 0 }
 
-function budgetLeft() {
+function budget() {
 	const hour = Math.floor(Date.now() / HOUR)
-	if (spent.hour !== hour) spent = { hour, n: 0 }
-	return param('spotifyLookupsPerHour') - spent.n
+	if (spent.hour !== hour) spent = { hour, n: 0, again: 0 }
+	return { fresh: param('spotifyLookupsPerHour') - spent.n, again: param('spotifyRechecksPerHour') - spent.again }
+}
+
+function recheckLater(deezerId: string, name: string) {
+	if (rechecks.has(deezerId) || rechecks.size >= budget().again) return
+	rechecks.set(deezerId, name)
+	void drain()
 }
 
 async function drain() {
 	if (draining) return
 	draining = true
 	try {
-		for (const [deezerId, name] of queue) {
-			queue.delete(deezerId)
-			if (budgetLeft() <= 0) break
-			spent.n++
+		while (queue.size || rechecks.size) {
+			const from = queue.size ? queue : rechecks
+			const [deezerId, name] = from.entries().next().value!
+			const left = budget()
+			if ((from === queue ? left.fresh : left.again) <= 0) {
+				from.clear()
+				continue
+			}
+			from === queue ? spent.n++ : spent.again++
 			try {
-				const id = await spotifyArtistId(deezerId, name)
-				if (id) remember(deezerId, id, (await artistVisuals(id)).avatar ?? null)
+				await catalog.inBackground(async () => {
+					const id = await match(deezerId, name)
+					if (id && !table().get(deezerId)?.avatar) remember(deezerId, id, (await artistVisuals(id)).avatar ?? null)
+				})
 			} catch (e) {
 				console.warn('artist photo:', deezerId, (e as Error).message)
 			}
+			// only now: while it was being looked up, nobody queues it again
+			from.delete(deezerId)
 		}
 	} finally {
 		draining = false
@@ -415,8 +485,9 @@ async function drain() {
 export function artistPhoto(a: catalog.CArtist): string | undefined {
 	if (getSetting('spotifyArtistPhotos') !== 'si' || !a.deezerId) return a.cover
 	const k = table().get(a.deezerId)
+	if (k && !k.verified) recheckLater(a.deezerId, a.name)
 	if (k?.avatar) return k.avatar
-	if ((!k || stale(k)) && !queue.has(a.deezerId) && queue.size < budgetLeft()) {
+	if ((!k || (k.verified && stale(k))) && !queue.has(a.deezerId) && queue.size < budget().fresh) {
 		queue.set(a.deezerId, a.name)
 		void drain()
 	}

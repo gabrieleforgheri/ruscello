@@ -302,6 +302,10 @@ function migrate() {
 	for (const [nome, tipo] of [['trial_start', 'TEXT'], ['trial_months', 'INTEGER'], ['added_by', 'TEXT'], ['added_email', 'TEXT'], ['added_at', 'INTEGER']])
 		if (!suAccount.some((c) => c.name === nome)) db.exec(`ALTER TABLE accounts ADD COLUMN ${nome} ${tipo}`)
 
+	// 1 = the Spotify artist was proven by the recordings; rows matched before (by name alone) are checked again
+	const spCols = db.prepare('PRAGMA table_info(spotify_artists)').all() as { name: string }[]
+	if (!spCols.some((c) => c.name === 'verified')) db.exec('ALTER TABLE spotify_artists ADD COLUMN verified INTEGER')
+
 	// the song's length, to tell a download slower than the song
 	const dlCols = db.prepare('PRAGMA table_info(download_log)').all() as { name: string }[]
 	if (!dlCols.some((c) => c.name === 'duration')) db.exec('ALTER TABLE download_log ADD COLUMN duration INTEGER')

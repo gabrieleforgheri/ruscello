@@ -234,7 +234,9 @@ export const PARAMS: Param[] = [
 	},
 
 	/* ---------- rete ---------- */
+	n({ key: 'artistPopularReleases', section: 'rete', group: 'API del catalogo', label: 'Popolari di un artista senza classifica: uscite lette', default: 10, min: 1, max: 30 }),
 	n({ key: 'deezerConcurrency', section: 'rete', group: 'API del catalogo', label: 'Chiamate contemporanee', default: 8, min: 1, help: 'Il catalogo concede circa 50 richieste ogni 5 secondi per IP.' }),
+	n({ key: 'deezerBackgroundGapMs', section: 'rete', group: 'API del catalogo', label: 'Pausa tra le richieste in sottofondo (ms)', default: 1000, min: 200, max: 10000, help: 'Il riconoscimento degli artisti parte solo quando nessuno usa il catalogo da 5 secondi, così non rallenta la ricerca.' }),
 	n({ key: 'deezerRetries', section: 'rete', group: 'API del catalogo', label: 'Tentativi quando il catalogo dice "quota"', default: 3, min: 1 }),
 	n({ key: 'deezerRetryDelayMs', section: 'rete', group: 'API del catalogo', label: 'Attesa fra i tentativi (ms, cresce a ogni tentativo)', default: 1500, min: 0 }),
 	n({
@@ -261,15 +263,17 @@ export const PARAMS: Param[] = [
 		help: 'La foto profilo di Spotify al posto di quella del catalogo, ovunque (anche nei client Subsonic). Un artista mai visto si cerca in sottofondo: la prima volta si vede ancora il catalogo.'
 	},
 	{
-		key: 'spotifyNameMatch', section: 'spotify', group: 'Foto', label: 'Se MusicBrainz non lo conosce, cerca l\'artista per nome', default: 'si', kind: 'select',
+		key: 'spotifyNameMatch', section: 'spotify', group: 'Foto', label: 'Se MusicBrainz non lo conosce, riconosci l\'artista dai suoi brani', default: 'si', kind: 'select',
 		options: [['si', 'Sì'], ['no', 'No']],
-		help: 'Si accetta solo se su Spotify c\'è un solo artista con lo stesso nome; con omonimi resta la foto del catalogo.'
+		help: 'Si cercano su Spotify le stesse registrazioni (ISRC) e si accetta l\'artista con lo stesso nome che le firma; se non ce n\'è uno solo resta la foto del catalogo.'
 	},
 	{
 		key: 'spotifyCoverFallback', section: 'spotify', group: 'Foto', label: 'Copertina Spotify quando il catalogo non ne ha', default: 'si', kind: 'select',
 		options: [['si', 'Sì'], ['no', 'No']]
 	},
 	n({ key: 'spotifyLookupsPerHour', section: 'spotify', group: 'Foto', label: 'Artisti cercati in sottofondo al massimo all\'ora', default: 600, min: 0, max: 3600, help: '0 = nessuna ricerca in sottofondo.' }),
+	n({ key: 'spotifyProofReleases', section: 'spotify', group: 'Foto', label: 'Uscite confrontate per riconoscere un artista', default: 3, min: 1, max: 10 }),
+	n({ key: 'spotifyRechecksPerHour', section: 'spotify', group: 'Foto', label: 'Abbinamenti vecchi ricontrollati al massimo all\'ora', default: 300, min: 0, max: 3600, help: 'Quelli fatti solo per nome: la foto resta finché non sono ricontrollati. 0 = mai.' }),
 	n({ key: 'spotifyRecheckDays', section: 'spotify', group: 'Foto', label: 'Artista senza foto Spotify: riprova dopo (giorni)', default: 1, min: 1, max: 30 }),
 	{
 		key: 'topCharts', section: 'spotify', group: 'Classifiche', label: 'Classifiche Top 50: paese = id della playlist di Spotify', kind: 'text',

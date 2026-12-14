@@ -284,8 +284,10 @@ function apiRouter() {
 
 	// gli ascolti di Spotify nella pagina di un artista (spotify.ts)
 	api.get('/artista/:id/ascolti', async (req, res) => {
-		res.set('Cache-Control', 'private, max-age=3600')
-		res.json(await artistStats(req.params.id).catch(() => ({ plays: {} })))
+		const found: Awaited<ReturnType<typeof artistStats>> = await artistStats(req.params.id).catch(() => ({ plays: {} }))
+		// an empty answer (a source down, not matched yet) is asked again, not kept an hour by the browser
+		res.set('Cache-Control', found.listeners === undefined && !found.header ? 'no-store' : 'private, max-age=3600')
+		res.json(found)
 	})
 
 	// il video in loop di Spotify dietro al player, quando c'e' (spotify.ts)
