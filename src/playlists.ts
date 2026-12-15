@@ -1,4 +1,4 @@
-import { getDb, getSetting, setSetting, transaction, type Playlist, type User } from './db.ts'
+import { getDb, getSetting, nextId, setSetting, transaction, type Playlist, type User } from './db.ts'
 import { dropCover, hasCover } from './covers.ts'
 import { cached, type CAlbum, type CTrack } from './catalog.ts'
 import { sign, verify } from './secrets.ts'
@@ -72,10 +72,10 @@ function writeTracks(playlistId: number, ids: string[]) {
 export function create(user: User, name: string, songIds: string[]): string {
 	return transaction(() => {
 		const now = Date.now()
-		const info = getDb()
-			.prepare('INSERT INTO playlists (user_id, name, public, created_at, changed_at) VALUES (?, ?, 0, ?, ?)')
-			.run(user.id, name, now, now)
-		const id = Number(info.lastInsertRowid)
+		const id = nextId('playlists')
+		getDb()
+			.prepare('INSERT INTO playlists (id, user_id, name, public, created_at, changed_at) VALUES (?, ?, ?, 0, ?, ?)')
+			.run(id, user.id, name, now, now)
 		writeTracks(id, songIds)
 		return String(id)
 	})

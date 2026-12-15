@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { dropCover } from './covers.ts'
 import { decrypt, encrypt } from './secrets.ts'
 import { DEFAULT_SETTINGS } from './params.ts'
 
@@ -311,6 +312,14 @@ function migrate() {
 	// the song's length, to tell a download slower than the song
 	const dlCols = db.prepare('PRAGMA table_info(download_log)').all() as { name: string }[]
 	if (!dlCols.some((c) => c.name === 'duration')) db.exec('ALTER TABLE download_log ADD COLUMN duration INTEGER')
+	// why it failed, for the dashboard
+	if (!dlCols.some((c) => c.name === 'error')) db.exec('ALTER TABLE download_log ADD COLUMN error TEXT')
+
+	// nextId: rows deleted before ids were counted are unknown, so the first time it skips well past them
+	for (const table of ['users', 'playlists'] as const) {
+		const top = usedIds(table)
+		setSetting(`lastId:${table}`, String(top && !getSetting(`lastId:${table}`) ? top + 1000 : top))
+	}
 
 	// La password di oggi diventa una app password chiamata "prima del
 	// portale": nessun client si accorge di niente, e ognuno la revoca quando
@@ -414,12 +423,28 @@ export function allSettings(): Record<string, string> {
 	return { ...DEFAULT_SETTINGS, ...Object.fromEntries(settingsRows()) }
 }
 
+/* ---------- ids ---------- */
+
+/** The highest id ever used in the table: SQLite gives a deleted last id to the next row. */
+function usedIds(table: 'users' | 'playlists'): number {
+	const { top } = getDb().prepare(`SELECT coalesce(max(id), 0) AS top FROM ${table}`).get() as { top: number }
+	return Math.max(top, Number(getSetting(`lastId:${table}`)) || 0)
+}
+
+/** An id never used before: what is still tied to a deleted one (a session, a playlist's share
+ *  key, a copy in memory) must not open the new row. migrate() counts the rows already there. */
+export function nextId(table: 'users' | 'playlists'): number {
+	const id = usedIds(table) + 1
+	setSetting(`lastId:${table}`, String(id))
+	return id
+}
+
 /* ---------- users ---------- */
 
 export function createUser(username: string, password: string, isAdmin: boolean): User {
 	getDb()
-		.prepare('INSERT INTO users (username, password_enc, is_admin, created_at) VALUES (?, ?, ?, ?)')
-		.run(username, encrypt(password), isAdmin ? 1 : 0, Date.now())
+		.prepare('INSERT INTO users (id, username, password_enc, is_admin, created_at) VALUES (?, ?, ?, ?, ?)')
+		.run(nextId('users'), username, encrypt(password), isAdmin ? 1 : 0, Date.now())
 	return getUser(username)!
 }
 
@@ -454,8 +479,9 @@ export function setUserAvatar(id: number, avatar: string | null) {
 }
 
 export function deleteUser(id: number) {
+	const d = getDb()
+	const playlists = d.prepare('SELECT id FROM playlists WHERE user_id = ?').all(id) as { id: number }[]
 	transaction(() => {
-		const d = getDb()
 		d.prepare('DELETE FROM users WHERE id = ?').run(id)
 		d.prepare('DELETE FROM stars WHERE user_id = ?').run(id)
 		d.prepare('DELETE FROM plays WHERE user_id = ?').run(id)
@@ -463,7 +489,15 @@ export function deleteUser(id: number) {
 		d.prepare('DELETE FROM ratings WHERE user_id = ?').run(id)
 		d.prepare('DELETE FROM user_prefs WHERE user_id = ?').run(id)
 		d.prepare('DELETE FROM hidden WHERE user_id = ?').run(id)
+		d.prepare('DELETE FROM app_passwords WHERE user_id = ?').run(id)
+		d.prepare('DELETE FROM web_sessions WHERE user_id = ?').run(id)
+		d.prepare('DELETE FROM playlist_tracks WHERE playlist_id IN (SELECT id FROM playlists WHERE user_id = ?)').run(id)
+		d.prepare('DELETE FROM playlists WHERE user_id = ?').run(id)
+		d.prepare('DELETE FROM blends WHERE owner = ? OR guest = ?').run(id, id)
+		d.prepare('DELETE FROM settings WHERE key = ?').run(`playqueue:${id}`)
 	})
+	settingsMemo = undefined // the play queue too
+	for (const p of playlists) dropCover(p.id)
 }
 
 export function getUserPref(userId: number, key: string): string | undefined {
