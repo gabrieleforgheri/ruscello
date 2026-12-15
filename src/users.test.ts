@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import express from 'express'
 import { initSecrets } from './secrets.ts'
 import { createAppPassword, createUser, deleteUser, getDb, getSetting, getUser, getUserPref, initDb, setSetting, setUserEmail, setUserPref } from './db.ts'
-import { userForIdentity } from './portale.ts'
+import { portaleRouter, userForIdentity } from './portale.ts'
 import * as connect from './connect.ts'
 import * as jam from './jam.ts'
 import * as listens from './listens.ts'
@@ -137,6 +137,42 @@ test('who loses access is let go from the Jam and from Connect', async () => {
 		jam._reset()
 		connect._reset()
 		server.closeAllConnections()
+		server.close()
+	}
+})
+
+test('the portal exports and deletes a person, and never creates one', async () => {
+	const token = 't'.repeat(32)
+	const app = express()
+	app.use('/portale', express.json(), portaleRouter(token)!)
+	const server = app.listen(0)
+	try {
+		const call = (email: string, method = 'GET', bearer = token) =>
+			fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/portale/user?email=${encodeURIComponent(email)}`, { method, headers: { authorization: `Bearer ${bearer}` } })
+		const leaver = createUser('parte', 'secret-pw', false)
+		setUserEmail(leaver.id, 'parte@e.invalid')
+		const { password } = createAppPassword(leaver.id, 'iPhone') as { password: string }
+		playlists.create(leaver, 'mia', ['tr-1'])
+		const before = (getDb().prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n
+
+		assert.equal((await call('parte@e.invalid', 'GET', 'x'.repeat(32))).status, 401)
+		const unknown = await call('nessuno@e.invalid')
+		assert.deepEqual([unknown.status, await unknown.json()], [404, { error: 'unknown user' }])
+		assert.equal((await call('')).status, 404)
+		const text = await (await call(' PARTE@e.invalid')).text()
+		const data = JSON.parse(text)
+		assert.deepEqual([data.account.username, data.playlists[0].name, data.playlists[0].tracks[0].id, data.app_passwords[0].label], ['parte', 'mia', 'tr-1', 'iPhone'])
+		assert.ok(!text.includes(password) && !/password_enc|token_hash/.test(text), 'no secret in the file')
+		assert.equal((getDb().prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n, before)
+
+		const admin = createUser('capo', 'x', true)
+		setUserEmail(admin.id, 'capo@e.invalid')
+		assert.equal((await call('capo@e.invalid', 'DELETE')).status, 403)
+		assert.ok(getUser('capo'))
+		assert.equal((await call('parte@e.invalid', 'DELETE')).status, 200)
+		assert.equal(getUser('parte'), undefined)
+		assert.equal((await call('parte@e.invalid', 'DELETE')).status, 404, 'asked again, it is simply gone')
+	} finally {
 		server.close()
 	}
 })

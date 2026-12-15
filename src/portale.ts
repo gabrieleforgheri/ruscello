@@ -6,7 +6,9 @@ import {
 	createUser,
 	deleteAppPassword,
 	deleteAppPasswordsOf,
+	deleteUser,
 	deleteWebSessionsOf,
+	exportUser,
 	usersWithEmail,
 	getUser,
 	getUserByEmail,
@@ -17,6 +19,7 @@ import {
 } from './db.ts'
 import * as connect from './connect.ts'
 import * as jam from './jam.ts'
+import * as listens from './listens.ts'
 import { dropCodes } from './sso.ts'
 import { importsOf, MAX_TRACKS, startImport } from './imports.ts'
 
@@ -242,6 +245,41 @@ export function portaleRouter(token = process.env.YG_PORTAL_TOKEN): Router | und
 				if (quante > 0) revocati.push({ username: u.username, credenziali: quante })
 			}
 			res.json({ autorizzati: autorizzate.size, revocati })
+		})
+	)
+
+	/* The person's own rights over their data (GDPR art. 15, 17, 20): the copy they download and the
+	 * deletion they asked for, 14 days before, on yrb4g.com (yG repo: lib/deletions.js and
+	 * deploy/bin/accounts.py, which calls this). Never `utente()` here: it creates who is missing. */
+	const known = (req: Request, res: Response): User | undefined => {
+		const u = getUserByEmail(String(req.query.email ?? '').trim().toLowerCase())
+		if (!u) res.status(404).json({ error: 'unknown user' })
+		return u
+	}
+
+	router.get(
+		'/user',
+		wrap((req, res) => {
+			const u = known(req, res)
+			if (u) res.json(exportUser(u))
+		})
+	)
+
+	router.delete(
+		'/user',
+		wrap((req, res) => {
+			const u = known(req, res)
+			if (!u) return
+			if (u.is_admin) {
+				res.status(403).json({ error: 'administrator' })
+				return
+			}
+			deleteUser(u.id)
+			dropCodes(u.id)
+			jam.disconnect(u.id)
+			connect.disconnect(u.id)
+			listens.forget(u.id)
+			res.json({ ok: true })
 		})
 	)
 

@@ -516,6 +516,30 @@ export function deleteUser(id: number) {
 	for (const p of playlists) dropCover(p.id)
 }
 
+/** Everything the database has about a user, for them to download (GDPR art. 15 and 20). Secrets stay
+ *  out: a password or a session token is not data about them, and the file ends up in a Downloads folder. */
+export function exportUser(u: User) {
+	const d = getDb()
+	const all = (sql: string) => d.prepare(sql).all(u.id) as Record<string, unknown>[]
+	const song = "e.name AS name, json_extract(e.json, '$.artist') AS artist"
+	const tracks = d.prepare(`SELECT t.entity_id AS id, ${song} FROM playlist_tracks t LEFT JOIN entities e ON e.id = t.entity_id WHERE t.playlist_id = ? ORDER BY t.pos`)
+	const { password_enc: _, ...account } = u as User & { password_enc?: string }
+	return {
+		account,
+		preferences: all('SELECT key, value FROM user_prefs WHERE user_id = ?'),
+		app_passwords: all('SELECT label, created_at, last_used_at FROM app_passwords WHERE user_id = ?'),
+		web_sessions: all('SELECT created_at, expires_at FROM web_sessions WHERE user_id = ?'),
+		playlists: all('SELECT id, name, comment, public, created_at, changed_at FROM playlists WHERE user_id = ?').map((p) => ({ ...p, tracks: tracks.all(Number(p.id)) })),
+		favourites: all(`SELECT s.*, ${song} FROM stars s LEFT JOIN entities e ON e.id = s.entity_id WHERE s.user_id = ?`),
+		ratings: all(`SELECT s.*, ${song} FROM ratings s LEFT JOIN entities e ON e.id = s.entity_id WHERE s.user_id = ?`),
+		play_counts: all(`SELECT s.*, ${song} FROM plays s LEFT JOIN entities e ON e.id = s.entity_id WHERE s.user_id = ?`),
+		listens: all(`SELECT s.*, ${song} FROM listens s LEFT JOIN entities e ON e.id = s.entity_id WHERE s.user_id = ? ORDER BY s.at`),
+		hidden: all(`SELECT s.*, ${song} FROM hidden s LEFT JOIN entities e ON e.id = s.entity_id WHERE s.user_id = ?`),
+		blends: all('SELECT created_at FROM blends WHERE ?1 IN (owner, guest)'),
+		play_queue: getSetting(`playqueue:${u.id}`) || null
+	}
+}
+
 export function getUserPref(userId: number, key: string): string | undefined {
 	return (getDb().prepare('SELECT value FROM user_prefs WHERE user_id = ? AND key = ?').get(userId, key) as { value: string } | undefined)?.value
 }
