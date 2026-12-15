@@ -59,14 +59,18 @@ export function wrappedFor(userId: number, now = Date.now()): Wrapped | 'buildin
 	const saved = getUserPref(userId, `wrapped:${year}`)
 	if (saved) {
 		const w = JSON.parse(saved) as Wrapped | { none: true; v: number }
-		if (w.v === VERSION) return 'none' in w ? undefined : w
+		// `none` is no longer written: the count below answers it, also after a settings change
+		if (w.v === VERSION && !('none' in w)) return w
 	}
+	// counted before saying 'building': the Home showed "getting your Wrapped ready…" to someone with
+	// too few listens, and it vanished a few seconds later (15/12/2026)
+	if (yearListens(userId, year).length < param('wrappedMinListens')) return undefined
 	const key = `${userId}:${year}`
 	if (!building.has(key))
 		building.set(
 			key,
 			build(userId, year)
-				.then((w) => setUserPref(userId, `wrapped:${year}`, JSON.stringify(w ?? { none: true, v: VERSION })))
+				.then((w) => setUserPref(userId, `wrapped:${year}`, JSON.stringify(w)))
 				.catch((e) => console.warn('wrapped:', userId, (e as Error).message))
 				.finally(() => building.delete(key))
 		)
@@ -168,9 +172,8 @@ export function listeningPlace(hours: number[], weekendShare: number): Place {
 	return peak
 }
 
-export async function build(userId: number, year: number): Promise<Wrapped | undefined> {
+async function build(userId: number, year: number): Promise<Wrapped> {
 	const ls = yearListens(userId, year)
-	if (ls.length < param('wrappedMinListens')) return undefined
 	const minutesOf = (l: stats.Listen) => l.track.duration / 60
 
 	const everySong = stats.top(ls, 'track', Infinity)
