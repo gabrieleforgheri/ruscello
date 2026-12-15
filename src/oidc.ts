@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { brand, ssoLogo } from './brand.ts'
 import { decrypt, encrypt } from './secrets.ts'
-import { getUser, param, userPassword } from './db.ts'
+import { getUser, listUsers, param, userPassword } from './db.ts'
 
 /** Accesso all'admin con authentik (OIDC, code flow), al posto della finestra
  *  HTTP Basic del browser.
@@ -73,12 +73,14 @@ export function cookies(req: Request): Record<string, string> {
 	return out
 }
 
+/** Every cookie is sealed with the same key, so each says which one it is: the login's short one,
+ *  which anyone gets, must not pass for an admin session. */
 export function sealed<T extends { exp: number }>(req: Request, name: string): T | undefined {
 	const raw = cookies(req)[name]
 	if (!raw) return undefined
 	try {
-		const value = JSON.parse(decrypt(raw)) as T
-		return value.exp > Date.now() ? value : undefined
+		const value = JSON.parse(decrypt(raw)) as T & { cookie?: string }
+		return value.cookie === name && value.exp > Date.now() ? value : undefined
 	} catch {
 		return undefined
 	}
@@ -93,7 +95,7 @@ export function seal<T extends { exp: number }>(res: Response, name: string, val
 	else
 		res.append(
 			'Set-Cookie',
-			`${name}=${encodeURIComponent(encrypt(JSON.stringify(value)))}; ${attrs}; Max-Age=${Math.round((value.exp - Date.now()) / 1000)}`
+			`${name}=${encodeURIComponent(encrypt(JSON.stringify({ ...value, cookie: name })))}; ${attrs}; Max-Age=${Math.round((value.exp - Date.now()) / 1000)}`
 		)
 }
 
@@ -212,7 +214,8 @@ function fromSite(req: Request) {
 /** Chi sta usando l'admin, o niente. */
 export function currentAdmin(req: Request): Session | undefined {
 	const session = sealed<Session>(req, COOKIE)
-	if (session) return session
+	// with a password, only as long as that user exists and is an admin
+	if (session && (session.via !== 'password' || listUsers().some((u) => u.is_admin && session.sub === `local:${u.id}`))) return session
 	if (fromSite(req)) {
 		// chi e' lo dice il sito, che l'ha autenticato: serve solo a mostrarlo
 		let name = 'yrb4g.com'

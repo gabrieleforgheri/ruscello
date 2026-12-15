@@ -112,3 +112,12 @@ test('il sito entra con il suo token, e solo con quello', async () => {
 test('un cookie alterato non apre niente', async () => {
 	assert.equal((await get('/admin/api/state', 'ruscello_admin=AAAA.BBBB.CCCC')).status, 401)
 })
+
+test('a cookie sealed for something else is not an admin session', async () => {
+	// what anyone gets, without logging in, by opening the login: same key, another purpose
+	const login = await fetch(`${base}/admin/auth/login`, { redirect: 'manual' })
+	const [name, value] = login.headers.getSetCookie()[0]!.split(';')[0]!.split('=') as [string, string]
+	assert.equal(name, 'ruscello_oidc')
+	const res = await fetch(`${base}/admin/api/state`, { headers: { cookie: `ruscello_admin=${value}` } })
+	assert.equal(res.status, 401)
+})

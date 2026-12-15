@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import express from 'express'
 import { initSecrets } from './secrets.ts'
-import { createUser, initDb, setSetting } from './db.ts'
+import { createUser, deleteUser, initDb, setSetting } from './db.ts'
 import { authRouter, requireAdmin } from './oidc.ts'
 import { accentFromCss, homeFromIssuer } from './brand.ts'
 
@@ -48,6 +48,15 @@ test('the right admin password opens a session and goes back where it was', asyn
 	assert.equal(res.status, 303)
 	assert.equal(res.headers.get('location'), '/admin/#/utenti')
 	assert.equal((await fetch(`${base}/admin/api/state`, { headers: { cookie: cookieOf(res) } })).status, 200)
+})
+
+test('a deleted admin loses the dashboard at once', async () => {
+	const admin = createUser('ex', 'giusta', true)
+	const cookie = cookieOf(await post({ username: 'ex', password: 'giusta' }))
+	const status = async () => (await fetch(`${base}/admin/api/state`, { headers: { cookie } })).status
+	assert.equal(await status(), 200)
+	deleteUser(admin.id)
+	assert.equal(await status(), 401)
 })
 
 test('a wrong password, a non-admin, a foreign site or an outside next do not get in', async () => {
