@@ -1,6 +1,6 @@
 import dc from 'node:diagnostics_channel'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { Agent, ProxyAgent, fetch, setGlobalDispatcher, type Dispatcher } from 'undici'
+import { Agent, Pool, ProxyAgent, fetch, setGlobalDispatcher, type Dispatcher } from 'undici'
 import { param } from './db.ts'
 
 /** Akamai, in front of Deezer, can block the server's IP: 403 with an HTML
@@ -29,8 +29,24 @@ let controlUrl: string | undefined
 /** VPN server changes, the IP left behind (the blocked one) */
 const rotations: { at: number; ip?: string }[] = []
 
-class Uscita extends Agent {
+/** No request waits more than `outgoingTimeoutSeconds` for an answer, or for its next bytes: undici's
+ *  own limit is 5 minutes, and with the VPN stuck searches and songs hung for that long. */
+const limited = (opts: Dispatcher.DispatchOptions): Dispatcher.DispatchOptions => {
+	const ms = param('outgoingTimeoutSeconds') * 1000
+	return { ...opts, headersTimeout: ms, bodyTimeout: ms }
+}
+
+/** The opening of the tunnel (CONNECT) waits on its own pool, with the same limit. */
+class TunnelPool extends Pool {
 	dispatch(opts: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandler) {
+		return super.dispatch(limited(opts), handler)
+	}
+}
+export const proxy = (uri: string) => new ProxyAgent({ uri, clientFactory: (origin, opts) => new TunnelPool(origin, opts) })
+
+export class Uscita extends Agent {
+	dispatch(asked: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandler) {
+		const opts = limited(asked)
 		if (via !== 'diretta' && DEEZER.test(new URL(String(opts.origin)).hostname)) return exits.get(via)!.dispatch(opts, handler)
 		return super.dispatch(opts, handler)
 	}
@@ -154,7 +170,7 @@ export function exitGen() {
  *  the German market. Undefined without a VPN. */
 let vpnForSpotify: Dispatcher | undefined
 export const italianExit = (): Dispatcher | undefined =>
-	exits.get('vpn') ?? (process.env.DEEZER_VPN ? (vpnForSpotify ??= new ProxyAgent(process.env.DEEZER_VPN)) : undefined)
+	exits.get('vpn') ?? (process.env.DEEZER_VPN ? (vpnForSpotify ??= proxy(process.env.DEEZER_VPN)) : undefined)
 
 /** every exit answered 403 at the last check */
 export function exitBlocked() {
@@ -171,13 +187,13 @@ export async function exitStatus() {
 
 /** changed: what to redo when the IP changes (the account logins). */
 export async function startExit(changed: () => unknown) {
-	if (process.env.DEEZER_VPN) exits.set('vpn', new ProxyAgent(process.env.DEEZER_VPN))
+	if (process.env.DEEZER_VPN) exits.set('vpn', proxy(process.env.DEEZER_VPN))
 	// an empty or short key would leave gluetun's control open on the network
 	if (process.env.DEEZER_VPN_CONTROL && (process.env.DEEZER_VPN_KEY ?? '').length >= 32) controlUrl = process.env.DEEZER_VPN_CONTROL
 	else if (process.env.DEEZER_VPN_CONTROL) console.log('[uscita] DEEZER_VPN_KEY manca o è corta (min 32): niente cambi di server VPN')
-	if (process.env.DEEZER_PROXY) exits.set('casa', new ProxyAgent(process.env.DEEZER_PROXY))
+	if (process.env.DEEZER_PROXY) exits.set('casa', proxy(process.env.DEEZER_PROXY))
+	setGlobalDispatcher(new Uscita()) // also with one exit only: the time limit is here
 	if (exits.size < 2) return
-	setGlobalDispatcher(new Uscita())
 	await checkExit()
 	onChange = changed
 	const again = () => setTimeout(() => void checkExit().finally(again), param('exitCheckMinutes') * 60_000).unref()

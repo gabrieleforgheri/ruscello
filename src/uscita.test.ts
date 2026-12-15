@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mayRotate, trafficKind } from './uscita.ts'
+import { mkdtempSync } from 'node:fs'
+import { createServer } from 'node:net'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fetch } from 'undici'
+import { initDb, setSetting } from './db.ts'
+import { mayRotate, proxy, trafficKind, Uscita } from './uscita.ts'
 
 test('Deezer requests are counted by kind, ids folded', () => {
 	const kind = (u: string) => trafficKind(new URL(u))
@@ -25,4 +32,19 @@ test('VPN server changes respect the pause and the hourly cap', () => {
 	assert.equal(mayRotate(hour, 55 * min, 2 * min, 6), false, 'six in the last hour')
 	assert.equal(mayRotate(hour, 61 * min, 2 * min, 6), true, 'the first one left the hour')
 	assert.equal(mayRotate([], 0, 2 * min, 0), false, '0 = never')
+})
+
+test('a server or a VPN that never answers does not hang the request', async () => {
+	initDb(mkdtempSync(join(tmpdir(), 'ruscello-uscita-')))
+	setSetting('outgoingTimeoutSeconds', '1')
+	const mute = createServer(() => {}) // accepts and says nothing
+	await new Promise<void>((r) => mute.listen(0, '127.0.0.1', r))
+	const url = `http://127.0.0.1:${(mute.address() as AddressInfo).port}`
+	const t0 = Date.now()
+	await Promise.all([
+		assert.rejects(fetch(url, { dispatcher: new Uscita() })),
+		assert.rejects(fetch('https://www.deezer.invalid/', { dispatcher: proxy(url) }))
+	])
+	assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`)
+	mute.close()
 })

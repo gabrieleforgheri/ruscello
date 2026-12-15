@@ -203,6 +203,10 @@ async function dz<T>(path: string): Promise<T> {
 			const res = await fetch(`${API}${path}`, {
 				headers: { 'User-Agent': 'ruscello', 'Accept-Language': getSetting('language') || 'it' },
 				signal
+			}).catch((err) => {
+				// no answer, not a search given up: maybe the exit is down (uscita.ts)
+				if (!signal?.aborted) void checkExit()
+				throw err
 			})
 			const text = await res.text()
 			// Oltre la quota non sempre risponde l'API: a volte e' il CDN davanti,

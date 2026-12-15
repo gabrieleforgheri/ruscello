@@ -244,6 +244,10 @@ export const PARAMS: Param[] = [
 	n({ key: 'deezerRetries', section: 'rete', group: 'API del catalogo', label: 'Tentativi quando il catalogo dice "quota"', default: 3, min: 1 }),
 	n({ key: 'deezerRetryDelayMs', section: 'rete', group: 'API del catalogo', label: 'Attesa fra i tentativi (ms, cresce a ogni tentativo)', default: 1500, min: 0 }),
 	n({
+		key: 'outgoingTimeoutSeconds', section: 'rete', group: 'API del catalogo', label: 'Attesa massima di una risposta (secondi)', default: 20, min: 5, max: 300,
+		help: 'Vale per tutte le richieste in uscita, audio compreso: se il servizio (o la VPN) non manda niente per questo tempo, la richiesta si chiude con un errore invece di restare appesa.'
+	}),
+	n({
 		key: 'exitCheckMinutes', section: 'rete', group: 'Uscita verso il catalogo', label: 'Controllo del blocco ogni (minuti)', default: 5, min: 1,
 		help: 'Con la VPN o DEEZER_PROXY: quanto spesso si ricontrolla l\'uscita (ordine: VPN, diretta, casa), per tornare alla VPN appena risponde.'
 	}),
