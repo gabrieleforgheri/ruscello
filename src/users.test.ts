@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initSecrets } from './secrets.ts'
-import { createAppPassword, createUser, deleteUser, getDb, getSetting, getUser, initDb, setSetting } from './db.ts'
+import { createAppPassword, createUser, deleteUser, getDb, getSetting, getUser, initDb, setSetting, setUserEmail } from './db.ts'
+import { userForIdentity } from './portale.ts'
 import * as playlists from './playlists.ts'
 import { coverFile, initCovers, saveCover } from './covers.ts'
 
@@ -65,4 +66,19 @@ test('the share link of a deleted playlist never opens the next one', () => {
 	const id = playlists.create(user, 'prima', [])
 	playlists.remove(id, user)
 	assert.notEqual(playlists.create(user, 'dopo', []), id)
+})
+
+test('a user has the name they have on authentik, the built-in admin keeps its own', () => {
+	const old = createUser('federico', 'x', true)
+	setUserEmail(old.id, 'f@e.invalid')
+	assert.equal(userForIdentity('f@e.invalid', 'federicob').username, 'federico', 'not from the portal: its name can be old')
+	const now = userForIdentity('F@e.invalid', 'federicob', true)
+	assert.deepEqual([now.id, now.username, now.is_admin], [old.id, 'federicob', 1])
+	assert.equal(getUser('federicob')?.id, old.id)
+	assert.equal(getUser('federico'), undefined)
+	assert.equal(userForIdentity('f@e.invalid', '', true).username, 'federicob', 'no name, no change')
+	assert.equal(userForIdentity('f@e.invalid', 'resta', true).username, 'federicob', 'the name of another user stays theirs')
+	const admin = createUser('admin', 'x', true)
+	setUserEmail(admin.id, 'ak@e.invalid')
+	assert.equal(userForIdentity('ak@e.invalid', 'akadmin', true).username, 'admin')
 })

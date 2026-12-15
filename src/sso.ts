@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { Router, type Request, type Response } from 'express'
 import { authorizeUrl, cookies, exchangeCode, OidcError, oidcConfig, origin, seal, sealed } from './oidc.ts'
-import { createAppPassword, createWebSession, deleteAppPassword, deleteWebSession, getUser, listAppPasswords, param, setUserAvatar, webSessionUser, type User } from './db.ts'
+import { createAppPassword, createWebSession, deleteAppPassword, deleteWebSession, listAppPasswords, listUsers, param, setUserAvatar, webSessionUser, type User } from './db.ts'
 import { userForIdentity } from './portale.ts'
 
 /* yG Music (app.ts, /app/) si apre col login di yrb4g.com, senza password
@@ -81,7 +81,7 @@ const HOME = 'https://yrb4g.com/account'
  * any other. Codes live in memory, are single use and expire in a minute. */
 const APP_CALLBACK = 'ygmusic://login'
 const CODE_MS = 60_000
-const codes = new Map<string, { username: string; challenge: string; name: string; confirmed: boolean; exp: number }>()
+const codes = new Map<string, { userId: number; challenge: string; name: string; confirmed: boolean; exp: number }>()
 const challengeOk = (c: unknown): c is string => typeof c === 'string' && /^[A-Za-z0-9_-]{43}$/.test(c)
 const deviceName = (n: unknown) => String(n ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 24) || 'iPhone'
 
@@ -91,12 +91,12 @@ const deviceName = (n: unknown) => String(n ?? '').replace(/[\x00-\x1f\x7f]/g, '
  *  confirm page, so it gets the same page back instead. */
 const answered = new Map<string, string>()
 
-function newCode(username: string, challenge: string, name: string, confirmed: boolean, now = Date.now()): string {
+function newCode(userId: number, challenge: string, name: string, confirmed: boolean, now = Date.now()): string {
 	// one pending code per user: a new login replaces the old one
-	for (const [k, v] of codes) if (v.exp < now || v.username === username) codes.delete(k)
+	for (const [k, v] of codes) if (v.exp < now || v.userId === userId) codes.delete(k)
 	if (codes.size >= 1000) codes.delete(codes.keys().next().value!)
 	const code = randomBytes(32).toString('base64url')
-	codes.set(code, { username, challenge, name, confirmed, exp: now + CODE_MS })
+	codes.set(code, { userId, challenge, name, confirmed, exp: now + CODE_MS })
 	return code
 }
 
@@ -142,7 +142,7 @@ export function webAuthRouter(): Router {
 			const claims = await exchangeCode(cfg, req, redirectUri(req), flow.nonce)
 			if (!claims.groups?.includes(cfg.group))
 				return page(res, 403, 'La musica non è attiva per te', 'Il tuo account yrb4g.com non ha ancora la musica. Chiedi all\'amministratore di attivarla.', [[HOME, 'Torna a yrb4g.com']])
-			const user = userForIdentity(claims.email ?? '', claims.preferred_username ?? '')
+			const user = userForIdentity(claims.email ?? '', claims.preferred_username ?? '', true)
 			const picture = typeof claims.picture === 'string' && /^https:\/\/\S{1,500}$/.test(claims.picture) ? claims.picture : null
 			if (user.avatar !== picture) {
 				setUserAvatar(user.id, picture)
@@ -151,7 +151,7 @@ export function webAuthRouter(): Router {
 				// Asked, never silent: any app can start this flow on a phone where
 				// the yrb4g.com login is already open (see the KB).
 				const name = flow.name ?? 'iPhone'
-				const code = newCode(user.username, flow.app, name, false)
+				const code = newCode(user.id, flow.app, name, false)
 				for (const [k, v] of answered) if (!codes.has(v)) answered.delete(k)
 				answered.set(flow.state, code)
 				return confirmPage(res, name, code)
@@ -172,7 +172,7 @@ export function webAuthRouter(): Router {
 		codes.delete(code)
 		if (req.get('sec-fetch-site') !== 'same-origin' || !entry || entry.confirmed || entry.exp < Date.now())
 			return page(res, 400, 'Accesso non riuscito', 'Il collegamento è scaduto: riprova dall\'app.', [[HOME, 'Torna a yrb4g.com']])
-		res.redirect(`${APP_CALLBACK}?code=${newCode(entry.username, entry.challenge, entry.name, true)}`)
+		res.redirect(`${APP_CALLBACK}?code=${newCode(entry.userId, entry.challenge, entry.name, true)}`)
 	})
 
 	router.post('/app/token', (req, res) => {
@@ -182,7 +182,8 @@ export function webAuthRouter(): Router {
 		const proof = typeof verifier === 'string' && verifier.length >= 43 && verifier.length <= 128
 			? createHash('sha256').update(verifier).digest('base64url') : ''
 		if (!entry?.confirmed || entry.exp < Date.now() || proof !== entry.challenge) return void res.status(400).json({ error: 'codice' })
-		const user = getUser(entry.username)
+		// by id: a name can pass to someone else in the meantime (userForIdentity)
+		const user = listUsers().find((u) => u.id === entry.userId)
 		if (!user) return void res.status(400).json({ error: 'codice' })
 		// logging in again on the same device replaces its password
 		const label = `yG Music · ${entry.name}`

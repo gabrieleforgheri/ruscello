@@ -468,6 +468,11 @@ export function getUserByEmail(email: string): User | undefined {
 	return getDb().prepare('SELECT * FROM users WHERE email = ?').get(email) as User | undefined
 }
 
+/** The name is also what Subsonic apps log in with: changing it, they need the new one. */
+export function setUsername(id: number, username: string) {
+	getDb().prepare('UPDATE users SET username = ? WHERE id = ?').run(username, id)
+}
+
 /** Collega un utente musica a un'identita' SSO. `null` scollega. */
 export function setUserEmail(id: number, email: string | null) {
 	getDb().prepare('UPDATE users SET email = ? WHERE id = ?').run(email, id)

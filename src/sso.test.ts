@@ -313,6 +313,15 @@ test('native app: SSO gives a one-time code, code + PKCE verifier give an app pa
 	assert.equal(((await io.json()) as { username: string }).username, 'nat')
 	assert.equal((await get(`/app/api/io?u=nat&t=${'0'.repeat(32)}&s=${s}`)).status, 401, 'wrong token')
 	assert.equal((await get('/app/api/io?u=nat')).status, 401, 'no credentials')
+
+	// renamed on authentik while a code waits, and the name goes to someone else: the code stays theirs
+	const id = getUser('nat')!.id
+	const waiting = codeOf(await confirm(await login({ email: 'nat@e.invalid', preferred_username: 'nat', groups: ['svc-musica'] }, from)))
+	await login({ email: 'nat@e.invalid', preferred_username: 'natalia', groups: ['svc-musica'] })
+	await login({ email: 'vittima@e.invalid', preferred_username: 'nat', groups: ['svc-musica'] })
+	assert.equal(getUser('natalia')!.id, id)
+	assert.equal(((await (await token({ code: waiting, verifier })).json()) as { username: string }).username, 'natalia')
+	assert.equal(listAppPasswords(getUser('nat')!.id).length, 0)
 })
 
 test('native app: the callback loaded twice shows the same confirm page, not an error', async () => {

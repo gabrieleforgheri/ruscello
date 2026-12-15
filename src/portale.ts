@@ -12,6 +12,7 @@ import {
 	getUserByEmail,
 	listAppPasswords,
 	setUserEmail,
+	setUsername,
 	type User
 } from './db.ts'
 import { importsOf, MAX_TRACKS, startImport } from './imports.ts'
@@ -52,7 +53,8 @@ function tokenValido(atteso: string, header: string | undefined): boolean {
  * manca una riga in una tabella, sarebbe burocrazia nostra.
  *
  * Tre casi, in quest'ordine:
- *   1. c'e' un utente con questa email -> e' lui, senza domande;
+ *   1. c'e' un utente con questa email -> e' lui, senza domande; with `fresh` the account
+ *      takes the name they have on authentik (owner 15/12/2026);
  *   2. c'e' un utente con lo STESSO USERNAME dell'SSO e nessuna email -> e'
  *      la stessa persona prima che esistesse l'SSO (gli 8 account nati da
  *      Navidrome si chiamano come su authentik), e collegarlo gli restituisce
@@ -74,14 +76,25 @@ function utente(req: Request): User {
 }
 
 /** La stessa regola vale per il login del player nel browser (sso.ts), dove
- *  email e username li firma authentik invece del portale. */
-export function userForIdentity(emailRaw: string, usernameRaw: string): User {
+ *  email e username li firma authentik invece del portale. `fresh`: the name comes from a login
+ *  just made. The portal's can be 8 hours old, and would put back the one before a rename. */
+export function userForIdentity(emailRaw: string, usernameRaw: string, fresh = false): User {
 	const email = emailRaw.trim().toLowerCase()
 	const username = usernameRaw.trim()
 	if (!email) throw new Error('email mancante')
 
 	const perEmail = getUserByEmail(email)
-	if (perEmail) return perEmail
+	if (perEmail) {
+		// the built-in admin keeps its name (owner 15/12/2026), on authentik it is akadmin
+		if (!fresh || !username || username === perEmail.username || perEmail.username === 'admin') return perEmail
+		const taken = getUser(username)
+		if (taken && taken.id !== perEmail.id) {
+			console.error(`[utenti] ${JSON.stringify(perEmail.username)} is ${JSON.stringify(username)} on authentik, but another user has that name`)
+			return perEmail
+		}
+		setUsername(perEmail.id, username)
+		return { ...perEmail, username }
+	}
 	if (!username) throw new Error('nessun utente musica per questa email')
 
 	const perUsername = getUser(username)
