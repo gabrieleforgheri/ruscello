@@ -4,6 +4,8 @@ services:
     image: ruscello:latest
     container_name: ruscello
     restart: unless-stopped
+    # as PID 1 node ignores SIGTERM, and every stop waited 10 s to be killed
+    init: true
     ports:
       # API Subsonic: e' la parte che ha senso esporre, eventualmente dietro a
       # un reverse proxy con TLS.

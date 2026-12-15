@@ -13,7 +13,7 @@
   <a href="https://github.com/gabrieleforgheri/ruscello/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/gabrieleforgheri/ruscello?color=0e9f8e"></a>
   <a href="https://github.com/gabrieleforgheri/ruscello/commits/main"><img alt="Commit activity" src="https://img.shields.io/github/commit-activity/m/gabrieleforgheri/ruscello"></a>
   <a href="https://github.com/gabrieleforgheri/ruscello/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/gabrieleforgheri/ruscello"></a>
-  <img alt="Node 24" src="https://img.shields.io/badge/node-24-339933?logo=nodedotjs&logoColor=white">
+  <img alt="Node 26" src="https://img.shields.io/badge/node-26-339933?logo=nodedotjs&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-no%20build%20step-3178C6?logo=typescript&logoColor=white">
   <img alt="OpenSubsonic" src="https://img.shields.io/badge/API-Subsonic%20%2F%20OpenSubsonic-0e9f8e">
 </p>
@@ -87,7 +87,7 @@ also serve it at `/app/`.
 
 ## How it is built
 
-- **Node 24 runs the TypeScript directly**: no build step for the server. Express 5, `node:sqlite`,
+- **Node 26 runs the TypeScript directly**: no build step for the server. Express 5, `node:sqlite`,
   four runtime dependencies.
 - Two listeners on purpose: the API is the only thing worth exposing; the admin panel stays on a
   private address.
