@@ -595,6 +595,10 @@ async function listAlbums(
 	offset: number,
 	req: Request
 ): Promise<catalog.CAlbum[]> {
+	// Il genere non e' un filtro sulla libreria: e' una sezione da
+	// sfogliare, quindi arriva dalle classifiche Deezer di quel genere.
+	if (type === 'byGenre') return catalog.albumsByGenre(str(req, 'genre') ?? '', size, offset)
+
 	const stats = library.playStatsBy(userId, 'albumId')
 	const stars = library.starredIds(userId)
 	let albums = library.load<catalog.CAlbum>(library.libraryAlbumIds(userId))
@@ -627,10 +631,6 @@ async function listAlbums(
 			albums.sort((a, b) => (from <= to ? (a.year ?? 0) - (b.year ?? 0) : (b.year ?? 0) - (a.year ?? 0)))
 			break
 		}
-		case 'byGenre':
-			// Il genere non e' un filtro sulla libreria: e' una sezione da
-			// sfogliare, quindi arriva dalle classifiche Deezer di quel genere.
-			return catalog.albumsByGenre(str(req, 'genre') ?? '', size, offset)
 		case 'random':
 			albums = shuffle(albums)
 			break

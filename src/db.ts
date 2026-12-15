@@ -115,6 +115,8 @@ CREATE TABLE IF NOT EXISTS entities (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS entities_kind ON entities(kind, name COLLATE NOCASE);
+-- the genres' counts (catalog.ts genreCounts) go through this, not the whole table (0.5 s on 15/12/2026)
+CREATE INDEX IF NOT EXISTS entities_genre ON entities(json_extract(json, '$.genre'), kind);
 
 -- api.deezer.com answers that are not searches (albums, artists, charts): they
 -- outlive a restart, so a deploy does not redo every call (catalog.ts dz()).

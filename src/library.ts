@@ -11,11 +11,14 @@ const TOUCHED = `
 	UNION SELECT pt.entity_id FROM playlist_tracks pt
 	  JOIN playlists p ON p.id = pt.playlist_id WHERE p.user_id = :uid`
 
+/* The "+" before `kind` keeps SQLite off the entities_kind index: with it, it walked every track of
+ * the catalogue (139,000 on 15/12/2026, 0.3-0.6 s) instead of the user's few thousand by id. The
+ * database is synchronous, so the whole server stood still meanwhile, music included. */
 export function libraryAlbumIds(userId: number): string[] {
 	const rows = getDb()
 		.prepare(
 			`SELECT DISTINCT json_extract(json, '$.albumId') AS id FROM entities
-			 WHERE kind = 'track' AND id IN (${TOUCHED}) AND id IS NOT NULL
+			 WHERE +kind = 'track' AND id IN (${TOUCHED}) AND id IS NOT NULL
 			 UNION
 			 SELECT entity_id FROM stars WHERE user_id = :uid AND entity_id LIKE 'al-%'`
 		)
@@ -27,7 +30,7 @@ export function libraryArtistIds(userId: number): string[] {
 	const rows = getDb()
 		.prepare(
 			`SELECT DISTINCT json_extract(json, '$.artistId') AS id FROM entities
-			 WHERE kind = 'track' AND id IN (${TOUCHED}) AND id IS NOT NULL
+			 WHERE +kind = 'track' AND id IN (${TOUCHED}) AND id IS NOT NULL
 			 UNION
 			 SELECT entity_id FROM stars WHERE user_id = :uid AND entity_id LIKE 'ar-%'`
 		)
@@ -137,7 +140,7 @@ export function playStatsBy(userId: number, field: 'albumId' | 'artistId', taste
 		.prepare(
 			// "gid", non "id": in WHERE e GROUP BY vincerebbe la colonna e.id (il brano)
 			`SELECT json_extract(e.json, '$.${field}') AS gid, SUM(p.play_count) AS count, MAX(p.last_played) AS last
-			 FROM plays p JOIN entities e ON e.id = p.entity_id AND e.kind = 'track'
+			 FROM plays p JOIN entities e ON e.id = p.entity_id AND +e.kind = 'track'
 			 WHERE p.user_id = ? AND gid IS NOT NULL AND gid != ''${taste ? ` AND p.entity_id NOT IN (${EXCLUDED_SQL})` : ''} GROUP BY gid`
 		)
 		.all(...(taste ? [userId, userId, userId] : [userId])) as { gid: string; count: number; last: number }[]
