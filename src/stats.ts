@@ -12,6 +12,8 @@ import { artistPhoto } from './spotify.ts'
 
 // ponytail: si carica tutto lo storico in memoria e si calcola in JS; va bene
 // fino a qualche centinaio di migliaia di ascolti, oltre servono query SQL.
+// It stays in memory between one call and the next (load): read again every time it stopped the
+// server, and the music, for 0.4 s (15/12/2026).
 
 export const TZ = 'Europe/Rome'
 export type Step = 'hour' | 'day' | 'week' | 'month'
@@ -54,9 +56,16 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 /** Giorno, ora e giorno della settimana (lunedi' = 0) nel fuso di Roma. */
 export function local(ms: number) {
-	const p = Object.fromEntries(fmt.formatToParts(ms).map((x) => [x.type, x.value]))
-	return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), weekday: WEEKDAYS.indexOf(p.weekday!) }
+	// the same answer for the whole hour: Rome is a whole number of hours from UTC
+	const key = Math.floor(ms / 3_600_000)
+	let l = hours.get(key)
+	if (!l) {
+		const p = Object.fromEntries(fmt.formatToParts(ms).map((x) => [x.type, x.value]))
+		hours.set(key, (l = { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), weekday: WEEKDAYS.indexOf(p.weekday!) }))
+	}
+	return l
 }
+const hours = new Map<number, Readonly<{ day: string; hour: number; weekday: number }>>()
 
 const addDays = (day: string, n: number) => {
 	const d = new Date(`${day}T00:00:00Z`)
@@ -68,11 +77,14 @@ export const weekOf = (day: string) => addDays(day, -((new Date(`${day}T00:00:00
 export const bucket = (day: string, step: Exclude<Step, 'hour'>) =>
 	step === 'day' ? day : step === 'week' ? weekOf(day) : day.slice(0, 7)
 
-function trackInfo(id: string, memo: Map<string, Track>): Track {
-	let t = memo.get(id)
-	if (t) return t
+/** The songs listened to, kept until their row changes (`updated`). */
+const tracks = new Map<string, { updated: number | null; track: Track }>()
+
+function trackInfo(id: string, updated: number | null): Track {
+	const hit = tracks.get(id)
+	if (hit && hit.updated === updated) return hit.track
 	const c = cached<CTrack>(id, true)
-	t = c
+	const track: Track = c
 		? {
 				id,
 				title: c.title,
@@ -84,20 +96,29 @@ function trackInfo(id: string, memo: Map<string, Track>): Track {
 				duration: c.duration || 0
 			}
 		: { id, title: id, artist: '?', artists: [], albumId: '', album: '', duration: 0 }
-	memo.set(id, t)
-	return t
+	tracks.set(id, { updated, track })
+	return track
 }
 
-/** Tutti gli ascolti, in ordine di tempo. */
-export function load(userId?: number): Listen[] {
-	const rows = getDb()
-		.prepare(
-			`SELECT at, user_id AS userId, entity_id AS id, client, quality, source FROM listens
-			 WHERE (:uid IS NULL OR user_id = :uid) ORDER BY at, id`
-		)
-		.all({ uid: userId ?? null }) as Omit<Listen, 'dated' | 'day' | 'hour' | 'weekday' | 'track'>[]
-	const memo = new Map<string, Track>()
-	return rows.map((r) => ({ ...r, dated: r.source !== 'plays', ...local(r.at), track: trackInfo(r.id, memo) }))
+let everyone: readonly Listen[] = []
+let stamp = ''
+
+/** Tutti gli ascolti, in ordine di tempo. Listens are only added, or deleted with their user: the
+ *  same count, last id and dates (an id can come back after a deletion) are the same list. A song's new data shows from the next listen on. */
+export function load(userId?: number): readonly Listen[] {
+	const s = getDb().prepare('SELECT COUNT(*) AS n, MAX(id) AS last, TOTAL(at) AS dates FROM listens').get() as { n: number; last: number | null; dates: number }
+	const now = `${s.n} ${s.last} ${s.dates}`
+	if (stamp !== now) {
+		const rows = getDb()
+			.prepare(
+				`SELECT l.at, l.user_id AS userId, l.entity_id AS id, l.client, l.quality, l.source, e.updated_at AS updated
+				 FROM listens l LEFT JOIN entities e ON e.id = l.entity_id ORDER BY l.at, l.id`
+			)
+			.all() as (Omit<Listen, 'dated' | 'day' | 'hour' | 'weekday' | 'track'> & { updated: number | null })[]
+		everyone = rows.map(({ updated, ...r }) => ({ ...r, dated: r.source !== 'plays', ...local(r.at), track: trackInfo(r.id, updated) }))
+		stamp = now
+	}
+	return userId === undefined ? everyone : everyone.filter((l) => l.userId === userId)
 }
 
 /** Un periodo: `today`, `7d`, `30d`, `365d` (gli ultimi N giorni fino ad
@@ -123,15 +144,15 @@ export function period(range: string, now = Date.now()): Period | undefined {
 
 /** Gli ascolti che valgono per un periodo: per "sempre" tutti, per gli altri
  *  solo quelli con una data vera. */
-export function within(all: Listen[], range: string | Period, now = Date.now()): Listen[] {
+export function within(all: readonly Listen[], range: string | Period, now = Date.now()): readonly Listen[] {
 	const p = typeof range === 'string' ? period(range, now) : range
 	if (!p || p.range === 'all') return all
 	return all.filter((l) => l.dated && (p.since !== undefined ? l.at >= p.since : l.day >= p.from! && l.day <= p.to))
 }
 
-const minutes = (ls: Listen[]) => Math.round(ls.reduce((s, l) => s + l.track.duration, 0) / 60)
+const minutes = (ls: readonly Listen[]) => Math.round(ls.reduce((s, l) => s + l.track.duration, 0) / 60)
 
-export function overview(ls: Listen[]) {
+export function overview(ls: readonly Listen[]) {
 	const dated = ls.filter((l) => l.dated)
 	return {
 		listens: ls.length,
@@ -162,7 +183,7 @@ function keys(l: Listen, kind: Kind): Omit<Entry, 'listens' | 'minutes' | 'users
 	return t.artists.map((a) => ({ id: a.id, name: a.name }))
 }
 
-export function top(ls: Listen[], kind: Kind, limit = 20) {
+export function top(ls: readonly Listen[], kind: Kind, limit = 20) {
 	const map = new Map<string, Entry>()
 	for (const l of ls)
 		for (const k of keys(l, kind)) {
@@ -185,7 +206,7 @@ export function top(ls: Listen[], kind: Kind, limit = 20) {
 }
 
 /** Ascolti e minuti per giorno/settimana/mese, buchi compresi. */
-export function pulse(ls: Listen[], step: Step, fromDay?: string, toDay = local(Date.now()).day) {
+export function pulse(ls: readonly Listen[], step: Step, fromDay?: string, toDay = local(Date.now()).day) {
 	const dated = ls.filter((l) => l.dated)
 	const start = fromDay ?? dated[0]?.day
 	if (!start) return []
@@ -207,7 +228,7 @@ export function pulse(ls: Listen[], step: Step, fromDay?: string, toDay = local(
 }
 
 /** Il calendario a quadretti: ultime 53 settimane, da lunedi'. */
-export function calendar(ls: Listen[], today = local(Date.now()).day) {
+export function calendar(ls: readonly Listen[], today = local(Date.now()).day) {
 	const start = weekOf(addDays(today, -364))
 	const counts = new Map<string, number>()
 	for (const l of ls) if (l.dated && l.day >= start) counts.set(l.day, (counts.get(l.day) ?? 0) + 1)
@@ -217,7 +238,7 @@ export function calendar(ls: Listen[], today = local(Date.now()).day) {
 }
 
 /** Il n.1 di ogni settimana o mese: brano e artista piu' ascoltati. */
-export function numberOnes(ls: Listen[], step: 'week' | 'month') {
+export function numberOnes(ls: readonly Listen[], step: 'week' | 'month') {
 	const groups = new Map<string, Listen[]>()
 	for (const l of ls) {
 		if (!l.dated) continue
@@ -232,13 +253,13 @@ export function numberOnes(ls: Listen[], step: 'week' | 'month') {
 }
 
 /** Quante settimane ogni artista e' stato primo. */
-export function weeksAtOne(ls: Listen[]) {
+export function weeksAtOne(ls: readonly Listen[]) {
 	const out = new Map<string, number>()
 	for (const w of numberOnes(ls, 'week')) if (w.artist) out.set(w.artist.id, (out.get(w.artist.id) ?? 0) + 1)
 	return out
 }
 
-export function clock(ls: Listen[]) {
+export function clock(ls: readonly Listen[]) {
 	const hours = Array<number>(24).fill(0)
 	const weekdays = Array<number>(7).fill(0)
 	for (const l of ls) {
@@ -253,7 +274,7 @@ const MILESTONES = [1, 100, 250, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000, 
 
 /** L'n-esimo ascolto con una data vera, e il primo ascolto dei suoi artisti
  *  preferiti. */
-export function milestones(ls: Listen[]) {
+export function milestones(ls: readonly Listen[]) {
 	const dated = ls.filter((l) => l.dated)
 	const counts = MILESTONES.filter((n) => n <= dated.length).map((n) => ({ kind: 'count' as const, n, ...brief(dated[n - 1]!) }))
 	const firsts = top(ls, 'artist', 10).flatMap((a) => {
@@ -279,7 +300,7 @@ const brief = (l: Listen) => ({
 
 /** Gli ultimi ascolti. Dei ricostruiti si mostra solo il piu' recente per
  *  brano: e' l'unico con la data giusta. */
-export function recent(ls: Listen[], limit = 50) {
+export function recent(ls: readonly Listen[], limit = 50) {
 	const out: ReturnType<typeof brief>[] = []
 	const seen = new Set<string>()
 	for (let i = ls.length - 1; i >= 0 && out.length < limit; i--) {
@@ -294,7 +315,7 @@ export function recent(ls: Listen[], limit = 50) {
 	return out.sort((a, b) => b.at - a.at)
 }
 
-export function devices(ls: Listen[]) {
+export function devices(ls: readonly Listen[]) {
 	const count = (f: (l: Listen) => string | null) => {
 		const m = new Map<string, number>()
 		for (const l of ls) if (l.dated) m.set(f(l) ?? 'sconosciuto', (m.get(f(l) ?? 'sconosciuto') ?? 0) + 1)
@@ -307,7 +328,7 @@ const usernames = () => new Map(listUsers().map((u) => [u.id, u.username]))
 
 /** Il confronto fra utenti: per il server, i totali di ciascuno; per un
  *  utente, quanto i suoi artisti coincidono con quelli degli altri. */
-function people(all: Listen[], scoped: Listen[], userId?: number) {
+function people(all: readonly Listen[], scoped: readonly Listen[], userId?: number) {
 	const names = usernames()
 	const byUser = new Map<number, Listen[]>()
 	for (const l of all) {
@@ -315,7 +336,7 @@ function people(all: Listen[], scoped: Listen[], userId?: number) {
 		if (g) g.push(l)
 		else byUser.set(l.userId, [l])
 	}
-	const artistsOf = (ls: Listen[]) => new Map(top(ls, 'artist', param('statsAffinityArtists')).map((a) => [a.id, a.name]))
+	const artistsOf = (ls: readonly Listen[]) => new Map(top(ls, 'artist', param('statsAffinityArtists')).map((a) => [a.id, a.name]))
 	if (userId === undefined)
 		return [...byUser.entries()]
 			.map(([id, ls]) => ({ userId: id, username: names.get(id) ?? `#${id}`, ...overview(ls), topArtist: top(ls, 'artist', 1)[0]?.name ?? null }))
