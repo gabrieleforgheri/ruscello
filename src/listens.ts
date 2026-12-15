@@ -218,6 +218,14 @@ export function nowPlaying(now = Date.now()) {
 		})
 }
 
+/** A deleted user: what they were playing is not a listen any more. */
+export function forget(userId: number) {
+	clearTimeout(live.get(userId)?.timer)
+	live.delete(userId)
+	heard.delete(userId)
+	for (const k of announcers) if (k.startsWith(`${userId}|`)) announcers.delete(k)
+}
+
 /** Solo per i test. */
 export function _reset() {
 	for (const l of live.values()) clearTimeout(l.timer)

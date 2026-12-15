@@ -126,6 +126,15 @@ export function connectRouter(): Router {
 	return r
 }
 
+/** The user is gone or may not listen any more: their open devices are let go. */
+export function disconnect(userId: number) {
+	const devices = [...(users.get(userId)?.values() ?? [])]
+	users.get(userId)?.clear() // first: a closing stream finds itself already out
+	users.delete(userId)
+	active.delete(userId)
+	for (const d of devices) d.stream?.end()
+}
+
 /** Per i test. */
 export function _reset() {
 	users.clear()

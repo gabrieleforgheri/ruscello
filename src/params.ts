@@ -111,6 +111,10 @@ export const PARAMS: Param[] = [
 		help: 'Titoli, durate e generi salvati: oltre si richiedono al catalogo.'
 	}),
 	n({
+		key: 'entitiesKeepDays', section: 'cache', group: 'Metadati', label: 'Togli dal catalogo salvato ciò che nessuno usa da (giorni)', default: 60, min: 0,
+		help: 'Brani, album e artisti visti in una ricerca o in una pagina e mai usati: oltre questi giorni si tolgono, una volta al giorno, e se servono si richiedono. Ascolti, preferiti, playlist, code e classifiche non si toccano. 0 = non togliere mai niente.'
+	}),
+	n({
 		key: 'deezerMemoMinutes', section: 'cache', group: 'Metadati', label: 'Memoria delle ricerche del catalogo (minuti)', default: 10, min: 0,
 		help: 'Chi scrive lettera per lettera rifà le stesse chiamate a pochi secondi di distanza.'
 	}),

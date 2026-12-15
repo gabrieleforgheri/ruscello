@@ -104,6 +104,11 @@ function remove(j: Jam, pid: string) {
 	broadcast(j)
 }
 
+/** The user is gone or may not listen any more: out of every Jam, and the ones they host end. */
+export function disconnect(userId: number) {
+	for (const j of [...jams.values()]) for (const p of [...j.people.values()]) if (p.userId === userId) remove(j, p.id)
+}
+
 /** The live Jam hosted by this user, if any. */
 export const hostedBy = (userId: number) => [...jams.values()].find((j) => j.host === userId)
 

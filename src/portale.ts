@@ -15,6 +15,9 @@ import {
 	setUsername,
 	type User
 } from './db.ts'
+import * as connect from './connect.ts'
+import * as jam from './jam.ts'
+import { dropCodes } from './sso.ts'
 import { importsOf, MAX_TRACKS, startImport } from './imports.ts'
 
 /* API interna per il portale yG (yrb4g.com): l'utente gestisce le proprie
@@ -165,6 +168,8 @@ export function portaleRouter(token = process.env.YG_PORTAL_TOKEN): Router | und
 			// L'id da solo non basta: senza il controllo sul proprietario, un
 			// bug nel portale revocherebbe le credenziali di qualcun altro.
 			const tolta = deleteAppPassword(Number(req.params.id), u.id)
+			// a lost phone stops following the others; they open their stream again by themselves
+			if (tolta) connect.disconnect(u.id)
 			res.status(tolta ? 200 : 404).json({ ok: tolta })
 		})
 	)
@@ -230,6 +235,10 @@ export function portaleRouter(token = process.env.YG_PORTAL_TOKEN): Router | und
 				// e le sessioni del player nel browser, che altrimenti durerebbero
 				// fino alla scadenza
 				const quante = deleteAppPasswordsOf(u.id) + deleteWebSessionsOf(u.id)
+				dropCodes(u.id)
+				// what is already open does not ask for credentials again
+				jam.disconnect(u.id)
+				connect.disconnect(u.id)
 				if (quante > 0) revocati.push({ username: u.username, credenziali: quante })
 			}
 			res.json({ autorizzati: autorizzate.size, revocati })

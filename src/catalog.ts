@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { getDb, getSetting, param, transaction } from './db.ts'
+import { getDb, getSetting, param, setSetting, transaction } from './db.ts'
 import { trackArtists } from './deezer.ts'
 import { spotifySearch, titleKey, type SpotifySearch } from './spotify.ts'
 import { checkExit, exitBlocked, exitGen } from './uscita.ts'
@@ -1352,6 +1352,72 @@ export async function charts(): Promise<{ albums: CAlbum[]; tracks: CTrack[] }> 
 
 export function entityCount(): number {
 	return (getDb().prepare('SELECT COUNT(*) AS n FROM entities').get() as { n: number }).n
+}
+
+/** Ids someone's data points to: listens, favourites, playlists, queues, charts (a song matched
+ *  once may enter one again), weekly mixes. */
+function idsInUse(): Set<string> {
+	const rows = getDb().prepare(
+		`SELECT entity_id AS id FROM listens UNION SELECT entity_id FROM plays UNION SELECT entity_id FROM stars
+		 UNION SELECT entity_id FROM ratings UNION SELECT entity_id FROM playlist_tracks
+		 UNION SELECT entity_id FROM hidden UNION SELECT 'tr-' || track FROM download_log
+		 UNION SELECT deezer_id FROM spotify_tracks WHERE deezer_id IS NOT NULL`
+	).all() as { id: string }[]
+	const lists = getDb().prepare(
+		`SELECT tracks AS text FROM charts UNION ALL SELECT value FROM user_prefs
+		 UNION ALL SELECT DISTINCT context_id FROM hidden
+		 UNION ALL SELECT value FROM settings WHERE key LIKE 'playqueue:%'`
+	).all() as { text: string }[]
+	return new Set([...rows.map((r) => r.id), ...lists.flatMap((l) => l.text.match(/\b(?:tr|al|ar|dp)-\d+/g) ?? [])])
+}
+
+const KINDS = ['track', 'album', 'artist'] as const
+
+/** Every search and page opened leaves its songs, albums and artists here for good (360,000 on
+ *  15/12/2026, most of the database). The ones nobody uses and not read from Deezer again for
+ *  `entitiesKeepDays` go; asked again, they come back from Deezer. The album and the artists of
+ *  what stays, stay too: the library is built from them. In small steps, the music never waits. */
+export async function pruneEntities(now = Date.now(), batch = 500): Promise<number> {
+	const days = param('entitiesKeepDays')
+	if (!days) return 0
+	const old = now - days * 86_400_000
+	const keep = new Set<string>()
+	const last = { track: 0, album: 0, artist: 0 }
+	let removed = 0
+	let used = new Set<string>()
+	let seen = -1
+	const writes = () => (getDb().prepare('SELECT total_changes() AS n').get() as { n: number }).n
+	const step = (kind: (typeof KINDS)[number]) => {
+		const rows = getDb()
+			.prepare('SELECT rowid AS n, json, updated_at AS at FROM entities WHERE rowid > ? AND +kind = ? ORDER BY rowid LIMIT ?')
+			.all(last[kind], kind, batch) as { n: number; json: string; at: number }[]
+		if (!rows.length) return false
+		last[kind] = rows.at(-1)!.n
+		// read again only if someone wrote since the last step: a song just starred must stay
+		if (writes() !== seen) used = idsInUse()
+		const del = getDb().prepare('DELETE FROM entities WHERE rowid = ?')
+		transaction(() => {
+			for (const r of rows) {
+				const e = JSON.parse(r.json) as Partial<CTrack>
+				if (r.at >= old || used.has(e.id!) || keep.has(e.id!)) {
+					for (const id of [e.albumId, e.artistId, ...(e.artists ?? []).map((a) => a.id)]) if (id) keep.add(id)
+				} else {
+					del.run(r.n)
+					removed++
+				}
+			}
+		})
+		seen = writes()
+		return true
+	}
+	for (const [i, kind] of KINDS.entries())
+		do {
+			await new Promise((r) => setTimeout(r, 10))
+			// saved while this was waiting: their albums and artists stay
+			for (const before of KINDS.slice(0, i)) while (step(before));
+		} while (step(kind))
+	setSetting('entitiesPruned', JSON.stringify({ at: now, removed }))
+	return removed
 }
 
 /* ---------- generi ----------

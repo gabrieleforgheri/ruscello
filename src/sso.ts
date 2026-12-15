@@ -91,6 +91,11 @@ const deviceName = (n: unknown) => String(n ?? '').replace(/[\x00-\x1f\x7f]/g, '
  *  confirm page, so it gets the same page back instead. */
 const answered = new Map<string, string>()
 
+/** Access removed: a login confirmed a moment before must not give a new app password. */
+export function dropCodes(userId: number) {
+	for (const [k, v] of codes) if (v.userId === userId) codes.delete(k)
+}
+
 function newCode(userId: number, challenge: string, name: string, confirmed: boolean, now = Date.now()): string {
 	// one pending code per user: a new login replaces the old one
 	for (const [k, v] of codes) if (v.exp < now || v.userId === userId) codes.delete(k)

@@ -451,9 +451,12 @@ export function subsonicRouter(): Router {
 		const ids = starIds(req)
 		await catalog.ensureTracks(ids.filter((i) => i.startsWith('tr-')))
 		// una playlist Deezer preferita deve restare in elenco anche se non e'
-		// mai passata da una ricerca: senza metadati in cache sparirebbe
+		// mai passata da una ricerca: senza metadati in cache sparirebbe.
+		// Albums and artists too: an old page may show one pruneEntities has removed
 		await Promise.all(
-			ids.filter((i) => i.startsWith('dp-') && !catalog.cached(i, true)).map((i) => catalog.getAlbum(i).catch(() => undefined))
+			ids
+				.filter((i) => /^(dp|al|ar)-/.test(i) && !catalog.cached(i, true))
+				.map((i) => (i.startsWith('ar-') ? catalog.getArtist(i) : catalog.getAlbum(i)).catch(() => undefined))
 		)
 		for (const id of ids) library.star(req.user!.id, id)
 		send(req, res)
@@ -489,6 +492,7 @@ export function subsonicRouter(): Router {
 	})
 
 	on('savePlayQueue', (req, res) => {
+		void catalog.ensureTracks(many(req, 'id')).catch(() => {})
 		playlists.savePlayQueue(req.user!.id, {
 			current: str(req, 'current'),
 			position: num(req, 'position', 0)!,

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { initSecrets } from './secrets.ts'
 import { createUser, getSetting, initDb, listUsers } from './db.ts'
 import { initCache, startSweeper } from './cache.ts'
+import { pruneEntities } from './catalog.ts'
 import { reloadPool } from './deezer.ts'
 import { startExit } from './uscita.ts'
 import { warmSpotifySearch } from './spotify.ts'
@@ -46,6 +47,11 @@ await startExit(reloadPool)
 warmSpotifySearch()
 await reloadPool()
 startNotices()
+
+// once a day, the first time when the startup is long over
+const prune = () => void pruneEntities().catch((err) => console.error('[catalogo] pulizia:', (err as Error).message))
+setTimeout(prune, 600_000).unref()
+setInterval(prune, 86_400_000).unref()
 
 // Il portale manda le playlist da importare (fino a 1000 brani) in un JSON
 // solo: sulla porta di amministrazione il limite e' piu' largo.

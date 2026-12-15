@@ -283,7 +283,18 @@ export function initDb(dataDir: string): DatabaseSync {
 	db.exec('PRAGMA busy_timeout = 5000')
 	db.exec(SCHEMA)
 	migrate()
+	refuseOrphans()
 	return db
+}
+
+/** What is still running when a user is deleted (a song, an import, a Wrapped being built) writes
+ *  later: it would leave rows of nobody. Refused here, whoever writes. A playlist fails loudly, its
+ *  songs would follow it; the rest is dropped in silence, some of it is written from a timer. */
+function refuseOrphans() {
+	for (const table of ['listens', 'plays', 'stars', 'ratings', 'hidden', 'user_prefs', 'app_passwords', 'web_sessions', 'playlists'])
+		db.exec(`CREATE TRIGGER IF NOT EXISTS ${table}_needs_user BEFORE INSERT ON ${table}
+			WHEN NOT EXISTS (SELECT 1 FROM users WHERE id = NEW.user_id)
+			BEGIN SELECT RAISE(${table === 'playlists' ? "ABORT, 'utente inesistente'" : 'IGNORE'}); END`)
 }
 
 /** Le modifiche che `CREATE TABLE IF NOT EXISTS` non sa fare da se'. */

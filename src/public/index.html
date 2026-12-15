@@ -354,6 +354,7 @@ async function home() {
 					<div class="tile"><b>${mb(cache.bytes)}</b><span>su ${num(Number(state.settings.cacheMaxMb))} MB</span></div>
 				</div>
 				<div class="meter-bar"><i style="width:${Math.min(100, (cache.bytes / cap) * 100)}%"></i></div>
+				<p class="muted small" style="margin:8px 0">Catalogo salvato: ${num(status.catalog.entries)} voci${status.catalog.pruned ? `, ${num(status.catalog.pruned.removed)} inutilizzate tolte ${ago(status.catalog.pruned.at)}` : ''}.</p>
 				<p class="small" style="margin:0"><a class="accent" href="#/impostazioni">Impostazioni della cache →</a></p>
 			</section>
 		</div>`

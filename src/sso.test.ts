@@ -12,6 +12,7 @@ import { backTo, webAuthRouter } from './sso.ts'
 import { appRouter, jsonBody } from './app.ts'
 import { initCovers } from './covers.ts'
 import { create } from './playlists.ts'
+import { portaleRouter } from './portale.ts'
 import { subsonicRouter } from './subsonic/index.ts'
 import { webRouter } from './web.ts'
 
@@ -54,6 +55,7 @@ app.use(express.urlencoded({ extended: false }))
 app.use(jsonBody('100kb'))
 app.use('/rest', subsonicRouter())
 app.use('/auth', webAuthRouter())
+app.use('/portale', portaleRouter('p'.repeat(40))!)
 app.use('/app', appRouter(appDir)!)
 app.use(webRouter(brand))
 const server = app.listen(0)
@@ -322,6 +324,17 @@ test('native app: SSO gives a one-time code, code + PKCE verifier give an app pa
 	assert.equal(getUser('natalia')!.id, id)
 	assert.equal(((await (await token({ code: waiting, verifier })).json()) as { username: string }).username, 'natalia')
 	assert.equal(listAppPasswords(getUser('nat')!.id).length, 0)
+
+	// out of the music group while a code waits: the code gives nothing, and what is open closes
+	const late = codeOf(await confirm(await login({ email: 'nat@e.invalid', preferred_username: 'natalia', groups: ['svc-musica'] }, from)))
+	const browser = cookieOf(await login({ email: 'nat@e.invalid', preferred_username: 'natalia', groups: ['svc-musica'] }))
+	const stream = await get('/app/api/connect?device=a&name=A', { cookie: browser, 'sec-fetch-site': 'same-origin' })
+	assert.equal(stream.status, 200)
+	const sync = await fetch(`${base}/portale/sincronizza`, { method: 'POST', headers: { authorization: `Bearer ${'p'.repeat(40)}`, 'content-type': 'application/json' }, body: '{"emails":["vittima@e.invalid"]}' })
+	assert.equal(sync.status, 200)
+	await stream.text() // ends only if the server closes it
+	assert.equal((await token({ code: late, verifier })).status, 400)
+	assert.equal(listAppPasswords(id).length, 0)
 })
 
 test('native app: the callback loaded twice shows the same confirm page, not an error', async () => {

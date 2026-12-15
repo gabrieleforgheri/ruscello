@@ -26,7 +26,10 @@ import { checkArl, poolStatus, reloadPool } from './deezer.ts'
 import { requireAdmin } from './oidc.ts'
 import * as cache from './cache.ts'
 import * as stats from './stats.ts'
-import { nowPlaying } from './listens.ts'
+import * as connect from './connect.ts'
+import * as jam from './jam.ts'
+import * as listens from './listens.ts'
+import { entityCount } from './catalog.ts'
 import { addedMail, send, trialEnd } from './avvisi.ts'
 import { local } from './stats.ts'
 
@@ -114,6 +117,7 @@ export function adminRouter(): Router {
 				vpn: exit.vpn ?? null,
 				traffic: deezerTraffic(),
 				downloads: downloadReport(),
+				catalog: { entries: entityCount(), pruned: JSON.parse(getSetting('entitiesPruned') || 'null') },
 				public: out.public ? { url: process.env.PUBLIC_URL, ...out.public } : null,
 				checkedAt: out.at
 			})
@@ -234,7 +238,11 @@ export function adminRouter(): Router {
 		'/api/users/:id',
 		wrap((req, res) => {
 			if (listUsers().length <= 1) throw new Error('Non puoi eliminare l ultimo utente')
-			deleteUser(Number(req.params.id))
+			const id = Number(req.params.id)
+			deleteUser(id)
+			jam.disconnect(id)
+			connect.disconnect(id)
+			listens.forget(id)
 			res.json({ ok: true })
 		})
 	)
@@ -245,7 +253,7 @@ export function adminRouter(): Router {
 	const range = (req: Request) => stats.period(String(req.query.range ?? '30d')) ?? stats.period('30d')!
 
 	router.get('/api/stats/live', (_req, res) => {
-		res.json({ now: Date.now(), playing: nowPlaying(), users: stats.summary() })
+		res.json({ now: Date.now(), playing: listens.nowPlaying(), users: stats.summary() })
 	})
 
 	router.get('/api/stats/server', (req, res) => {

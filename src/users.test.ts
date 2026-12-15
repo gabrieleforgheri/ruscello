@@ -3,9 +3,14 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import express from 'express'
 import { initSecrets } from './secrets.ts'
-import { createAppPassword, createUser, deleteUser, getDb, getSetting, getUser, initDb, setSetting, setUserEmail } from './db.ts'
+import { createAppPassword, createUser, deleteUser, getDb, getSetting, getUser, getUserPref, initDb, setSetting, setUserEmail, setUserPref } from './db.ts'
 import { userForIdentity } from './portale.ts'
+import * as connect from './connect.ts'
+import * as jam from './jam.ts'
+import * as listens from './listens.ts'
+import type { CTrack } from './catalog.ts'
 import * as playlists from './playlists.ts'
 import { coverFile, initCovers, saveCover } from './covers.ts'
 
@@ -81,4 +86,57 @@ test('a user has the name they have on authentik, the built-in admin keeps its o
 	const admin = createUser('admin', 'x', true)
 	setUserEmail(admin.id, 'ak@e.invalid')
 	assert.equal(userForIdentity('ak@e.invalid', 'akadmin', true).username, 'admin')
+})
+
+test('what was still running when a user was deleted writes nothing', () => {
+	const gone = createUser('inascolto', 'x', false)
+	const song = { id: 'tr-1', kind: 'track', title: 'T', artist: 'A', duration: 100 } as unknown as CTrack
+	const start = Date.now()
+	listens.announced(gone, song, 'app', undefined, start)
+	deleteUser(gone.id)
+	listens.reported(gone, song, 90_000, 'stopped', 'app', undefined, start + 90_000)
+	listens.recordListen(gone.id, 'tr-1', start, 'stream')
+	setUserPref(gone.id, 'wrapped:2026', '{}')
+	assert.throws(() => playlists.create(gone, 'importata', ['tr-1']), /utente inesistente/)
+	const rows = (t: string) => (getDb().prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?`).get(gone.id) as { n: number }).n
+	for (const t of ['listens', 'plays', 'user_prefs', 'playlists']) assert.equal(rows(t), 0, t)
+	assert.equal(getUserPref(gone.id, 'wrapped:2026'), undefined)
+	listens.forget(gone.id)
+	assert.deepEqual(listens.nowPlaying(start), [])
+})
+
+test('who loses access is let go from the Jam and from Connect', async () => {
+	const [host, friend] = ['ospite1', 'amico1'].map((n) => createUser(n, 'x', false)) as [ReturnType<typeof createUser>, ReturnType<typeof createUser>]
+	const app = express()
+	app.use(express.json(), (req, _res, next) => ((req.user = [host, friend].find((u) => u.id === Number(req.get('x-user')))), next()))
+	const api = express.Router()
+	jam.memberRoutes(api, async () => [])
+	app.use(api, connect.connectRouter())
+	const server = app.listen(0)
+	try {
+		const call = (path: string, who: { id: number }, method = 'GET', body?: unknown) =>
+			fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}${path}`, { method, headers: { 'x-user': String(who.id), 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+		const { id } = (await (await call('/jam', host, 'POST', {})).json()) as { id: string }
+		await call(`/jam/${id}/entra`, friend, 'POST', { mode: 'remote' })
+		const inJam = await call(`/jam/${id}/eventi`, friend)
+		const device = await call('/connect?device=a&name=A', friend)
+		const other = await call('/connect?device=b&name=B', host)
+		assert.deepEqual([inJam.status, device.status, other.status], [200, 200, 200])
+
+		jam.disconnect(friend.id)
+		connect.disconnect(friend.id)
+		// text() ends only when the server closes the stream
+		assert.match(await inJam.text(), /event: end/)
+		await device.text()
+		assert.equal(((await (await call(`/jam/${id}`, friend)).json()) as { mode: string | null }).mode, null)
+		assert.equal((await call('/connect/sessione?device=b', host)).status, 200, 'the others stay')
+
+		jam.disconnect(host.id)
+		assert.equal((await call(`/jam/${id}`, friend)).status, 404, 'the Jam of a host who is gone ends')
+	} finally {
+		jam._reset()
+		connect._reset()
+		server.closeAllConnections()
+		server.close()
+	}
 })
