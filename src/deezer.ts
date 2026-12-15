@@ -1,6 +1,7 @@
 import Deezer from 'lucida/streamers/deezer'
 import { DeezerFormat } from 'lucida/streamers/deezer/parse.js'
 import type { Track, TrackGetByUrlResponse } from 'lucida/types'
+import { pipeline, type Readable, type Transform } from 'node:stream'
 import { accountArl, listAccounts, updateAccountStatus, getSetting, param, type Account } from './db.ts'
 import { isQuality, type Quality } from './quality.ts'
 import { checkExit } from './uscita.ts'
@@ -92,6 +93,9 @@ export class NoAccountError extends Error {
 	}
 }
 
+/** The song is missing, in the account's country or everywhere: the account is fine. */
+export const songError = (err: unknown) => /^Track not available|No song data/.test((err as Error)?.message ?? '')
+
 async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T>, quality?: Quality, avoid?: number): Promise<T> {
 	// `avoid` last: a slow download starts again from another account when one has the same quality
 	const tried = candidates(quality).sort((a, b) => Number(a.id === avoid) - Number(b.id === avoid))
@@ -103,6 +107,8 @@ async function withAccount<T>(fn: (client: Deezer, account: Pooled) => Promise<T
 			return await fn(p.client, p)
 		} catch (err) {
 			last = err
+			// the next account may be in a country that has it; this one keeps its session and status
+			if (songError(err)) continue
 			p.failures++
 			p.loggedIn = false
 			updateAccountStatus(p.id, `errore: ${(err as Error).message}`.slice(0, 200), null, false)
@@ -253,6 +259,20 @@ export async function fetchTrack(deezerId: string | number): Promise<Track> {
 	})
 }
 
+/** lucida pipes the response into the decryption with 'error' handlers that throw: a connection
+ *  dropped halfway was an uncaught exception, and the whole server went down. Same two streams,
+ *  joined by `pipeline`: an error arrives on the decrypted one, and closing it closes the response. */
+export function safeStream(decrypted: Transform): Transform {
+	let source: Readable | undefined
+	decrypted.once('unpipe', (src: Readable) => (source = src))
+	decrypted.emit('close') // makes pipe() let go: the only way to reach the source from here
+	decrypted.removeAllListeners('error')
+	if (!source) throw new Error('lucida: stream without its source')
+	source.removeAllListeners('error')
+	pipeline(source, decrypted, () => {}) // whoever reads `decrypted` gets its error
+	return decrypted
+}
+
 /** Stream decriptato dal primo account che risponde, nella qualita' chiesta. */
 export async function fetchStream(deezerId: string | number, quality: Quality, avoid?: number): Promise<DeezerStream> {
 	return withAccount(async (client, account) => {
@@ -267,8 +287,8 @@ export async function fetchStream(deezerId: string | number, quality: Quality, a
 		const data = first ?? (await trackData(client, deezerId).catch(() => undefined))
 		capQuality(account, quality)
 		const { quality: delivered, size } = expected(client.availableFormats, data)
-		const stream = await res.getStream()
-		return { ...stream, sizeBytes: size && size > 0 ? size : undefined, quality: delivered, account: account.name, accountId: account.id }
+		const { stream, mimeType } = await res.getStream()
+		return { stream: safeStream(stream as Transform), mimeType, sizeBytes: size && size > 0 ? size : undefined, quality: delivered, account: account.name, accountId: account.id }
 	}, quality, avoid)
 }
 

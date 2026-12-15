@@ -32,3 +32,10 @@ test('gli errori riportano il codice Subsonic', () => {
 	sendError({ query: { f: 'json' } } as never, res as never, new SubsonicError(70, 'niente'))
 	assert.deepEqual(JSON.parse(out)['subsonic-response'].error, { code: 70, message: 'niente' })
 })
+
+test('an error after the reply has begun cuts it instead of throwing', () => {
+	let cut = false
+	const res = { headersSent: true, destroy() { cut = true }, type() { throw new Error('headers already sent') } }
+	sendError({ query: {} } as never, res as never, new SubsonicError(0, 'a meta'))
+	assert.ok(cut)
+})

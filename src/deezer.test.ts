@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DeezerFormat } from 'lucida/streamers/deezer/parse.js'
-import { candidates, expected } from './deezer.ts'
+import { PassThrough, Readable } from 'node:stream'
+import { candidates, expected, safeStream, songError } from './deezer.ts'
 
 const data = { FILESIZE_FLAC: '30000000', FILESIZE_MP3_320: '9000000', FILESIZE_MP3_128: '3600000' }
 
@@ -38,4 +39,35 @@ test('lo stream passa prima dal gruppo giusto, in round robin, poi dagli altri',
 	// il round robin gira dentro il gruppo
 	const firsts = new Set(Array.from({ length: 4 }, () => ids('mp3_128')[0]))
 	assert.deepEqual([...firsts].sort(), [3, 4])
+})
+
+test('a connection dropped halfway is an error of the stream, not of the whole server', async () => {
+	// the two streams as lucida joins them, with its handlers that throw
+	const source = new Readable({ read() {} })
+	const boom = (e: Error) => {
+		throw new Error(`uncaught: ${e.message}`)
+	}
+	const joined = () => source.on('error', boom).pipe(new PassThrough()).on('error', boom)
+	const s = safeStream(joined())
+	const got: Buffer[] = []
+	s.on('data', (c: Buffer) => got.push(c))
+	const failed = new Promise<Error>((r) => s.once('error', r))
+	source.push('half')
+	await new Promise((r) => setImmediate(r))
+	source.destroy(new Error('terminated'))
+	assert.equal((await failed).message, 'terminated')
+	assert.equal(Buffer.concat(got).toString(), 'half')
+
+	// and closing the decrypted one closes the response
+	const other = new Readable({ read() {} })
+	safeStream(other.pipe(new PassThrough())).destroy()
+	await new Promise((r) => setTimeout(r, 10))
+	assert.ok(other.destroyed)
+})
+
+test('a song that is not available is not the account failing', () => {
+	assert.ok(songError(new Error("Track not available in the account's country")))
+	assert.ok(songError(new Error('API Error: DATA_ERROR\nNo song data')))
+	assert.ok(!songError(new Error('ARL expired')))
+	assert.ok(!songError(new Error('fetch failed')))
 })

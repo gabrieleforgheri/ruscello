@@ -85,3 +85,10 @@ test('le letture di metadati non rinviano la scadenza', async () => {
 	sweep()
 	assert.equal(existsSync(file.path), false)
 })
+
+test('at startup the downloads left halfway by a dirty exit go away', () => {
+	const { tmp } = paths('mezzo', Q, 'mp3')
+	writeFileSync(tmp, 'x')
+	initCache(dir)
+	assert.ok(!existsSync(tmp))
+})

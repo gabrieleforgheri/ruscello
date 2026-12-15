@@ -77,6 +77,8 @@ export function sendError(req: Request, res: Response, err: unknown) {
 	const code = err instanceof SubsonicError ? err.code : ERR.GENERIC
 	const message = err instanceof Error ? err.message : 'Errore interno'
 	if (!(err instanceof SubsonicError)) console.error('[subsonic]', err)
+	// the reply had already begun: cut it, so the client sees it is incomplete
+	if (res.headersSent) return void res.destroy()
 	write(req, res, {
 		status: 'failed',
 		version: API_VERSION,

@@ -18,7 +18,9 @@ let dir = ''
 export function initCache(dataDir: string) {
 	dir = join(dataDir, 'cache')
 	mkdirSync(dir, { recursive: true })
-	sweep() // avanzi di un'uscita sporca
+	// avanzi di un'uscita sporca: nothing is downloading yet, so every .part is one
+	for (const f of readdirSync(dir)) if (f.endsWith('.part')) rmSync(join(dir, f), { force: true })
+	sweep()
 }
 
 export const mimeFor = (ext: string) => (ext === 'flac' ? 'audio/flac' : 'audio/mpeg')

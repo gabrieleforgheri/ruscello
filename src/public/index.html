@@ -298,7 +298,7 @@ function downloadsSection(d) {
 		${d.recent.map((r) => {
 			const slow = r.duration && r.ms > r.duration * 1000
 			return `<tr><td>${ago(r.at)}</td><td>${r.title ? `${esc(r.title)} <span class="muted small">${esc(r.artist ?? '')}</span>` : `<code>${esc(r.track)}</code>`}</td><td>${r.quality === 'flac' ? 'FLAC' : r.quality === 'mp3_320' ? 'MP3 320' : 'MP3 128'}</td><td>${esc(r.account ?? '—')}</td><td>${via(r.via)}</td>
-				<td class="num${slow ? ' bad' : ''}">${(r.ms / 1000).toFixed(1)} s${r.duration ? ` <span class="muted small">su ${Math.floor(r.duration / 60)}:${String(r.duration % 60).padStart(2, '0')}</span>` : ''}</td><td class="num">${speed(r.bytes, r.ms)}</td><td class="num">${r.restarts || ''}${r.ok ? '' : ' <span class="bad">fallito</span>'}</td></tr>`
+				<td class="num${slow ? ' bad' : ''}">${(r.ms / 1000).toFixed(1)} s${r.duration ? ` <span class="muted small">su ${Math.floor(r.duration / 60)}:${String(r.duration % 60).padStart(2, '0')}</span>` : ''}</td><td class="num">${speed(r.bytes, r.ms)}</td><td class="num">${r.restarts || ''}${r.ok ? '' : ` <span class="bad">fallito</span>${r.error ? `<br><span class="muted small">${esc(r.error)}</span>` : ''}`}</td></tr>`
 		}).join('')}</tbody></table></div>` : '<p class="muted">Nessun download registrato.</p>'
 	return `<section><h2>Download dal catalogo</h2>
 		${d.mp3Until ? `<p class="bad">Il catalogo è lento: i brani nuovi si scaricano in MP3 320 invece di FLAC fino alle ${new Date(d.mp3Until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.</p>` : ''}

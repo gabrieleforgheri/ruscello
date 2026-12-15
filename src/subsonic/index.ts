@@ -658,31 +658,30 @@ function parseRange(header: string | undefined, size: number) {
 }
 
 /** Un client che stacca a meta' brano non e' un errore da riportare. */
-async function pump(res: Response, chunks: AsyncGenerator<Buffer>) {
+async function pump(res: Response, chunks: AsyncGenerator<Buffer> | Readable) {
 	try {
-		await pipeline(Readable.from(chunks), res)
+		await pipeline(chunks instanceof Readable ? chunks : Readable.from(chunks), res)
 	} catch (err) {
 		if (!res.destroyed) throw err
 	}
 }
 
-function serveFile(req: Request, res: Response, file: cache.Cached) {
+async function serveFile(req: Request, res: Response, file: cache.Cached) {
 	const range = parseRange(req.headers.range, file.size)
 	res.setHeader('Accept-Ranges', 'bytes')
 	res.setHeader('Content-Type', cache.mimeFor(file.ext))
 	if (range) {
-		if (range.start >= file.size) {
+		if (range.start >= file.size || range.end < range.start) {
 			res.status(416).setHeader('Content-Range', `bytes */${file.size}`).end()
 			return
 		}
 		res.status(206)
 		res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${file.size}`)
 		res.setHeader('Content-Length', range.end - range.start + 1)
-		createReadStream(file.path, { start: range.start, end: range.end }).pipe(res)
-		return
+		return pump(res, createReadStream(file.path, { start: range.start, end: range.end }))
 	}
 	res.setHeader('Content-Length', file.size)
-	createReadStream(file.path).pipe(res)
+	await pump(res, createReadStream(file.path))
 }
 
 /** Dietro Cloudflare e NPM l'indirizzo del socket e' quello del proxy. */
@@ -741,8 +740,7 @@ async function streamTrack(req: Request, res: Response) {
 		// a cut that is refused is not a listen: it is counted once the cut is found
 		if (offsetMs > 0) return serveCut(req, res, { ext: hit.ext, size: hit.size, read: (start, end) => createReadStream(hit.path, { start, end }) }, offsetMs, () => heard(hit.ext, 'cache', hit.size))
 		heard(hit.ext, 'cache', hit.size)
-		serveFile(req, res, hit)
-		return
+		return serveFile(req, res, hit)
 	}
 
 	// Traccia fredda: si serve dal download in corso, senza aspettare che finisca.
@@ -771,7 +769,7 @@ async function streamTrack(req: Request, res: Response) {
 
 	res.setHeader('Accept-Ranges', 'bytes')
 	const range = parseRange(req.headers.range, dl.size)
-	if (range && range.start >= dl.size) {
+	if (range && (range.start >= dl.size || range.end < range.start)) {
 		res.status(416).setHeader('Content-Range', `bytes */${dl.size}`).end()
 		return
 	}
@@ -852,18 +850,12 @@ async function coverArt(req: Request, res: Response) {
 	if (size) url = url.replace(/\/\d+x\d+-/, `/${size}x${size}-`)
 
 	const upstream = await fetch(url)
-	if (!upstream.ok || !upstream.body) throw notFound('Copertina non disponibile')
+	if (!upstream.ok) throw notFound('Copertina non disponibile')
+	// whole before the reply starts (100-200 kB): one that drops halfway is an error, not half a cover
+	const image = Buffer.from(await upstream.arrayBuffer())
 	res.setHeader('Content-Type', upstream.headers.get('content-type') ?? 'image/jpeg')
 	res.setHeader('Cache-Control', 'public, max-age=86400')
-	const length = upstream.headers.get('content-length')
-	if (length) res.setHeader('Content-Length', length)
-	const reader = upstream.body.getReader()
-	for (;;) {
-		const { done, value } = await reader.read()
-		if (done) break
-		res.write(value)
-	}
-	res.end()
+	res.send(image)
 }
 
 const NO_LYRICS: Lrc = { lines: [], synced: false }

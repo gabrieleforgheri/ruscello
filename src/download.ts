@@ -61,8 +61,8 @@ export function begin(deezerId: string, asked: Quality): Promise<Download> {
 	const running = inFlight.get(key)
 	if (running) return running
 
+	const t0 = Date.now()
 	const job = (async () => {
-		const t0 = Date.now()
 		let source = await fetchStream(deezerId, quality)
 		const ext = cache.extFor(source.mimeType)
 		const { tmp, final } = cache.paths(deezerId, source.quality, ext)
@@ -88,9 +88,9 @@ export function begin(deezerId: string, asked: Quality): Promise<Download> {
 		const file = createWriteStream(tmp)
 		let restarts = 0
 		const duration = catalog.cached<catalog.CTrack>(`tr-${deezerId}`, true)?.duration
-		const log = (ok: boolean) => {
+		const log = (ok: boolean, error?: string) => {
 			const ms = Date.now() - t0
-			logDownload({ at: t0, track: deezerId, quality: dl.quality, account: source.accountId, via: exitVia(), bytes: dl.written, ms, restarts, ok, duration })
+			logDownload({ at: t0, track: deezerId, quality: dl.quality, account: source.accountId, via: exitVia(), bytes: dl.written, ms, restarts, ok, duration, error })
 			console.log(`[download] ${deezerId} ${dl.quality} ${(dl.written / 1e6).toFixed(1)} MB in ${(ms / 1000).toFixed(1)} s (${((dl.written * 8) / Math.max(ms, 1) / 1000).toFixed(1)} Mbit/s), account ${source.accountId}, ${exitVia()}${restarts ? `, ${restarts} restarts` : ''}${ok ? '' : ', failed'}`)
 		}
 
@@ -103,13 +103,11 @@ export function begin(deezerId: string, asked: Quality): Promise<Download> {
 			rmSync(tmp, { force: true })
 			ring()
 			inFlight.delete(key)
-			log(false)
+			log(false, err.message)
 		}
 
 		/** Bytes of `s` into the file, past the first `skip` (already written by the one before). */
 		const attach = (s: DeezerStream, skip: number) => {
-			// lucida's stream is the decryption piped from the response: destroying it leaves the response open
-			s.stream.on('unpipe', (src: Readable) => src.destroy())
 			s.stream.on('data', (chunk: Buffer) => {
 				if (source !== s) return
 				let c = chunk
@@ -182,7 +180,7 @@ export function begin(deezerId: string, asked: Quality): Promise<Download> {
 			ring()
 			inFlight.delete(key)
 			cache.sweep()
-			log(!dl.failed)
+			log(!dl.failed, dl.failed?.message)
 		})
 		file.on('error', fail)
 
@@ -190,16 +188,20 @@ export function begin(deezerId: string, asked: Quality): Promise<Download> {
 	})()
 
 	inFlight.set(key, job)
-	job.catch(() => inFlight.delete(key))
+	job.catch((err: Error) => {
+		inFlight.delete(key)
+		// never started (song not available, no account): in the dashboard like the others
+		logDownload({ at: t0, track: deezerId, quality, account: null, via: exitVia(), bytes: 0, ms: Date.now() - t0, restarts: 0, ok: false, error: err.message })
+	})
 	return job
 }
 
-type Logged = { at: number; track: string; quality: Quality; account: number; via: string; bytes: number; ms: number; restarts: number; ok: boolean; duration?: number }
+type Logged = { at: number; track: string; quality: Quality; account: number | null; via: string; bytes: number; ms: number; restarts: number; ok: boolean; duration?: number; error?: string }
 /** One row per download, kept `downloadLogDays`: which account and exit, how fast. */
 function logDownload(r: Logged) {
 	try {
 		const db = getDb()
-		db.prepare('INSERT INTO download_log (at, track, quality, account_id, via, bytes, ms, restarts, ok, duration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(r.at, r.track, r.quality, r.account, r.via, r.bytes, r.ms, r.restarts, r.ok ? 1 : 0, r.duration ?? null)
+		db.prepare('INSERT INTO download_log (at, track, quality, account_id, via, bytes, ms, restarts, ok, duration, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(r.at, r.track, r.quality, r.account, r.via, r.bytes, r.ms, r.restarts, r.ok ? 1 : 0, r.duration ?? null, r.error?.slice(0, 200) ?? null)
 		if (Math.random() < 0.02) db.prepare('DELETE FROM download_log WHERE at < ?').run(Date.now() - param('downloadLogDays') * 86_400_000)
 	} catch {
 		// a log that cannot be written never stops the music
@@ -238,7 +240,7 @@ export function downloadReport(now = Date.now()) {
 	const group = (col: string) =>
 		db.prepare(`SELECT ${col} AS key, count(*) AS n, coalesce(sum(${slow}), 0) AS slow, sum(bytes) AS bytes, sum(ms) AS ms FROM download_log WHERE at >= ? AND ok = 1 GROUP BY ${col} ORDER BY n DESC`).all(since) as { key: string | number | null; n: number; slow: number; bytes: number; ms: number }[]
 	const names = new Map(db.prepare('SELECT id, name FROM accounts').all().map((a) => [(a as { id: number }).id, (a as { name: string }).name]))
-	const recent = (db.prepare('SELECT at, track, quality, account_id, via, bytes, ms, restarts, ok, duration FROM download_log ORDER BY at DESC LIMIT 20').all() as { at: number; track: string; quality: string; account_id: number | null; via: string | null; bytes: number; ms: number; restarts: number; ok: number; duration: number | null }[]).map((r) => {
+	const recent = (db.prepare('SELECT at, track, quality, account_id, via, bytes, ms, restarts, ok, duration, error FROM download_log ORDER BY at DESC LIMIT 20').all() as { at: number; track: string; quality: string; account_id: number | null; via: string | null; bytes: number; ms: number; restarts: number; ok: number; duration: number | null; error: string | null }[]).map((r) => {
 		const t = catalog.cached<catalog.CTrack>(`tr-${r.track}`, true)
 		return { ...r, title: t?.title ?? null, artist: t?.artist ?? null, account: r.account_id === null ? null : (names.get(r.account_id) ?? null) }
 	})
